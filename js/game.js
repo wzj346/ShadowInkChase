@@ -1,0 +1,415 @@
+import {season} from './season.js'
+import {result as rankings,radar as chart} from './score.js'
+import * as T from 'three'
+import {gifts,colors,spots,gates,openGate,active,playing,newPractice,act,tick,dist,sector} from './match.js'
+import {giftGuide} from './flock.js'
+import {connect} from './link.js'
+import * as audio from './audio.js'
+import {paintWorld,mapDots} from './match-view.js'
+const $=id=>document.getElementById(id)
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+const btn=(id,label,on=false)=>`<button data-do="${id}" class="${on?'chosen':''}">${label}</button>`
+const opts=(a,i)=>a.map(x=>`<option ${x===i?'selected':''}>${esc(x)}</option>`).join('')
+const clock=t=>Math.floor(Math.ceil(t)/60)+':'+String(Math.ceil(t)%60).padStart(2,'0')
+const team=p=>p.h?'抓捕者':'逃跑者'
+const point=p=>({x:p.x,y:p.y,z:p.z})
+const initial={fps:60,q:'auto',safe:true,volume:true,bindings:{},hud:{}}
+export function launch(scene){
+ let conf={...initial,...JSON.parse(localStorage.inkOptions||'{}')}
+ const save=()=>localStorage.inkOptions=JSON.stringify(conf)
+ document.body.insertAdjacentHTML('beforeend',`<div id="inkGame"><div id="inkLabels"></div><div id="board"></div><div id="screen"></div><div id="inkNotice"></div><canvas id="inkRadar" width="360" height="360" hidden></canvas></div>`)
+ const root=$('inkGame'),screen=$('screen'),board=$('board')
+ let s=null,id='旅人',ids=[id],owner=id,host=id,backup='',code='',link=null,ai=1,hard=false,roles={},ready={},tracked=0,dialog='',last='',mini=false,showAll=false,help=false,watch=0,bind='',mapped={},editing=false
+ let warp=-1,gift=-1,notice,stamp=0,frame=0,fps=0,low=0,migration=0,viewKey='',lastInput=0
+ const me=()=>s?.ps.find(p=>p.id===id)
+ function subject(){const p=me(),list=s?.ps.filter(a=>!a.out&&(!p||p.h===a.h))||[];return p&&!p.out?p:list[watch%list.length]}
+ const movable=()=>s&&playing(s)&&me()&&active(me())&&!s.pause
+ const cargo=()=>s?.jobs.some(j=>j.owner===id)
+ function tell(t){$('inkNotice').textContent=t;clearTimeout(notice);notice=setTimeout(()=>$('inkNotice').textContent='',2700)}
+ const key=e=>mapped[e.key.toLowerCase()]||(conf.bindings[e.key.toLowerCase()]?'unbound':e.key.toLowerCase())
+ function keys(){mapped={};for(const [old,k] of Object.entries(conf.bindings))mapped[k]=old}
+ keys()
+ const b=scene.gameBridge({
+  hz:()=>!s||s.phase==='结算'?30:conf.fps,
+  frozen:()=>!movable()||!!dialog,
+  key:e=>({z:'v',x:'c',c:'x',b:'g'}[key(e)]||key(e)),
+  speed:()=>me()?.charge!=null?sector(me().charge)[2]:1,
+  blink:ok=>command('blink',ok),
+  blockPointer(e){
+   if(!s||!movable()||dialog||cargo()||editing)return true
+   if(e.button===0)command('skill')
+   return false
+  },
+  before(dt){
+   const p=subject()
+   if(!p)return
+   if(!b.actor||p.g!==gift||viewKey!==p.id){
+    b.select(gifts[p.g],p);gift=p.g;warp=p.warp;viewKey=p.id
+   }
+   if(!b.actor)return
+   if(p.warp!==warp){b.warp(p);warp=p.warp}
+   const a=b.actor
+   if(!movable())a.p.copy(p)
+   if(p.free)a.cool=0
+   if(p.mask!=null&&!b.keys.size&&performance.now()-lastInput>3000&&movable()&&!dialog){
+    const near=b.flock.blobs.find(x=>x.d.gift==='普通'&&dist(x.p,p)<10)
+    const dir=near?new T.Vector3().subVectors(near.p,p):new T.Vector3(Math.sin(s.t),0,Math.cos(s.t))
+    if(dir.length()>1.2||!near){dir.normalize();a.p.x+=dir.x*dt;a.p.z+=dir.z*dt}
+   }
+  },
+  draw(dt){
+   frame++
+   const p=subject()
+   if(!s||!p||!b.actor)return
+   if(s.phase==='倒数')b.view.dist=5.6+s.left*8
+   if(!movable())b.actor.p.copy(p)
+   if(p===me()&&movable()&&!dialog&&p.warp===warp){
+    const a=b.actor,dir=b.camera.getWorldDirection(new T.Vector3())
+    const data={...point(a.p),dir:point(dir),shade:!!a.shading,aim:b.target?point(b.target):null,fast:!!(a.fly||b.keys.has('shift')),warp}
+    if(host===id)move(p,data)
+    else if(performance.now()-stamp>42){link?.send({move:data},host);stamp=performance.now()}
+    if(p.mask!=null&&data.fast)command('unmask')
+   }
+   cycle(s,p)
+   paintWorld(b,s,p,mini?$('inkRadar'):null,dt)
+  }
+ })
+ const cycle=season(b,tell)
+ b.home();b.quality(conf.q)
+ function move(p,d){
+  if(!p||!active(p)||s.pause||!playing(s)||d.warp!==p.warp||![d.x,d.y,d.z,d.dir?.x,d.dir?.y,d.dir?.z].every(Number.isFinite)||Math.abs(d.x)>310||Math.abs(d.z)>250||Math.abs(d.y)>500)return
+  Object.assign(p,point(d),{dir:point(d.dir),shade:!!d.shade,aim:d.aim&&point(d.aim),fast:!!d.fast})
+ }
+ function show(html,type='paper'){
+  screen.innerHTML=html?`<section class="${type}">${html}</section>`:''
+  screen.className=html?'shown':''
+  if(html)b.unlock()
+ }
+ function home(){
+  b.home();document.body.classList.remove('inkLive');board.innerHTML='';$('inkRadar').hidden=true
+  show(`<i class="stamp">遊</i><small>山 海 同 遊　·　壹</small><h1>徽墨计划</h1><p>一墨入山河　与友逐云间</p>
+  ${btn('solo','单人游玩')+btn('create','创建房间')+btn('join','加入房间')+btn('settings','游戏设置')+btn('guide','操作指南')}
+  <a href="#original" data-do="original">原版自由探索 ↗</a>`,'scroll')
+ }
+ function enter(type){
+  show(`<small>徽墨计划　/　联机</small><h2>${type==='create'?'创建':'加入'}房间</h2>
+  <label>昵称 <input id="nick" maxlength="12" value="${esc(localStorage.inkNick||'')}"></label>
+  ${type==='join'?'<label>房间号 <input id="roomNumber" maxlength="6" value="'+esc(new URLSearchParams(location.search).get('room')||'')+'"></label>':''}
+  <p>仅与熟人分享 · 同名可恢复离线席位</p>${btn('go'+type,'进入大厅',true)+btn('back','返回')}`)
+ }
+ function lobby(){
+  if(s)return
+  const manage=id===owner
+  show(`<small>等 待 大 厅　/　${code?'房间 '+code:'本地离线'}</small><h2>山河相会</h2>
+   ${ids.map(x=>`<div class="seat"><b>${esc(x)}</b> ${x===owner?'房主 ':''}${host===x?'主机 ':''}${x===backup?'备用 ':''}${x!==id&&!link?.ready(x)?'连接中':ready[x]?'已准备':'待准备'} <span>${roles[x]?'抓捕':'逃跑'}</span></div>`).join('')}
+   ${manage?`<label>AI 抓捕者 <select id="bots">${opts(code?[0,1,2,3]:[1,2,3],ai)}</select></label><label>难度 <select id="level">${opts(['正常','困难'],hard?'困难':'正常')}</select></label>
+   ${code?'<label>游戏主机 <select id="machine">'+opts(ids,host)+'</select></label><label>备用主机 <select id="spare">'+opts(['无',...ids.filter(x=>x!==host)],backup||'无')+'</select></label>':''}`:''}
+   <footer>${code?btn('invite','复制邀请')+btn('role','切换阵营')+btn('prepare',ready[id]?'取消准备':'准备'):''}${manage?btn('start','进入练习',true):''}${btn('quit','离开')}</footer>`)
+ }
+ function sync(){link?.send({lobby:{host,backup,ai,hard,roles,ready}})}
+ function newGame(){
+  s=newPractice(ids.map(x=>({name:x,id:x,h:!!roles[x]})),ai,hard)
+  warp=gift=-1;dialog='';last='';viewKey='';refresh()
+ }
+ function command(cmd,arg){
+  if(!s)return
+  if(host===id)act(s,me(),cmd,arg)
+  else link?.send({cmd,arg},host)
+ }
+ function manage(cmd){
+  if(cmd==='start')newGame()
+  if(cmd==='pause'&&s)s.pause=s.pause?0:s.bank
+  if(cmd==='end'){
+   if(s&&s.phase!=='结算'&&(s.phase==='撤离'||s.phase==='常规'&&s.t>=180)){
+    s.phase='结算';s.win='提前结束';s.abort=true;dialog='';return
+   }
+   s=null;link?.send({end:true});reset()
+  }
+ }
+ function reset(){
+  s=null;ready={};dialog='';last='';warp=gift=-1;viewKey='';b.stop()
+  cycle(null);paintWorld(b,null);home();lobby()
+ }
+ function join(create){
+  if(location.protocol==='file:')return tell('联机需启动 npm start 或打开已部署的游戏网址')
+  id=$('nick').value.trim();code=create?String(Math.floor(100000+Math.random()*900000)):$('roomNumber').value.trim()
+  if(id in Object.prototype||!/^[\p{L}\p{N}_-]{1,12}$/u.test(id)||!/^\d{6}$/.test(code))return tell('请填写昵称和六位房间号')
+  localStorage.inkNick=id
+  host=owner=id;ids=[id];link?.close()
+  link=connect(id,code,create,list=>{
+   const old=host;ids=list;owner=ids[0]
+   if(!ids.includes(host)){
+    host=backup&&ids.includes(backup)?backup:owner
+    if(s&&old!==host&&!migration){migration=Date.now()+15000;tell('主机离线，等待 15 秒后接管')}
+   }
+   if(host===backup)backup=''
+   if(id===owner)sync()
+   if(!s)lobby()
+  },(x,m)=>{
+   if(x===owner&&m.lobby){({host,backup,ai,hard,roles,ready}=m.lobby);if(!s)lobby()}
+   if(x===host&&m.state){s=m.state;migration=0;refresh()}
+   if(x===host&&m.end)reset()
+   if(id===owner&&['role','prepare'].includes(m.action)&&!s){
+    if(m.action==='role')roles[x]=!roles[x];else ready[x]=!ready[x]
+    sync();lobby()
+   }
+   if(id!==host)return
+   if(x===owner&&m.admin)manage(m.admin)
+   if(!s)return
+   const p=s.ps.find(p=>p.id===x&&!p.ai)
+   if(p&&m.move)move(p,m.move)
+   if(p&&m.cmd)act(s,p,m.cmd,m.arg)
+  },tell)
+ }
+ function settings(){
+  dialog='settings'
+  const labels={w:'前进',a:'左转',s:'后退',d:'右转',q:'天赋',r:'副技能',f:'起降',b:'附影技能',v:'阵营技',e:'交互',g:'标记',z:'视角',x:'俯瞰',c:'下潜',m:'地图',n:'导航',t:'说明',' ':'跳跃',shift:'加速'}
+  show(`<h2>游戏设置</h2><label>画质 <select id="q">${opts(['极简','流畅','均衡','精美'],conf.q==='low'?'流畅':conf.q==='high'?'精美':'均衡')}</select></label>
+   <label>帧率 <select id="fps">${opts([30,45,60,90,120,240],conf.fps)}</select></label>
+   ${btn('safe',conf.safe?'性能保护 · 开':'性能保护 · 关')+btn('sound',conf.volume?'声音 · 开':'声音 · 关')}
+   <p>点击操作后按新键，重复键位会提示冲突。</p>
+   <div class="keyGrid">${Object.entries(labels).map(([k,l])=>btn('bind:'+k,l+' '+(conf.bindings[k]||k).toUpperCase(),bind===k)).join('')}</div>
+   <footer>${btn('reset','重置')+btn('back','完成',true)}</footer>`)
+ }
+ function guide(){dialog='guide';show(`<h2>山海行旅指南</h2><p>W 前进，A / D 转向，S 掉头，Tab 切换操控方式。空格上升，C 下潜，Shift 加速，Z 切换视角，X 俯瞰。Alt 释放鼠标。</p>
+ <p>逃跑者靠近青色任务光圈，按住 E，符文题按 1～3。V 复制附近普通团子。抓捕者循墨迹靠近，朝目标按住 V 蓄力后松开。三次被捕即淘汰。</p>
+ <p>M 世界图，N 小地图，G 标记，T 技能说明，Esc 菜单。最终阶段留在金色撤离区 5 秒，超过半数逃出即可取胜。</p>
+ ${gifts.map(x=>'<p><b>'+x+'</b>　'+giftGuide[x]+'</p>').join('')}${btn('back','返回')}`)}
+ function close(){dialog=bind='';if(!s)home();else{show('');last='';refresh()}}
+ function menu(){dialog='menu';b.stop();show(`<h2>对局菜单</h2>${btn('back','继续',true)+btn('settings','设置')+btn('guide','指南')+btn('layout','移动面板')+(owner===id?btn('pause',s.pause?'恢复':'暂停')+btn('end','结束本局'):'')+btn('quit','退出房间')}`)}
+ function admin(cmd){if(id!==owner)return;if(host===id)manage(cmd);else link.send({admin:cmd},host)}
+ function map(){
+  dialog='map';b.stop()
+  show(`<h2>山海图　<small>${s.phase==='练习'?'点击地点瞬移':'点击地点标记 · 站在阵内可传送'}</small></h2>
+  <div class="worldMap"><canvas width="900" height="680" id="landMap"></canvas></div>
+  ${gates.map((g,i)=>openGate(s,g)?btn('gate:'+i,g.name):'').join('')}${btn('back','返回')}`,'paper atlasInk')
+  drawMap()
+ }
+ function visibleJobs(p){return s.jobs.filter(j=>!p.h||j.special||s.t-j.born>=10).map(j=>p.h&&!j.special?{...j,x:Math.round(j.x/50)*50,z:Math.round(j.z/50)*50,title:'任务区域'}:j)}
+ function doors(p){return p.h&&s.lead==='逃跑方'&&s.t<5?[]:s.doors}
+ function drawMap(){
+  const c=$('landMap'),p=subject();if(!c||!p)return
+  mapDots(c,s,p,false)
+  c.onclick=e=>{
+   const a={x:(e.offsetX/c.clientWidth*900-450)/1.46,z:(e.offsetY/c.clientHeight*680-340)/1.44}
+   const i=spots.map((x,i)=>({i,d:Math.hypot(a.x-x.x,a.z-x.z)})).sort((x,y)=>x.d-y.d)[0].i
+   if(s.phase==='练习')command('jump',i);else command('mark',{spot:i,kind:0})
+   close()
+  }
+ }
+ function refresh(){
+  if(!s)return
+  const p=me(),q=subject(),key=s.phase+'-'+(p?.out||'')+'-'+!!s.pause
+  const changed=last!==key
+  if(changed){
+   last=key;dialog='';b.stop();show('');board.innerHTML=''
+   if(s.phase!=='练习')audio.bell()
+   if(s.phase==='常规')b.view.dist=5.6
+  }
+  if(dialog){if(dialog==='map')drawMap();return}
+  document.body.classList.toggle('inkLive',playing(s))
+  $('inkRadar').hidden=!mini||!playing(s);$('sinan').style.visibility=mini?'hidden':''
+  if(s.pause){
+   if(changed)show('<h2>对局暂停</h2><p id="time"></p>'+(owner===id?btn('pause','继续游戏'):''),'paper')
+  }else if(s.phase==='结算'){
+   if(changed){
+    const result=rankings(s),personal=result.find(a=>a.id===id)
+    show(`<small>山 河 录　 /　${s.red} · ${s.green}</small><h2>${s.win}${s.abort||s.win==='平局'?'':'胜'}</h2>
+    ${personal?chart(personal):''}
+    ${result.map(a=>`<div class="seat">${esc(a.name)} ${a.ai?'AI':''} · ${team(a)} · ${gifts[a.g]}　${a.style}型 ${a.out||''}<span>${!s.abort&&result.find(x=>x.h===a.h)===a?'MVP　':''}${a.total} 分 · ${a.total>=85?'S':a.total>=70?'A':a.total>=55?'B':a.total>=40?'C':'D'}</span></div>`).join('')}
+    ${owner===id?btn('again','返回大厅',true):'等待房主返回大厅'}${btn('quit','退出')}`)
+   }
+  }else if(s.phase==='身份'&&changed)show('<small>本 局 身 份</small><h1>'+(p?team(p):'观战')+'</h1><p>'+(p?.h?'循墨追踪，封印逃跑者':'共赴山河，完成任务并撤离')+'</p>','reveal '+(p?.h?'red':''))
+  else if(s.phase==='阵容'&&changed)show('<h2>山河对阵</h2>'+s.ps.map(a=>'<div class="seat">'+esc(a.name)+(a.ai?' · AI':'')+'<span>'+team(a)+' · '+gifts[a.g]+'</span></div>').join(''))
+  else if(s.phase==='倒数')show('<h1>'+Math.ceil(s.left)+'</h1>','countdown')
+  else if(s.phase==='选角'){
+   const hash=s.ps.map(a=>a.ready+':'+a.g).join()
+   if(changed||screen.dataset.hash!==hash){
+    screen.dataset.hash=hash
+    show(`<small>选择天赋　·　<span id="time"></span></small><h2>${p?.ready?'天赋已选 · 等待队友':s.retry?'天赋冲突 · 请重选':'选择你的天赋'}</h2>
+    <div class="inkCards">${gifts.map((g,i)=>`<button data-do="gift:${i}" class="${i===p?.g?'chosen':''}"><i style="background:${colors[i]}">${g[1]}</i><b>${g}</b><p>${giftGuide[g]}</p></button>`).join('')}</div>
+    ${s.ps.filter(a=>a.h===p?.h).map(a=>esc(a.name)+' · '+(a.ready?gifts[a.g]:'待选')).join('　')}`,'paper wideInk')
+   }
+  }else if(playing(s)&&q){
+   const jobs=visibleJobs(q),j=jobs.find(a=>a.owner===q.id)||jobs.find(a=>a.uid===tracked)||jobs.slice().sort((a,b)=>dist(a,q)-dist(b,q))[0]
+   const closest=jobs.find(a=>dist(a,q)<5)
+   const d=doors(q).slice().sort((a,b)=>dist(a,q)-dist(b,q))[0]
+   const target=d||j||s.ps.find(a=>a.h===q.h&&a.seal)
+   const need=target&&Math.round(dist(q,target))
+   const dir=target?Math.atan2(target.x-q.x,target.z-q.z)-Math.atan2(q.dir.x,q.dir.z):0
+   const prep=s.phase==='练习',run=s.phase==='撤离'
+   const danger=Math.min(...s.ps.filter(a=>a.h&&!a.out).map(a=>dist(q,a)))
+   board.style.boxShadow=!q.h&&danger<30?'inset 0 0 '+(80-danger*2)+'px #75241caa':''
+   const event=s.events.find(e=>s.t<e.t&&e.t-s.t<=5)
+   const warning=run?([120,60].find(v=>s.left>v&&s.left-v<=5)):null
+   const pauseHint=q.alert?'你已被标记':warning?'传送阵即将关闭':s.locked?s.locked+'胜局已定':s.effect||(event&&s.phase==='常规'?event.title+' 即将发生':'')
+   const carrier=s.jobs.find(j=>j.owner===id)
+   const markup=`<div id="bar" class="hudbox"><meter min="0" max="${s.limit}" value="${s.red}"></meter>　${s.phase}　${clock(s.left)}　<meter min="0" max="${s.target}" value="${s.green}"></meter></div>
+    <div id="callout">${esc(pauseHint)}${q.immune?'　保护 '+Math.ceil(q.immune)+'s':''}${q.jump?'　传送 '+Math.ceil(q.jump.time):''}${q.exit?'　撤离 '+Math.ceil(5-q.exit):''}</div>
+    <div id="party" class="hudbox">${team(q)} · ${gifts[q.g]}　${btn('guide','?')}${btn('menu','☰')}<br>${s.ps.filter(a=>a.h===q.h).map(a=>esc(a.name)+'　'+(a.out|| (a.seal?'封 '+Math.ceil(a.seal):a.away?'离线':gifts[a.g]))).join('<br>')}<br>${btn('map','M 山海图')}${btn('nav','N')}<br><small>${fps} FPS　${link?'联机':'本地'}</small></div>
+    <div id="quests" class="hudbox">${prep?'练习 · 自由探索<br>按 M 选择练习地点':run?'已撤离 '+s.ps.filter(a=>a.out==='撤离').length+' / '+s.n+' 人':(q.h?'情报':'任务')+'　'+btn('more',showAll?'收起':'全部')}
+    ${target?`<h3>${d?'撤离 · '+d.name:q.h?'任务区域':esc(target.title||'救援')}</h3><span class="bearing" style="transform:rotate(${-dir}rad)">↑</span> ${need} m　${q.h&&!d?'':esc(target.name||'')}`:''}
+    ${j&&!q.h?'<p>'+j.need+' 人 · '+j.points+' 分 · '+Math.floor(j.progress*100)+'%<br>'+(j.owner?'护送至终点':j.cargo?'取宝 · 送至 '+j.to.name:j.code?'按数字复现墨纹':j.kind===4?'面向光圈中心按住 E':j.route?'第 '+(j.stage+1)+' 处 · 按住 E':'靠近后按住 E')+'</p>':''}
+    ${showAll?jobs.map(a=>btn('track:'+a.uid,(q.h?'区域':a.title)+' '+Math.round(dist(q,a))+'m',a.uid===tracked)).join(''):''}
+    ${carrier?'<p>携宝中 · 禁用天赋</p>':''}
+    ${help||prep?'<p>'+giftGuide[gifts[q.g]]+'</p>':''}${btn('help','T 技能说明')}</div>
+    <div id="actionsInk" class="hudbox">
+    ${p?.seal?'封印中 '+Math.ceil(p.seal)+'s　救援 '+Math.round(p.rescue*100)+'%　按 '+p.rune+' 解墨 '+p.runes+'/'+(p.hits===1?12:20):
+    p?.out||!p?'观战 · '+esc(q.name)+' '+btn('watch','下一位'):`
+    ${prep?'<div>'+gifts.map((g,i)=>btn('gift:'+i,g,i===p.g)).join('')+btn('rolePractice',team(p)+' ⇄')+btn('free','冷却 '+(p.free?'关':'开'))+btn('town','回村')+btn('finish',p.ready?'已准备':'练习完毕',true)+'</div>':''}
+    ${closest?.code&&!p.h?'依次按 '+closest.code.split('').join(' · ')+'　已完成 '+Math.round(closest.code.length*closest.progress):''}
+    ${p.h?'V 缚墨 '+(p.charge!=null?Math.round(Math.min(1,p.charge)*100)+'%':''):'V '+(p.mask!=null?'解除伪装':'伪装') } ${p.cd?Math.ceil(p.cd)+'s':''}　Q ${gifts[q.g]} ${p.blink?Math.ceil(p.blink)+'s':''}　E 交互　G 标记　Esc 菜单
+    ${gates.some(g=>dist(p,g)<6)?btn('map',p.gateCd?'传送冷却 '+Math.ceil(p.gateCd):'传送阵'):''}`}</div>`
+   const t=document.createElement('template');t.innerHTML=markup
+   for(const el of t.content.children){
+    const old=$(el.id)
+    if(!old)board.append(el.cloneNode(true))
+    else if(old.innerHTML!==el.innerHTML&&!old.matches(':active'))old.innerHTML=el.innerHTML
+    if(conf.hud[el.id])Object.assign($(el.id).style,conf.hud[el.id])
+   }
+  }
+  if($('time'))$('time').textContent=clock(s.pause||s.left)
+ }
+ function action(a){
+  const [k,x]=a.split(':'),n=+x
+  if(k==='original'){location.hash='original';location.reload()}
+  if(k==='solo'){id=host=owner='旅人';ids=[id];code='';roles={};lobby()}
+  if(k==='create'||k==='join')enter(k)
+  if(k==='gojoin'||k==='gocreate')join(k==='gocreate')
+  if(k==='guide')guide()
+  if(k==='settings')settings()
+  if(k==='safe'){conf.safe=!conf.safe;save();settings()}
+  if(k==='sound'){conf.volume=!conf.volume;audio.setEnabled(conf.volume);save();settings()}
+  if(k==='bind'){bind=x;settings()}
+  if(k==='reset'){conf={...initial,bindings:{},hud:{}};save();keys();b.quality(conf.q);settings()}
+  if(k==='layout'){close();editing=true;tell('拖动面板 · 滚轮调整大小 · Shift 滚轮调整透明度 · Esc 完成')}
+  if(k==='back')close()
+  if(k==='menu')menu()
+  if(k==='quit'){link?.close();location.replace(location.href.split('?')[0]);location.reload();return}
+  if(k==='invite'){const url=location.origin+location.pathname+'?room='+code;navigator.clipboard?.writeText(url).then(()=>tell('邀请链接已复制')).catch(()=>prompt('邀请链接',url))}
+  if(k==='role'||k==='prepare'){
+   if(id!==owner)link.send({action:k},owner)
+   else {if(k==='role')roles[id]=!roles[id];else ready[id]=!ready[id];sync();lobby()}
+  }
+  if(k==='start'){
+   if(ids.length>9||!ids.some(a=>!roles[a])||!ai&&!ids.some(a=>roles[a]))return tell('需 1～9 位真人且双方都有人')
+   if(ids.some(x=>x!==id&&(!link.ready(x)||!ready[x])))return tell('等待队友连接并准备')
+   admin('start')
+  }
+  if(k==='end'&&confirm('确定提前结束本局？'))admin('end')
+  if(k==='again')admin('end')
+  if(k==='pause'){dialog='';admin(k);last=''}
+  if(k==='finish')command('ready')
+  if(k==='gift')command('choose',n)
+  if(k==='free')command('free')
+  if(k==='rolePractice')command('switch')
+  if(k==='town')command('jump',spots.findIndex(a=>a.id==='town'))
+  if(k==='map')map()
+  if(k==='gate'){command('jump',s.phase==='练习'?spots.indexOf(gates[n]):n);close()}
+  if(k==='track')tracked=n
+  if(k==='more')showAll=!showAll
+  if(k==='help')help=!help
+  if(k==='watch')watch++
+  if(k==='nav'){mini=!mini;refresh()}
+  if(k==='mark'){command('mark',{kind:n});close()}
+ }
+ root.onclick=e=>{const a=e.target.closest('[data-do]');if(a&&!editing)action(a.dataset.do)}
+ $('sinan').onclick=$('inkRadar').onclick=()=>action('nav')
+ root.onchange=e=>{
+  const a=e.target,x=a.value
+  if(a.id==='q'){conf.q=['low','low','auto','high'][a.selectedIndex];b.quality(conf.q)}
+  if(a.id==='fps')conf.fps=+x
+  if(a.id==='bots')ai=+x
+  if(a.id==='level')hard=x==='困难'
+  if(a.id==='machine'){host=x;if(backup===host)backup='';lobby()}
+  if(a.id==='spare')backup=x==='无'?'':x
+  save();if(code&&id===owner)sync()
+ }
+ let drag=null
+ board.onpointerdown=e=>{
+  const el=e.target.closest('.hudbox');if(!editing||!el)return
+  const r=el.getBoundingClientRect();drag={el,x:e.clientX-r.left,y:e.clientY-r.top};board.setPointerCapture(e.pointerId)
+ }
+ board.onpointermove=e=>{
+  if(!drag)return
+  const el=drag.el;Object.assign(el.style,{left:e.clientX-drag.x+'px',top:e.clientY-drag.y+'px',bottom:'auto',right:'auto',transform:'none'})
+ }
+ board.onpointerup=()=>{if(drag){const el=drag.el;conf.hud[el.id]=Object.fromEntries(['left','top','right','bottom','transform','scale','opacity'].map(k=>[k,el.style[k]]));save();drag=null}}
+ board.onwheel=e=>{const el=e.target.closest('.hudbox');if(!editing||!el)return;const k=e.shiftKey?'opacity':'scale';el.style[k]=Math.max(.4,Math.min(e.shiftKey?1:1.6,(+el.style[k]||1)-Math.sign(e.deltaY)*.1));(conf.hud[el.id]??={})[k]=el.style[k];save()}
+ let markTimer,clickTimer
+ function input(e){
+  const down=e.type==='keydown',k=key(e)
+  const stop=()=>{e.stopImmediatePropagation();e.preventDefault()}
+  if(bind&&down){
+   stop();const x=e.key.toLowerCase()
+   if(k!=='escape'){
+    if('w a s d q r f b v e g z x c m n t shift tab alt j h p o'.split(' ').includes(k)&&k!==bind||mapped[x]&&mapped[x]!==bind)return tell('按键冲突')
+    conf.bindings[bind]=x;save();keys()
+   }
+   bind='';settings();return
+  }
+  if(!down&&s&&k==='e')command('use',false)
+  if(!down&&k==='g')clearTimeout(markTimer)
+  if(down&&k==='escape'&&s){
+   if(b.target)return
+   stop();if(editing){editing=false;return}
+   if(dialog)close();else if(playing(s)&&!s.pause)menu()
+   return
+  }
+  if(!s||dialog||!playing(s)||s.pause||editing){e.stopImmediatePropagation();return}
+  const p=me()
+  if(down&&!e.repeat&&['m','n','t'].includes(k)){stop();action(({m:'map',n:'nav',t:'help'})[k]);return}
+  if(!p||p.out){stop();if(down&&k==='tab')watch++;return}
+  if(p.seal){stop();if(down&&!e.repeat){if(k==='g')command('mark');if(+k)command('rune',+k)}return}
+  if(['h','p','o','j','m','n','t'].includes(k)){stop();return}
+  if(['w','a','s','d',' '].includes(k))lastInput=performance.now()
+  if(k==='v'){
+   stop();if(e.repeat)return
+   if(p.h)command(down?'down':'up')
+   else if(down){
+    if(p.mask!=null)command('unmask')
+    else {
+     const a=b.flock.blobs.filter(x=>!x.pet&&x.d.gift==='普通'&&dist(x.p,p)<=10).sort((a,c)=>dist(a.p,p)-dist(c.p,p))[0]
+     if(!a)tell('10 米内没有普通团子');else command('mask',a.i)
+    }
+   }
+   return
+  }
+  if(k==='g'){
+   stop();if(e.repeat)return
+   if(down)markTimer=setTimeout(()=>{dialog='mark';show(['集合','危险','协作','发现敌人','跟随我'].map((x,i)=>btn('mark:'+i,x)).join('')+btn('back','返回'))},350)
+   else if(clickTimer){clearTimeout(clickTimer);clickTimer=0;command('mark',{kind:1})}
+   else clickTimer=setTimeout(()=>{clickTimer=0;command('mark',{kind:0})},230)
+   return
+  }
+  if(!down||e.repeat)return
+  if(k==='e'){command('use',true);if(s.jobs.some(j=>dist(j,p)<5)){command('unmask');stop()}}
+  if('123'.includes(k))command('glyph',+k)
+  if(['q','f','b','r'].includes(k)){
+   if(cargo()||k==='q'&&[0,4].includes(p.g)&&p.blink){stop();tell(cargo()?'运输中禁用天赋':'瞬移冷却中');return}
+   command('skill')
+  }
+ }
+ for(const e of ['keydown','keyup'])window.addEventListener(e,input,true)
+ window.addEventListener('blur',()=>{command('use',false);clearTimeout(markTimer)})
+ let prev=performance.now(),sent=0,ui=0
+ setInterval(()=>{
+  const now=performance.now(),dt=Math.min(.5,(now-prev)/1000);prev=now
+  if(!s||Date.now()<migration)return
+  if(host===id){
+   for(const p of s.ps)if(!p.ai){if(!ids.includes(p.id))p.away||=Date.now();else p.away=0}
+   for(let d=dt;d>0;d-=.05)tick(s,Math.min(.05,d))
+   if(link&&now-sent>54){sent=now;link.send({state:s})}
+  }
+  if(now-ui>100){ui=now;refresh()}
+ },25)
+ setInterval(()=>{
+  fps=frame;frame=0
+  if(s&&playing(s)&&conf.safe&&!document.hidden){
+   low=fps<20?low+1:0
+   if(low===4)b.quality('low')
+  }
+ },1000)
+ audio.setEnabled(conf.volume)
+ home();if(location.search.includes('room='))enter('join')
+}

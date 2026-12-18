@@ -1,0 +1,24 @@
+{
+  "name": "003",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node world.test.mjs && node shore.test.mjs && node match.test.mjs",
+    "build": "node build.mjs",
+    "check": "node filecheck.mjs",
+    "start": "node serve.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "puppeteer": "^26.2.0",
+    "three": "^0.160.0",
+    "ws": "8.23.3"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  },
+  "type": "module"
+}

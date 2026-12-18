@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#f3eee3">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>徽墨计划 · 山海同遊</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@400;600;900&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
+<!--INLINE_CSS-->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23c03a26'/%3E%3Ctext x='32' y='44' font-size='36' text-anchor='middle' fill='%23f3eee3' font-family='serif'%3E墨%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+
+<!-- ══════════ 工作台 ══════════ -->
+<div id="workspace" class="mode active">
+  <div id="grain" aria-hidden="true"></div>
+  <header id="topbar">
+    <div class="brand">
+      <span class="seal" aria-hidden="true">墨</span>
+      <div class="brand-text">
+        <h1>墨境</h1>
+        <span id="today-date" class="date-line"></span>
+      </div>
+    </div>
+    <button id="search-btn" class="top-search" title="全局搜索与快速收集 (Ctrl+K)">
+      <svg viewBox="0 0 24 24" width="15" height="15"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15.5 15.5 L21 21" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span>搜索 / 收集</span><kbd>Ctrl K</kbd>
+    </button>
+    <div class="top-right">
+      <div id="dust-pill" class="dust-pill" title="灵尘：完成事项、专注与打卡所获，可滋养灵质空间">
+        <svg viewBox="0 0 24 24" width="14" height="14"><circle cx="12" cy="12" r="5" fill="currentColor" opacity=".85"/><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1" opacity=".4"/></svg>
+        <span id="dust-count">0</span><em>灵尘</em>
+      </div>
+      <button id="sound-btn" class="icon-btn" title="声音开关" aria-label="声音开关"></button>
+      <button id="enter-space" class="space-seal" title="进入灵质空间">
+        <span class="seal small">灵</span><span class="seal-label">灵质空间</span>
+      </button>
+    </div>
+  </header>
+
+  <nav id="rail" aria-label="模块导航">
+    <button class="rail-item active" data-view="today"><span class="rail-ico">◉</span><span class="rail-txt">今日</span></button>
+    <button class="rail-item" data-view="tasks"><span class="rail-ico">事</span><span class="rail-txt">诸事</span></button>
+    <button class="rail-item" data-view="notes"><span class="rail-ico">笔</span><span class="rail-txt">笔墨</span></button>
+    <button class="rail-item" data-view="habits"><span class="rail-ico">修</span><span class="rail-txt">修行</span></button>
+    <button class="rail-item" data-view="stats"><span class="rail-ico">观</span><span class="rail-txt">观照</span></button>
+    <div class="rail-foot">
+      <button id="export-btn" class="rail-mini" title="导出全部数据 (JSON)">导出</button>
+      <button id="import-btn" class="rail-mini" title="导入数据">导入</button>
+      <input type="file" id="import-file" accept="application/json" hidden>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section id="view-today" class="view active"></section>
+    <section id="view-tasks" class="view"></section>
+    <section id="view-notes" class="view"></section>
+    <section id="view-habits" class="view"></section>
+    <section id="view-stats" class="view"></section>
+  </main>
+
+  <div id="drawer-scrim" hidden></div>
+  <aside id="drawer" hidden aria-label="详情编辑"></aside>
+</div>
+
+<!-- ══════════ 灵质空间 ══════════ -->
+<div id="space" class="mode">
+  <canvas id="scene-canvas"></canvas>
+  <div id="space-vignette" aria-hidden="true"></div>
+
+  <header id="space-top">
+    <button id="back-work" class="space-back"><span class="seal small">回</span>工作台</button>
+    <button id="map-btn" title="山海图 (M)">山海图</button>
+    <button id="journal-btn" title="山海手记 (J)">手记</button>
+    <div class="space-top-right">
+      <span class="dust-pill light"><span id="dust-count-space">0</span> 灵尘</span>
+      <button id="sound-btn-space" class="icon-btn light" title="声音"></button>
+      <button id="help-toggle" aria-label="操作说明" title="操作说明">?</button>
+      <button id="settings-toggle" aria-label="造境设置" title="造境设置">造境</button>
+    </div>
+  </header>
+  <div id="sinan" aria-label="司南，红柄指南，数字为视线方位"></div>
+  <nav id="layers" aria-label="观察位置"></nav>
+  <nav id="lens" aria-label="镜头">
+    <button id="skills" title="选择天赋 (T)">天赋</button>
+    <button id="steering" title="切换航向跟随、自由探索与自由拖拽 (Tab)" hidden>航向跟随</button>
+    <button id="overhead" title="切换俯视 (C)" aria-pressed="false">俯视</button>
+  </nav>
+  <div id="shadow-tools" hidden>
+    <button id="attach" title="R 附在伙伴的影子里，再按脱离">附影</button>
+    <button id="surge" title="化影时按住冲出岛沿 (Shift)">影渡</button>
+  </div>
+  <div id="shadow-focus" hidden></div>
+  <div id="water-tools" hidden>
+    <output id="pearls" title="水珠储量，海面每秒 2 颗，深海 4 颗"></output>
+    <button id="current" title="按住 Shift 穿流">穿流</button>
+    <button id="tide" title="R 唤潮，消耗 6 颗水珠">唤潮</button>
+  </div>
+  <div id="wind-tools" hidden>
+    <button id="wind-fly" title="F 起降">乘风</button>
+    <button id="wind-pull" title="按住吸风，也可按住鼠标右键">吸风</button>
+    <button id="wind-storm" title="R 在前方放一股持续 12 秒的龙卷风">龙卷风</button>
+  </div>
+  <div id="gold-tools" hidden>
+    <button id="sight" title="长按 Q 瞄准，滚轮变焦，松开跃进">瞄准</button>
+    <button id="carry" title="R 接上附近的伙伴，再按放下">接伙伴</button>
+    <button id="boost" title="按住冲刺 (Shift)" hidden>冲刺</button>
+  </div>
+  <div id="eye-tools" hidden>
+    <button id="blink-sight" title="按住 Q 开启缩地眼">缩地眼</button>
+    <button id="ink-return" title="R 返回出发时的墨印" hidden>回墨</button>
+  </div>
+  <div id="zoom-tools" hidden><button id="zoom-more" aria-label="放大">＋</button><button id="zoom-less" aria-label="缩小">−</button><button id="zoom-cancel">取消</button></div>
+  <div id="scope" hidden><span></span><output></output></div>
+  <div id="location"><div><span class="seal small">境</span><span id="universe-title">晨雾</span> · 每地 <span id="population"></span> 只</div><h2 id="place">栖墨洞天</h2></div>
+  <div id="mode-switch">
+    <div id="focus-strip" hidden>
+      <button id="prev" title="上一只">‹</button>
+      <button id="who" title="打开团子详情"></button>
+      <button id="next" title="下一只">›</button>
+      <button id="unfollow" title="停止跟随">✕</button>
+    </div>
+    <div id="actions"></div>
+  </div>
+  <div id="joy" hidden><div id="joy-base"><div id="joy-knob"></div></div></div>
+  <div id="touch-act" hidden><button id="rise">跳</button><button id="sink" hidden>降</button></div>
+  <aside id="panel" hidden aria-label="造境">
+    <div class="panel-head"><span class="panel-title">造境</span><button id="panel-fold" class="panel-fold" aria-label="关闭">✕</button></div>
+    <div class="panel-body" id="panel-body"></div>
+  </aside>
+  <div id="atlas" hidden role="dialog" aria-label="山海图">
+    <div class="atlas-title"><h3>山海图</h3><span id="atlas-total"></span><select id="atlas-find" aria-label="直达地名"></select><button id="atlas-locate">我的位置</button><button id="atlas-close" aria-label="关闭山海图">✕</button></div>
+    <div class="atlas-key">
+      <div id="map-sinan" aria-label="司南，红柄指南"></div>
+      <span>上北下南</span><b id="map-heading"></b>
+      <button id="dock-toggle" aria-pressed="true">上岸点</button>
+    </div>
+    <div class="atlas-paper"><svg id="route-map" viewBox="-324 -264 648 528" role="group" aria-label="山海通路与各地团子"></svg></div>
+    <div id="map-info"><div><b id="station"></b><p id="description"></p></div><button class="btn" id="inspect">观察这里</button><button class="btn cinnabar" id="journey">带团子去</button></div>
+  </div>
+  <dialog id="journal" aria-label="山海手记"><div class="paper-book">
+    <header><span class="seal">记</span><h2>山海手记</h2><button id="journal-close" aria-label="合上手记">✕</button></header>
+    <div id="leaves"></div>
+  </div></dialog>
+  <div id="blob-card" hidden></div>
+  <div id="space-hint" role="status"></div>
+  <button id="restore-ui" hidden>退出净屏</button>
+  <div id="petals" aria-hidden="true"></div>
+</div>
+
+<!-- ══════════ 全局覆层 ══════════ -->
+<canvas id="ink-transition" aria-hidden="true"></canvas>
+<div id="palette-scrim" hidden></div>
+<div id="palette" hidden role="dialog" aria-label="命令面板">
+  <div class="palette-input-row">
+    <span class="palette-seal">令</span>
+    <input id="palette-input" type="text" placeholder="记一事、寻一物、或下达指令…" autocomplete="off">
+    <kbd>Esc</kbd>
+  </div>
+  <div id="palette-list"></div>
+  <div class="palette-foot"><span>↑↓ 选择</span><span>↵ 执行</span><span>直接输入即收集入箱</span></div>
+</div>
+<div id="toast-zone" aria-live="polite"></div>
+<div id="worry-scrim" hidden></div>
+<div id="worry-modal" hidden role="dialog" aria-label="弹走烦恼">
+  <div class="worry-paper">
+    <h3>弹走烦恼</h3>
+    <p>写下一句不想憋着的话，揉成团，弹出去。</p>
+    <textarea id="worry-text" rows="3" maxlength="120" placeholder="今天让我烦的是…"></textarea>
+    <div class="worry-actions">
+      <button id="worry-cancel" class="btn ghost">算了</button>
+      <button id="worry-launch" class="btn cinnabar">揉团弹走</button>
+    </div>
+  </div>
+</div>
+
+<!--INLINE_JS-->
+</body>
+</html>
