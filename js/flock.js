@@ -6,6 +6,7 @@ import {createInkSeal} from './sight.js';
 import {createWind} from './wind.js';
 import {createMetal} from './metal.js';
 import {speedFor} from './speed.js';
+import {inkKit,beginInkPose,clearInkPose} from './ink-gel.js';
 import * as T from 'three';
 import {nodes,decks,regions,spring,springs,crossings,route,nearest,ground,pushOut,clamp,v} from './terrain.js';
 import {state,commit,uid} from './store.js';
@@ -131,7 +132,8 @@ function slopeLift(p){
   for(const [dx,dz] of rim)lift=Math.max(lift,landY(p.x+dx,p.z+dz)-p.y-.2);
   return lift;
 }
-function animate(b,t,dt,selected){
+function animate(b,t,dt,selected,kit,low){
+  if(kit)beginInkPose(b);
   const speed=1-Math.exp(-dt*12),walk=b.vel.lengthSq()>.02&&b.floor;
   if(b.cling)b.root.quaternion.setFromUnitVectors(v(0,1,0),b.cling.n);
   else b.root.rotation.set(0,0,b.sign<0||b.ceiling?pi:0);
@@ -174,6 +176,7 @@ function animate(b,t,dt,selected){
   }
   b.lift=(selected||b.pet)&&b.sign>0&&!b.cling?slopeLift(b.p):0;
   b.body.position.y+=b.lift;
+  kit?.paint(b,t,dt,low,shade);
   b.magic.position.y=b.lift;
   b.brace=Math.max(0,(b.brace||0)-dt);
   b.magic.visible=!shade&&(b.cast>0||b.mode==='player'&&b.d.gift==='御金');
@@ -204,6 +207,7 @@ function animate(b,t,dt,selected){
   }
 }
 function stop(b){
+  clearInkPose(b);
   b.chain=b.foldDebt=b.windCd=b.metalChain=b.chainLeft=0;b.windRush=b.launch=null;
   b.path.length=0;b.goal=null;b.watch=null;b.pair=null;b.hop=null;b.vel.set(0,0,0);b.fly=false;
   b.swim=b.boat=false;b.dive=0;
@@ -214,6 +218,7 @@ function stop(b){
   b.aiming=false;b.cast=0;b.delay=.35;b.mode='idle';b.task='张望';
 }
 export function createFlock(scene,map){
+  const kit=inkKit();
   const blobs=[],effects=[],items=[],towns=[];
   const trail=inkTrail(scene);
   const seal=createInkSeal(scene,burst);
@@ -404,6 +409,7 @@ export function createFlock(scene,map){
     }
   }
   function dispose(){
+    kit?.dispose();
     water.dispose();trail.dispose();seal.dispose();wind.dispose();metal.dispose();
     for(const b of blobs){
       scene.remove(b.root,b.shadow);b.shadow.geometry.dispose();
@@ -970,7 +976,7 @@ export function createFlock(scene,map){
       }
       else if(b.mode==='follow'){followStep(b,dt,t);if(b.mode==='follow')physics(b,dt)}
       else if(b.mode==='player'||b.mode==='air')physics(b,dt);
-      springStep(b);animate(b,t,dt,b===selected);
+      springStep(b);animate(b,t,dt,b===selected,kit,low);
     }
     for(const b of blobs)if(b.host)followShadow(b,blobs,dt);
     trail.update(selected,dt);metal.update(selected,t,dt);

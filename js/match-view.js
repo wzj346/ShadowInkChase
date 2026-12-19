@@ -1,4 +1,7 @@
 import * as T from 'three'
+import {inkMaterial} from './feedback.js'
+import {animateTraveller} from './ink-gel.js'
+import {visibleJobs,visibleDoors} from './balance-intel.js'
 import {guided,OPEN_SECONDS,GUIDE_SECONDS,colors,spots,gates,openGate,dist,radius,canCatch,charms,gifts} from './match.js'
 import {landY,sea,limitX,limitZ,unit,cols,rows} from './frontier.js'
 import {nodes} from './terrain.js'
@@ -49,7 +52,7 @@ function guideBeam(b,q,door){
 }
 function clean(){
  for(const [k,o] of items)if(!o.userData.used){
-  o.removeFromParent()
+  o.removeFromParent();if(o.isInstancedMesh)o.dispose()
   if(!o.userData.clone)o.traverse(c=>{c.geometry?.dispose();c.material?.dispose()})
   items.delete(k)
  }
@@ -88,7 +91,8 @@ export function paintWorld(b,s,p,radar,dt){
  }
  if(!s.tutorial)for(const g of gates)if(openGate(s,g))pillar(b,'gate'+g.id,g,5,'#eda949',.45)
  for(const j of s.jobs)if(!p.h||j.special)pillar(b,'job'+j.uid,j,4,'#2be1ca',4)
- if(!p.h||s.lead!=='逃跑方'||s.t>=5)for(const a of s.doors)pillar(b,'exit'+a.id,a,s.radius,'#ffd165',12)
+ const doors=visibleDoors(s,p)
+ for(const a of doors)pillar(b,'exit'+a.id,a,s.radius,'#ffd165',12)
  for(const [i,m] of s.marks.entries())if(m.h===p.h)pillar(b,'mark'+i,m,1,'#ff8256',10)
  for(const q of s.ps){
   if(q.out)continue
@@ -99,12 +103,14 @@ export function paintWorld(b,s,p,radar,dt){
   const a=b.flock.blobs.find(a=>a.d.gift===gifts[q.g]&&!a.pet)
   if(a&&p!==q){
    const o=item('p'+q.id+'-'+q.g,()=>travellerModel(a),b)
-   if(!o.userData.init||dist(q,o.position)>6){o.position.copy(q);o.userData.init=true}
+   const serial=[q.warp,q.blinkSerial,!!q.seal,!!q.frozen,s.epoch].join('/')
+   if(o.userData.serial!==serial||dist(q,o.position)>6){o.position.copy(q);o.userData.serial=serial}
+   animateTraveller(o,q,s.pause?0:dt)
    o.position.lerp(q,1-Math.exp(-dt*22));o.rotation.y=Math.atan2(q.dir.x,q.dir.z)
    o.visible=p!==q||!b.eye
   }
   if(guided(q)){
-   const door=s.doors.find(d=>d.id===q.exitDoor)
+   const door=doors.find(d=>d.id===q.exitDoor)
    if(door)guideBeam(b,q,door)
   }
   if(q.exitDoor&&p.h===q.h){
@@ -127,7 +133,7 @@ export function paintWorld(b,s,p,radar,dt){
     }
     return g
    },b)
-   sphere.visible=canCatch(q);sphere.position.copy(q);sphere.position.y+=.42
+   sphere.visible=q.catchEnabled??canCatch(q);sphere.position.copy(q);sphere.position.y+=.42
    sphere.scale.setScalar(radius(q));sphere.rotation.y=time*.38
   }
   if(!s.pause&&!q.immune&&s.effect!=='万墨归寂'&&(!dots.length||!dots.some(d=>d.id===q.id&&time-d.t<.13))){
@@ -136,7 +142,7 @@ export function paintWorld(b,s,p,radar,dt){
  }
  while(dots.length>1100)dots.shift()
  const cloud=item('dots',()=>{
-  const mesh=new T.InstancedMesh(new T.SphereGeometry(1,6,4),material('#ffffff',.42),1100)
+  const mesh=new T.InstancedMesh(new T.SphereGeometry(1,6,4),inkMaterial(),1100)
   mesh.frustumCulled=false;return mesh
  },b)
  let n=0
@@ -193,10 +199,10 @@ export function mapDots(c,s,p,mini){
   dot(far?{x:Math.round(d.x/60)*60,z:Math.round(d.z/60)*60}:d,d.color+(far?'04':mid?'12':'70'),'',far?30:mid?10:2)
  }
  if(!s.tutorial)for(const g of gates)if(openGate(s,g))dot(g,'#af5728','阵',9)
- for(const j of s.jobs)if(!p.h||j.special||s.t-j.born>=10){
-  const fog=p.h&&!j.special;dot(fog?{x:Math.round(j.x/50)*50,z:Math.round(j.z/50)*50}:j,fog?'#00736344':'#007363',fog?'任务区':j.title,fog?32:9)
+ for(const j of visibleJobs(s,p)){
+  dot(j,j.area?'#00736344':'#007363',j.area?'任务区':j.title,j.area?32:9)
  }
- if(!p.h||s.lead!=='逃跑方'||s.t>=5)for(const d of s.doors)dot(d,'#bf780f','撤离',13)
+ for(const d of visibleDoors(s,p))dot(d,'#bf780f','撤离',13)
  for(const a of s.loot){
   const ch=charms[a.type],own=p.h===ch.hunterOwned
   dot(a,own?'#056952':'#a93325','',mini?15:11)

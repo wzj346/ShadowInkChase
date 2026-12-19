@@ -1,10 +1,16 @@
+import {createFeedback} from './feedback.js'
 import {season} from './season.js'
+import {visibleJobs,visibleDoors} from './balance-intel.js'
 import {result as rankings,radar as chart} from './score.js'
 import * as T from 'three'
 import {NORMAL_SPEED,FAST_SPEED,PURSUIT_RATE} from './speed.js'
-import {guided,OPEN_SECONDS,EXIT_SECONDS,gifts,colors,spots,gates,openGate,active,playing,newPractice,exploring,exploreRoom,instantTravel,markLabels,interactionTarget,act,tick,dist,radius,canCatch,GROUND_RADIUS,AIR_RADIUS} from './match.js'
+import {guided,OPEN_SECONDS,EXIT_SECONDS,gifts,colors,spots,gates,openGate,active,playing,newPractice,exploring,exploreRoom,instantTravel,markLabels,interactionTarget,act,tick,dist,radius,canCatch,GROUND_RADIUS,AIR_RADIUS,verdict} from './match.js'
 import {limitX,limitZ} from './frontier.js'
 import {giftGuide} from './flock.js'
+import {createKeyEdges} from './feel.js'
+import {motionBudget,projectState,recoveryCopy,restoreStandby,validCommand,validSnapshot} from './network.js'
+import {performanceSnapshot} from './performance.js'
+import {setInkMotionDisabled} from './ink-gel.js'
 import {connect} from './link.js'
 import * as audio from './audio.js'
 import {paintWorld,mapDots} from './match-view.js'
@@ -29,9 +35,20 @@ function direction(p,target){
  const angle=Math.atan2(target.x-p.x,target.z-p.z)-Math.atan2(p.dir.x,p.dir.z)
  return `<span class="bearing" style="transform:rotate(${-angle}rad)">↑</span> ${Math.round(dist(p,target))} m`
 }
-const initial={fps:60,q:'auto',safe:true,volume:true,bindings:{},hud:{}}
+const levels={musicVolume:'音乐',effectsVolume:'动作与界面',ambienceVolume:'环境',alertVolume:'警示'}
+const looks={lookX:'水平灵敏度',lookY:'垂直灵敏度'}
+const initial={fps:60,q:'auto',safe:true,volume:true,bindings:{},hud:{},
+ musicVolume:1,effectsVolume:1,ambienceVolume:1,alertVolume:1,lookX:1,lookY:1,invertY:false,reduceMotion:false}
+const levelText=(id,value)=>Object.hasOwn(levels,id)?Math.round(value*100)+'%':value.toFixed(2)+'×'
 export function launch(scene){
- let conf={...initial,...JSON.parse(localStorage.inkOptions||'{}')}
+ let stored
+ try{stored=JSON.parse(localStorage.inkOptions||'{}')}catch{stored={}}
+ let conf={...initial,...stored}
+ for(const key of ['bindings','hud'])if(!conf[key]||typeof conf[key]!=='object')conf[key]={}
+ for(const key of [...Object.keys(levels),...Object.keys(looks)]){
+  const [min,max]=Object.hasOwn(levels,key)?[0,1]:[.25,3]
+  conf[key]=Number.isFinite(conf[key])?Math.max(min,Math.min(max,conf[key])):1
+ }
  const save=()=>localStorage.inkOptions=JSON.stringify(conf)
  if(Object.hasOwn(conf.bindings,'v')){delete conf.bindings.v;save()}
  // A legacy digit shortcut still works away from puzzles. At a rune or
@@ -44,6 +61,8 @@ export function launch(scene){
  const root=$('inkGame'),screen=$('screen'),board=$('board')
  let s=null,id='旅人',ids=[id],owner=id,host=id,backup='',code='',link=null,ai=1,hard=false,roles={},ready={},viewTrack=0,dialog='',last='',mini=true,showAll=false,help=false,watch=0,bind='',mapped={},editing=false
  let blinkSerial=0,warp=-1,gift=-1,notice,stamp=0,frame=0,fps=0,low=0,migration=0,viewKey='',held=false
+ let authority=null,disconnected=null,standby=0,rejectedMoves=0,hostSteps=0
+ const corrections=new Set(),rejectedSeats=new Set(),allowMovement=motionBudget()
  const me=()=>s?.ps.find(p=>p.id===id)
  function subject(){const p=me();if(tutor.active)return p;const list=s?.ps.filter(a=>!a.out&&(!p||p.h===a.h))||[];return p&&!p.out?p:list[watch%list.length]}
  const movable=()=>s&&!tutor.paused&&playing(s)&&me()&&active(me())&&!me().frozen&&!s.pause&&!migration
@@ -51,7 +70,17 @@ export function launch(scene){
  const key=e=>mapped[e.key.toLowerCase()]||(conf.bindings[e.key.toLowerCase()]?'unbound':e.key.toLowerCase())
  function keys(){mapped={};for(const [old,k] of Object.entries(conf.bindings))mapped[k]=old}
  keys()
+ const commandKeys=createKeyEdges()
+ let markTimer=0,clickTimer=0,using=false
+ function cancelCommands(){
+  commandKeys.clear()
+  clearTimeout(markTimer);clearTimeout(clickTimer);markTimer=clickTimer=0
+  if(using){using=false;command('use',false)}
+ }
  const b=scene.gameBridge({
+  look:()=>conf,
+  local:()=>!link,
+  inputLost(){cancelCommands();tutor.blur()},
   lesson:()=>tutor.active,
   lessonPanel:()=>tutor.panel,
   hz:()=>!s||s.phase==='结算'?30:conf.fps,
@@ -77,10 +106,11 @@ export function launch(scene){
    if(!b.actor)return
    if(p.warp!==warp){b.warp(p);warp=p.warp}
    const a=b.actor
+   a.inkState=p
    a.pursuing=!!p.pursuing;a.paused=!!s.pause;a.free=p.free
    if(!movable())a.p.copy(p)
    if(p.free)a.cool=0
-   if((p.frozen||p.seal)&&!held){b.stop();b.flock.metal.reset();held=true}
+   if((p.frozen||p.seal)&&!held){cancelCommands();b.stop();b.flock.metal.reset();held=true}
    if(!p.frozen&&!p.seal)held=false
   },
   draw(dt){
@@ -97,6 +127,7 @@ export function launch(scene){
 
    }
    if(tutor.active){
+    feedback.frame(s,p,dt,conf,{local:p===me(),self:me(),blinkSerial,paused:tutor.paused})
     if(!tutor.paused){
      cycle(s,p)
      if(tutor.map)paintWorld(b,s,p,tutor.radar?$('inkRadar'):null,dt)
@@ -104,12 +135,14 @@ export function launch(scene){
     tutor.frame(dt);return
    }
    cycle(s,p)
+   feedback.frame(s,p,dt,conf,{local:p===me(),self:me(),blinkSerial,paused:!!migration})
    paintWorld(b,s,p,mini?$('inkRadar'):null,dt)
   }
  })
- const cycle=season(b,tell)
+ const cycle=season(b,tell,()=>conf),feedback=createFeedback(b)
  const tutor=createLessons({b,board,bindings:()=>conf.bindings,show,btn,esc,direction,tell,
   enter(world){
+   feedback.clear()
    s=world;id=host=owner='旅人';ids=[id];dialog=last='';held=false
    gift=me().g;warp=me().warp;viewKey=id
    paintWorld(b,null)
@@ -130,11 +163,13 @@ export function launch(scene){
   Object.assign(p,point(d),{dir:point(d.dir),fly:!!d.fly,lotus:!!d.lotus,dashing:!!d.dashing,windRush:!!d.windRush,attached:!!d.attached,shade:!!d.shade,aim:d.aim&&point(d.aim),fast:!!d.fast})
  }
  function show(html,type='paper'){
+  if(html)cancelCommands()
   screen.innerHTML=html?`<section class="${type}">${html}</section>`:''
   screen.className=html?'shown':''
   if(html)b.unlock()
  }
  function home(){
+  feedback.clear()
   b.home();document.body.classList.remove('inkLive');board.innerHTML='';$('inkRadar').hidden=true
   show(`<i class="stamp">遊</i><small>山 海 同 遊　·　壹</small><h1>徽墨计划</h1><p>一墨入山河　与友逐云间</p>
   ${tutor.homeButton()+btn('solo','单人游玩')}
@@ -163,9 +198,9 @@ export function launch(scene){
   if(s)return
   const manage=id===owner
   show(`<small>等 待 大 厅　/　${code?'房间 '+code:'本地离线'}</small><h2>山河相会</h2>
-   ${ids.map(x=>`<div class="seat"><b>${esc(x)}</b> ${x===owner?'房主 ':''}${host===x?'主机 ':''}${x===backup?'备用 ':''}${x!==id&&!link?.ready(x)?'连接中':ready[x]?'已准备':'待准备'} <span>${roles[x]?'抓捕':'逃跑'}</span></div>`).join('')}
+   ${ids.map(x=>`<div class="seat"><b>${esc(x)}</b> ${x===owner?'房主 ':''}${host===x?'主机 ':''}${x===backup?'备用 ':''}${x!==id&&!link?.ready(x)?link?.stage(x):ready[x]?'已准备':'待准备'} <span>${roles[x]?'抓捕':'逃跑'}</span></div>`).join('')}
    ${manage?`<label>AI 抓捕者 <select id="bots">${opts(code?[0,1,2,3]:[1,2,3],ai)}</select></label><label>难度 <select id="level">${opts(['正常','困难'],hard?'困难':'正常')}</select></label>
-   ${code?'<label>游戏主机 <select id="machine">'+opts(ids,host)+'</select></label><label>备用主机 <select id="spare">'+opts(['无',...ids.filter(x=>x!==host)],backup||'无')+'</select></label>':''}`:''}
+   ${code?'<label>游戏主机 <select id="machine">'+opts(ids,host)+'</select></label><label>备用主机 <select id="spare">'+opts(['无',...ids.filter(x=>x!==host)],backup||'无')+'</select></label><small>仅指定可信同伴担任备用，备用将接收完整对局。</small>':''}`:''}
    <footer>${code?btn('invite','复制邀请')+btn('role','切换阵营')+btn('prepare',ready[id]?'取消准备':'准备'):''}${manage?btn('start','进入练习',true):''}${btn('quit','离开')}</footer>`)
  }
  function sync(){link?.send({lobby:{host,backup,ai,hard,roles,ready}})}
@@ -174,21 +209,22 @@ export function launch(scene){
   blinkSerial=0;warp=gift=-1;dialog='';last='';viewKey='';refresh()
  }
  function command(cmd,arg){
-  if(!s)return
+  if(!s||migration)return
   if(host===id)act(s,me(),cmd,arg)
   else link?.send({cmd,arg},host)
  }
  function manage(cmd){
-  if(cmd==='start')newGame()
+  if(cmd==='start'&&!s)newGame()
   if(cmd==='pause'&&s)s.pause=s.pause?0:s.bank
   if(cmd==='end'){
    if(s&&s.phase!=='结算'&&(s.phase==='撤离'||s.phase==='常规'&&s.t>=180)){
     s.phase='结算';s.win='提前结束';s.abort=true;dialog='';return
    }
-   s=null;link?.send({end:true});reset()
+   if(link)link.finish();else reset()
   }
  }
  function reset(){
+  cancelCommands();migration=standby=0;rejectedSeats.clear();corrections.clear()
   s=null;ready={};dialog='';last='';warp=gift=-1;viewKey='';b.stop()
   cycle(null);paintWorld(b,null);home();lobby()
  }
@@ -197,49 +233,126 @@ export function launch(scene){
   id=$('nick').value.trim();code=create?String(Math.floor(100000+Math.random()*900000)):$('roomNumber').value.trim()
   if(id in Object.prototype||!/^[\p{L}\p{N}_-]{1,12}$/u.test(id)||!/^\d{6}$/.test(code))return tell('请填写昵称和六位房间号')
   localStorage.inkNick=id
-  host=owner=id;ids=[id];link?.close()
-  link=connect(id,code,create,(list,isTour)=>{
-   const old=host;ids=list;owner=ids[0]
+  host=owner=id;ids=[id];link?.close();ready={};roles={};backup=''
+  show('<h2>正在连接房间服务</h2>'+btn('quit','取消'))
+  link=connect(id,code,create,(list,isTour,room)=>{
+   const oldRoom=authority
+   authority=room;ids=list;owner=ids[0]
    if(isTour){
-    host=owner
+    host=room.host
     if(host===id){
-     s=exploreRoom(ids,s)
+     s=exploreRoom(ids,s);s.epoch=room.epoch
      refresh()
     }else if(!s)show(`<h2>正在前往枕河镇</h2><p>探索房间 ${code} · 正在连接 ${esc(host)}</p>${btn('quit','退出房间')}`)
     return
    }
-   if(!ids.includes(host)){
-    host=backup&&ids.includes(backup)?backup:owner
-    if(s&&old!==host&&!migration){migration=Date.now()+15000;tell('主机离线，等待 15 秒后接管')}
+   if(room.live){
+    host=room.host;backup=room.backup
+    for(const x of rejectedSeats)if(!ids.includes(x))rejectedSeats.delete(x)
+    if(room.start){
+     hostSteps=0
+     ai=room.start.ai;hard=room.start.hard;roles=Object.fromEntries(ids.map(x=>[x,room.start.hunters.includes(x)]))
+     if(id===host)newGame()
+    }
+    if(room.takeover){
+     if(id===host&&(!s||!standby||performance.now()-standby>5000||s.epoch!==oldRoom?.epoch)){
+      link.finish();tell('备用快照不可用，已返回大厅');return
+     }
+     cancelCommands();b.stop();migration=performance.now()+15000
+     if(s&&id===host)hostSteps=s.tick||0
+     tell('主机离线，房间已确认备用主机，15 秒后恢复')
+    }
+    if(!s)show('<h2>正在同步对局</h2><p>使用本局原昵称可恢复席位</p>'+btn('quit','退出房间'))
+    return
    }
-   if(host===backup)backup=''
+   if(oldRoom?.live){host=room.host;backup='';reset();if(room.reason)tell(room.reason)}
+   if(!ids.includes(host))host=owner
+   if(!ids.includes(backup)||host===backup)backup=''
+   for(const x in ready)if(!ids.includes(x))delete ready[x]
    if(id===owner)sync()
-   if(!s)lobby()
-  },(x,m)=>{
-   if(x===owner&&m.lobby){({host,backup,ai,hard,roles,ready}=m.lobby);if(!s)lobby()}
-   if(x===host&&m.state){s=m.state;migration=0;refresh()}
-   if(x===host&&m.end)reset()
-   if(id===owner&&['role','prepare'].includes(m.action)&&!s){
-    if(m.action==='role')roles[x]=!roles[x];else ready[x]=!ready[x]
-    sync();lobby()
+   lobby()
+  },(x,m,seq)=>{
+   if(!authority.live){
+    if(x===owner&&m.lobby&&ids.includes(m.lobby.host)){
+     ;({host,backup,ai,hard,roles,ready}=m.lobby)
+     lobby()
+    }
+    if(id===owner&&['role','prepare'].includes(m.action)){
+     if(m.action==='role')roles[x]=!roles[x];else ready[x]=!ready[x]
+     sync();lobby()
+    }
+    return
    }
-   if(id!==host)return
-   if(x===owner&&m.admin&&!exploring(s))manage(m.admin)
-   if(!s)return
+   if(x===host&&m.refused){lost('这局已开始，请使用原昵称恢复席位');return}
+   if(x===host&&m.state&&validSnapshot(m.state)&&m.state.epoch===authority.epoch){
+    const first=!s
+    link.snapshot(x)
+    if(id===backup&&m.recovery)standby=performance.now()
+    s=m.state;migration=0
+    if(first){link.send({ackState:s.tick},host);blinkSerial=me()?.blinkSerial??0;stamp=-Infinity;last='';warp=gift=-1;viewKey=''}
+    if(m.correct&&me()&&b.actor){b.warp(me());blinkSerial=me().blinkSerial??0}
+    refresh();return
+   }
+   if(id!==host||!s||migration)return
+   if(Number.isSafeInteger(m.ackState)&&m.ackState<=hostSteps)link.ack(x)
+   if(x===owner&&['pause','end'].includes(m.admin)&&!exploring(s)){manage(m.admin);return}
    const p=s.ps.find(p=>p.id===x&&!p.ai)
-   if(p&&m.move)move(p,m.move)
-   if(p&&m.cmd)act(s,p,m.cmd,m.arg)
-  },tell,tour)
+   if(!p||p.away)return
+   if(m.move){
+    if(allowMovement(p,m.move,performance.now())){
+     move(p,m.move);p.ack=seq
+    }else if(p.warp===m.move.warp){rejectedMoves++;corrections.add(x)}
+   }else if(validCommand(m.cmd,m.arg))act(s,p,m.cmd,m.arg)
+  },lost,tour,tell)
+ }
+ function lost(message){
+  disconnected=link?.status();link?.close();link=null;authority=null
+  reset();code='';host=owner=id;ids=[id];backup=''
+  show(`<h2>暂时无法联机</h2><p>${esc(message)}</p>${btn('back','返回首页')}`)
+ }
+ function broadcast(){
+  s.epoch=authority.epoch;s.tick=hostSteps
+  for(const x of ids){
+   if(x===id||!link.ready(x))continue
+   const recovery=x===backup
+   const state=recovery?recoveryCopy(s,Date.now()):projectState(s,x)
+   if(state)link.send({state,recovery,correct:corrections.delete(x)},x)
+   else if(!rejectedSeats.has(x)){link.send({refused:true},x);rejectedSeats.add(x)}
+  }
+ }
+ function diagnostics(){
+  return {version:'2.2',mode:s?.phase??'大厅',fps,quality:conf.q,
+   network:link?.status()??disconnected,recovering:!!migration,hostSteps,rejectedMoves,performance:performanceSnapshot(),
+   audio:audio.audioStatus(),effects:feedback.stats()}
+ }
+ if(new URLSearchParams(location.search).has('profile'))window.inkDiagnostics=diagnostics
+ function downloadDiagnostics(){
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(diagnostics(),null,2)],{type:'application/json'}))
+  a.download='huimo-diagnostics.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
  }
  function settings(){
   dialog='settings'
+  const scrollTop=screen.querySelector('.inkSettings')?.scrollTop||0
   const labels={w:'前进',a:'左转',s:'后退',d:'右转',q:'天赋',r:'副技能',f:'起降',b:'附影技能',e:'交互',g:'标记',z:'视角',x:'俯瞰',c:'下潜',m:'地图',n:'导航',t:'说明',' ':'跳跃',shift:'加速'}
-  show(`<h2>游戏设置</h2><label>画质 <select id="q">${opts(['极简','流畅','均衡','精美'],conf.q==='low'?'流畅':conf.q==='high'?'精美':'均衡')}</select></label>
+  const sliders=group=>Object.entries(group).map(([id,label])=>
+   `<label class="inkLevel">${label}<input id="${id}" type="range" ${group===looks?'min=".25" max="3" step=".05"':'min="0" max="1" step=".01"'} value="${conf[id]}"><output for="${id}">${levelText(id,conf[id])}</output></label>`).join('')
+  const keyLabel=k=>k===' '?'空格':esc(String(k).toUpperCase())
+  show(`<header><h2>游戏设置</h2>
+   <label>画质 <select id="q">${opts(['极简','流畅','均衡','精美'],conf.q==='low'?'流畅':conf.q==='high'?'精美':'均衡')}</select></label>
    <label>帧率 <select id="fps">${opts([30,45,60,90,120,240],conf.fps)}</select></label>
-   ${btn('safe',conf.safe?'性能保护 · 开':'性能保护 · 关')+btn('sound',conf.volume?'声音 · 开':'声音 · 关')}
-   <p>点击操作后按新键，重复键位会提示冲突。</p>
-   <div class="keyGrid">${Object.entries(labels).map(([k,l])=>btn('bind:'+k,l+' '+(conf.bindings[k]||k).toUpperCase(),bind===k)).join('')}</div>
-   <footer>${btn('reset','重置')+btn('back','完成',true)}</footer>`)
+   ${btn('safe',conf.safe?'性能保护 · 开':'性能保护 · 关')}</header>
+   <div class="inkAdjust">
+    <fieldset><legend>镜头</legend>${sliders(looks)}
+     <label><input id="invertY" type="checkbox" ${conf.invertY?'checked':''}>反转鼠标纵向</label>
+     <label><input id="reduceMotion" type="checkbox" ${conf.reduceMotion?'checked':''}>减少动态效果</label>
+    </fieldset>
+    <fieldset><legend>音量　${btn('sound',conf.volume?'声音 · 开':'声音 · 关')}</legend>${sliders(levels)}</fieldset>
+   </div>
+   <p><b>键位</b>　${bind?'请为「'+labels[bind]+'」按下新键，Esc 取消。':'点击操作后按新键。数字 1、2、3 用于墨纹和自救。'}</p>
+   <div class="keyGrid">${Object.entries(labels).map(([k,l])=>btn('bind:'+k,l+' <kbd>'+keyLabel(conf.bindings[k]||k)+'</kbd>',bind===k)).join('')}</div>
+   <footer>${btn('reset','重置')+btn('diagnostics','导出诊断')+btn('back','完成',true)}</footer>`,'paper inkSettings')
+  screen.firstElementChild.scrollTop=scrollTop
  }
  function guide(){
   dialog='guide'
@@ -266,8 +379,6 @@ export function launch(scene){
   ${gates.map((g,i)=>openGate(s,g)?btn('gate:'+i,g.name):'').join('')}${btn('back','返回')}`,'paper atlasInk')
   drawMap()
  }
- function visibleJobs(p){return s.jobs.filter(j=>!p.h||j.special||s.t-j.born>=10).map(j=>p.h&&!j.special?{...j,x:Math.round(j.x/50)*50,z:Math.round(j.z/50)*50,title:'任务区域'}:j)}
- function doors(p){return p.h&&s.lead==='逃跑方'&&s.t<5?[]:s.doors}
  function drawMap(){
   const c=$('landMap'),p=subject();if(!c||!p)return
   mapDots(c,s,p,false)
@@ -293,10 +404,10 @@ export function launch(scene){
  }
  function refresh(){
   if(!s||tutor.active)return
-  const p=me(),q=subject(),key=s.phase+'-'+(p?.out||'')+'-'+!!s.pause
+  const p=me(),q=subject(),key=s.phase+'-'+(p?.out||'')+'-'+!!s.pause+'-'+(owner===id&&(s.pause||s.phase==='结算'))
   const changed=last!==key
   if(changed){
-   last=key;dialog='';b.stop();show('');board.innerHTML=''
+   last=key;dialog='';cancelCommands();b.stop();show('');board.innerHTML=''
    if(s.phase==='练习')viewTrack=0
    if(!instantTravel(s))audio.bell()
    if(s.phase==='常规')b.view.dist=5.6
@@ -326,14 +437,17 @@ export function launch(scene){
     ${s.ps.filter(a=>a.h===p?.h).map(a=>esc(a.name)+' · '+(a.ready?gifts[a.g]:'待选')).join('　')}`,'paper wideInk')
    }
   }else if(playing(s)&&q){
-   const jobs=visibleJobs(q),tracked=q===p&&!q.h?p.tracked:viewTrack
+   const jobs=visibleJobs(s,q),tracked=q===p&&!q.h?p.tracked:viewTrack
    const selected=jobs.find(a=>a.uid===tracked)
    const focus=q===p?interactionTarget(s,p):null
    const rescue=focus?.seal?focus:null
    const j=rescue?null:focus||jobs.find(a=>a.owner===q.id)||selected||jobs.slice().sort((a,b)=>dist(a,q)-dist(b,q))[0]
-   const d=guided(q)?null:doors(q).slice().sort((a,b)=>dist(a,q)-dist(b,q))[0]
+   const d=guided(q)?null:visibleDoors(s,q).slice().sort((a,b)=>dist(a,q)-dist(b,q))[0]
    const target=d||rescue||j||s.ps.find(a=>a.h===q.h&&a.seal)
    const prep=s.phase==='练习',run=s.phase==='撤离'
+   const escaped=run?s.ps.filter(a=>a.out==='撤离').length:0
+   let required=0
+   if(run)while(required<s.n&&verdict(s,required)!=='逃跑方')required++
    const danger=Math.min(...s.ps.filter(a=>a.h&&!a.out).map(a=>dist(q,a)))
    board.style.boxShadow=!q.h&&danger<30?'inset 0 0 '+(80-danger*2)+'px #75241caa':''
    const event=s.events.find(e=>s.t<e.t&&e.t-s.t<=5)
@@ -345,8 +459,8 @@ export function launch(scene){
 
    const markup=exploring(s)?tourBoard(q):`<div id="bar" class="hudbox"><meter min="0" max="${s.limit}" value="${s.red}"></meter>　${s.phase}　${clock(s.left)}　<meter min="0" max="${s.target}" value="${s.green}"></meter></div>
     <div id="callout">${esc(pauseHint)}${q.immune?'　保护 '+Math.ceil(q.immune)+'s':''}${q.jump?'　传送 '+Math.ceil(q.jump.time):''}${exitHint?'　'+exitHint:''}</div>
-    <div id="party" class="hudbox">${team(q)} · ${gifts[q.g]}　${btn('guide','?')}${btn('menu','☰')}<br>${s.ps.filter(a=>a.h===q.h).map(a=>esc(a.name)+'　'+(a.out|| (a.seal?'封 '+Math.ceil(a.seal):a.away?'离线':gifts[a.g]))).join('<br>')}<br>${btn('map','M 山海图')}${btn('nav','N')}<br><small>${fps} FPS　${link?'联机':'本地'}</small></div>
-    <div id="quests" class="hudbox">${prep?'练习 · 自由探索<br>按 M 选择练习地点':run?'已撤离 '+s.ps.filter(a=>a.out==='撤离').length+' / '+s.n+' 人<p>'+exitInfo+'</p>':(q.h?'情报':'任务')+'　'+btn('more',showAll?'收起':'全部')}
+    <div id="party" class="hudbox">${team(q)} · ${gifts[q.g]}　${btn('guide','?')}${btn('menu','☰')}<br>${s.ps.filter(a=>a.h===q.h).map(a=>esc(a.name)+'　'+(a.out|| (a.seal?'封 '+Math.ceil(a.seal):a.away?'离线':gifts[a.g]))).join('<br>')}<br>${btn('map','M 山海图')}${btn('nav','N')}<br><small>${fps} FPS　${migration?'恢复中 '+Math.ceil(Math.max(0,migration-performance.now())/1000)+'s':link?'联机':'本地'}</small></div>
+    <div id="quests" class="hudbox">${prep?'练习 · 自由探索<br>按 M 选择练习地点':run?'已撤离 '+escaped+' / '+s.n+' 人<br>逃跑方需 '+required+' 人撤离获胜<p>'+exitInfo+'</p>':(q.h?'情报':'任务')+'　'+btn('more',showAll?'收起':'全部')+'<br>抓 '+s.red+' / '+s.limit+'　逃 '+s.green+' / '+s.target}
     ${target?`<h3>${d?'撤离 · '+d.name:q.h?'任务区域':esc(target.title||'救援')}</h3>${direction(q,target)}　${q.h&&!d?'':esc(target.name||'')}`:''}
     ${rescue?'<p>按住 E 救援 · '+Math.floor(rescue.rescue*100)+'%</p>':''}
     ${j&&!q.h?'<p>'+j.need+' 人 · '+j.points+' 分 · '+Math.floor(j.progress*100)+'%<br>'+jobHint(j,q)+'</p>':''}
@@ -382,11 +496,19 @@ export function launch(scene){
   if(k==='create'||k==='join')enter(k)
   if(k==='gojoin'||k==='gocreate')join(k==='gocreate')
   if(k==='guide')guide()
+  if(k==='diagnostics')downloadDiagnostics()
   if(k==='settings')settings()
   if(k==='safe'){conf.safe=!conf.safe;save();settings()}
-  if(k==='sound'){conf.volume=!conf.volume;audio.setEnabled(conf.volume);save();settings()}
+  if(k==='sound'){
+   conf.volume=!conf.volume;audio.configure(conf);setInkMotionDisabled(conf.reduceMotion);audio.setEnabled(conf.volume)
+   if(conf.volume)audio.unlock()
+   save();settings()
+  }
   if(k==='bind'){bind=x;settings()}
-  if(k==='reset'){conf={...initial,bindings:{},hud:{}};save();keys();b.quality(conf.q);settings()}
+  if(k==='reset'){
+   bind='';conf={...initial,bindings:{},hud:{}};save();keys();b.quality(conf.q)
+   audio.configure(conf);setInkMotionDisabled(conf.reduceMotion);audio.setEnabled(conf.volume);audio.unlock();settings()
+  }
   if(k==='layout'){close();editing=true;tell('拖动面板 · 滚轮调整大小 · Shift 滚轮调整透明度 · Esc 完成')}
   if(k==='back')close()
   if(k==='menu')menu()
@@ -398,13 +520,14 @@ export function launch(scene){
    else navigator.clipboard.writeText(url).then(()=>tell(message)).catch(()=>prompt('邀请链接',url))
   }
   if(k==='role'||k==='prepare'){
+   if(!link.ready(owner))return tell('正在连接房主，请稍后准备')
    if(id!==owner)link.send({action:k},owner)
    else {if(k==='role')roles[id]=!roles[id];else ready[id]=!ready[id];sync();lobby()}
   }
   if(k==='start'){
    if(ids.length>9||!ids.some(a=>!roles[a])||!ai&&!ids.some(a=>roles[a]))return tell('需 1～9 位真人且双方都有人')
    if(ids.some(x=>x!==id&&(!link.ready(x)||!ready[x])))return tell('等待队友连接并准备')
-   admin('start')
+   if(link)link.start({ai,hard,roles,host,backup});else admin('start')
   }
   if(k==='end'&&confirm('确定提前结束本局？'))admin('end')
   if(k==='again')admin('end')
@@ -430,10 +553,21 @@ export function launch(scene){
  }
  root.onclick=e=>{const a=e.target.closest('[data-do]');if(a&&!editing)action(a.dataset.do)}
  $('sinan').onclick=$('inkRadar').onclick=()=>action('nav')
+ function adjust(a){
+  const id=a.id
+  if(!Object.hasOwn(looks,id)&&!Object.hasOwn(levels,id))return false
+  conf[id]=a.valueAsNumber
+  a.nextElementSibling.value=levelText(id,conf[id])
+  if(Object.hasOwn(levels,id))audio.configure(conf)
+  return true
+ }
+ root.oninput=e=>{adjust(e.target)}
  root.onchange=e=>{
   const a=e.target,x=a.value
-  if(a.id==='q'){conf.q=['low','low','auto','high'][a.selectedIndex];b.quality(conf.q)}
-  if(a.id==='fps')conf.fps=+x
+  if(adjust(a)){save();return}
+  if(a.id==='invertY'||a.id==='reduceMotion'){conf[a.id]=a.checked;setInkMotionDisabled(conf.reduceMotion);save();return}
+  if(a.id==='q'){conf.q=['low','low','auto','high'][a.selectedIndex];b.quality(conf.q);audio.configure(conf);save();return}
+  if(a.id==='fps'){conf.fps=+x;save();return}
   if(a.id==='bots')ai=+x
   if(a.id==='level')hard=x==='困难'
   if(a.id==='machine'){host=x;if(backup===host)backup='';lobby()}
@@ -451,9 +585,8 @@ export function launch(scene){
  }
  board.onpointerup=()=>{if(drag){const el=drag.el;conf.hud[el.id]=Object.fromEntries(['left','top','right','bottom','transform','scale','opacity'].map(k=>[k,el.style[k]]));save();drag=null}}
  board.onwheel=e=>{const el=e.target.closest('.hudbox');if(!editing||!el)return;const k=e.shiftKey?'opacity':'scale';el.style[k]=Math.max(.4,Math.min(e.shiftKey?1:1.6,(+el.style[k]||1)-Math.sign(e.deltaY)*.1));(conf.hud[el.id]??={})[k]=el.style[k];save()}
- let markTimer,clickTimer
  function input(e){
-  const down=e.type==='keydown',k=down&&answering(e)?e.key:key(e)
+  const down=e.type==='keydown',k=commandKeys.action(e,down&&answering(e)?e.key:key(e))
   const stop=()=>{e.stopImmediatePropagation();e.preventDefault()}
   if(tutor.active){
    if(tutor.panel&&e.key!=='Escape'){e.stopImmediatePropagation();return}
@@ -461,7 +594,8 @@ export function launch(scene){
    return
   }
   if(bind&&down){
-   stop();const x=e.key.toLowerCase()
+   stop();if(e.repeat||e.isComposing)return
+   const x=e.key.toLowerCase()
    if(k!=='escape'){
     if(['1','2','3'].includes(x))return tell('数字 1、2、3 用于墨纹和自救，请换一个键')
     if(('w a s d q r f b e g z x c m n t shift tab alt j h p o'.split(' ').includes(k)||k===' ')&&k!==bind||mapped[x]&&mapped[x]!==bind)return tell('按键冲突')
@@ -469,44 +603,80 @@ export function launch(scene){
    }
    bind='';settings();return
   }
-  if(!down&&s&&k==='e')command('use',false)
-  if(!down&&k==='g')clearTimeout(markTimer)
-  if(down&&k==='escape'&&s){
+  if(down&&k==='escape'&&(s||dialog)){
    if(b.target)return
-   stop();if(editing){editing=false;return}
+   stop();if(e.repeat)return
+   if(editing){editing=false;return}
    if(dialog)close();else if(playing(s)&&!s.pause)menu()
    return
   }
   if(!s||dialog||!playing(s)||s.pause||editing){e.stopImmediatePropagation();return}
+  // Movement stays with scene.js. Consume a command once and discard orphan
+  // releases after a menu, a lost pointer lock or a background transition.
+  if(['e','g','m','n','t','1','2','3','q','f','b','r'].includes(k)&&!commandKeys.accept(e,k)){
+   // Skills can be rebound to a modifier with two physical keys. Forward
+   // both edges so the scene pairs the last keyup with the right keydown.
+   if(!['e','q','f','b','r'].includes(k))stop()
+   return
+  }
+  if(!down&&k==='e'&&using){using=false;command('use',false)}
+  if(!down&&k==='g'){
+   if(!markTimer){stop();return}
+   clearTimeout(markTimer);markTimer=0
+  }
   const p=me()
   if(down&&!e.repeat&&['m','n','t'].includes(k)){stop();action(({m:'map',n:'nav',t:'help'})[k]);return}
-  if(!p||p.out){stop();if(down&&k==='tab')watch++;return}
+  if(!p||p.out){stop();if(down&&k==='tab'&&!e.repeat)watch++;return}
   if(p.seal){stop();if(down&&!e.repeat){if(k==='g')command('mark');if(+k)command('rune',+k)}return}
   if(['h','p','o','j','m','n','t'].includes(k)){stop();return}
   if(k==='v'||p.frozen||migration){stop();return}
   if(k==='g'){
-   stop();if(e.repeat)return
-   if(down)markTimer=setTimeout(()=>{dialog='mark';show(markLabels(s).map((x,i)=>btn('mark:'+i,x)).join('')+btn('back','返回'))},350)
+   stop()
+   if(down)markTimer=setTimeout(()=>{
+    markTimer=0
+    if(!movable()||dialog||me()?.seal)return
+    dialog='mark';b.stop()
+    show(markLabels(s).map((x,i)=>btn('mark:'+i,x)).join('')+btn('back','返回'))
+   },350)
    else if(clickTimer){clearTimeout(clickTimer);clickTimer=0;command('mark',{kind:1})}
-   else clickTimer=setTimeout(()=>{clickTimer=0;command('mark',{kind:0})},230)
+   else clickTimer=setTimeout(()=>{clickTimer=0;if(movable()&&!dialog)command('mark',{kind:0})},230)
    return
   }
   if(!down||e.repeat)return
-  if(k==='e'){command('use',true);if(interactionTarget(s,p))stop()}
+  if(k==='e'){using=true;command('use',true);if(interactionTarget(s,p))stop()}
   if('123'.includes(k))command('glyph',+k)
   if(['q','f','b','r'].includes(k))command('skill')
  }
  for(const e of ['keydown','keyup'])window.addEventListener(e,input,true)
- window.addEventListener('blur',()=>{tutor.blur();command('use',false);clearTimeout(markTimer)})
  let prev=performance.now(),sent=0,ui=0
  setInterval(()=>{
   const now=performance.now(),dt=Math.min(.5,(now-prev)/1000);prev=now
-  if(!s||tutor.active||Date.now()<migration)return
+  if(!s||tutor.active)return
+  if(now<migration){if(now-ui>250){ui=now;refresh()}return}
+  if(migration&&host!==id){
+   if(now>migration+8000)lost('备用主机同步超时，请重新进入房间')
+   return
+  }
+  if(migration&&host===id)restoreStandby(s,Date.now())
   migration=0
   if(host===id){
-   for(const p of s.ps)if(!p.ai){if(!ids.includes(p.id))p.away||=Date.now();else p.away=0}
-   for(let d=dt;d>0;d-=.05)tick(s,Math.min(.05,d))
-   if(link&&now-sent>54){sent=now;link.send({state:s})}
+   for(const p of s.ps)if(!p.ai){
+    if(!ids.includes(p.id)||link&&!link.ready(p.id)){
+     if(!p.away){
+      p.away=Date.now()-(link?.silent(p.id)||0)
+      p.use=false;p.useTarget=null;p.aim=p.sample=null
+      p.attached=p.dashing=p.windRush=p.lotus=false
+     }
+    }else if(p.away){
+     p.away=0;p.dest=p.seek=p.path=p.sample=null
+     corrections.add(p.id)
+    }
+   }
+   for(let d=dt;d>1e-9;d-=.05){
+    const step=Math.min(.05,d)
+    tick(s,step);hostSteps++
+   }
+   if(link&&now-sent>54){sent=now;broadcast()}
   }
   if(now-ui>100){ui=now;refresh()}
  },25)
@@ -517,7 +687,7 @@ export function launch(scene){
    if(low===4)b.quality('low')
   }
  },1000)
- audio.setEnabled(conf.volume)
+ audio.configure(conf);setInkMotionDisabled(conf.reduceMotion);audio.setEnabled(conf.volume)
  home()
  const params=new URLSearchParams(location.search)
  if(params.has('explore'))exploreMenu()

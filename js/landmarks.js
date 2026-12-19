@@ -2,7 +2,7 @@ import {v,docks} from './terrain.js';
 import {frontier,sea} from './frontier.js';
 
 export function landmarks(api){
-  const {rock,block,pole,face,disk,chunk,tree,pine,glow,roof,pavilion,lantern,moving,rand}=api;
+  const {art,rock,block,pole,face,disk,chunk,tree,pine,glow,roof,pavilion,lantern,moving,rand}=api;
   const wood=0x653f32,tile=0x364b52,ruby=0xbd4635,cream=0xf6e5bd,gold=0xf5ad50,jade=0x54877b;
   const tau=Math.PI*2;
   function turn(name,x,y,z,rotate){
@@ -26,6 +26,7 @@ export function landmarks(api){
     turn('风水轮',x,y+h,z+.83,(m,t)=>m.rotation.z=t*(wind?.67:.26));
   }
   function sail(x,y,z,s){
+    art?.sail(x,y,z,s);
     rock(x,y+.36,z,3*s,.65*s,1*s,wood,0,true);
     pole(v(x,y,z),v(x,y+5*s,z),.077,wood);
     for(let i=0;i<5;i++){

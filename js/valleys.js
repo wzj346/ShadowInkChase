@@ -4,11 +4,12 @@ import {v,registerRoof,regions,nodes,bridges,docks,obstacle} from './terrain.js'
 
 // Keep the main line of travel clear, including approaches to each bridge.
 export function buildValleys(api){
-  const {block,pole,rock,face,disk,chunk,rand,pick,pine,tree,arch,falls,roof,pavilion,lantern,glow,moving}=api;
+  const {art,block,pole,rock,face,disk,chunk,rand,pick,pine,tree,arch,falls,roof,pavilion,lantern,glow,moving}=api;
   const tau=Math.PI*2;
   const moss=[0x647b5a,0x416c5c,0x85a464],red=[0xaf4828,0xe98133,0x9c251e,0xea521b];
   const cliff=[0x41585c,0x5f7472,0x38474e,0x81948a],ice=[0xdae4e3,0xb8cfd0,0xf9f9ed];
   function house(x,y,z,s){
+    art?.house(x,y,z,s);
     registerRoof(x,y+2.78*s,z,2.44*s,2.03*s,1.38*s,true);
     facade(x,z,2.05*s,1.67*s,y,y+2.9*s);
     block(x,y+1.45*s,z,4*s,2.9*s,3.2*s,0xf7ead1);
@@ -93,6 +94,7 @@ export function buildValleys(api){
         if(Math.hypot(dx,row)>r-8||!clear(dx,row*side,6))continue;
         house(x+dx,y,z+side*row,2+rand()*.42);chunk('水巷民居');
       }
+      art?.street(x,y,z);
       for(let i=-20;i<=20;i++){
         block(x+i*1.75,y+.04,z,1.67,.08,3.85,0xe0cfac);
         for(const d of [-1,1])lantern(x+i*1.75,y+3.5,z+3.05*d,.81);
@@ -105,10 +107,12 @@ export function buildValleys(api){
         const p=v(x+dx,y,z+dz),s=4+rand()*9,t=p.clone().add(v(rand()*1.1-.55,s,rand()-.5));
         trunk(p.x,p.z,.099,y,t.y,[{...p,r:.099},{...t,r:.067}]);
         pole(p,t,.099,pick(moss),.067);
+        art?.roots(p.x,p.y,p.z,.9);
         for(let j=1;j<8;j++){
           const u=p.clone().lerp(t,j/8);
           block(u.x,u.y,u.z,.23,.063,.23,0x96aa65);
           if(j>3)rock(u.x+.42*Math.cos(i+j),u.y,u.z,.76,.135,.27,pick(moss),i+j);
+          if(j>3)art?.sprig(u,1,moss,i+j,true);
         }
       }
     }else if(id==='star'||id==='steps'){
@@ -122,6 +126,7 @@ export function buildValleys(api){
           pole(at(i),at(i+1),.072,j===1?0x3e5c69:0xdca44e);
           if(i%6===0){const u=at(i);rock(u.x,0,u.z,.17,.17,.17,0xf2cc69)}
         }
+        art?.orbit(3+j*.52);
         const orbit=chunk('星轨');orbit.position.copy(p);orbit.userData.dynamic=true;
         moving.push(t=>orbit.rotation.set(.53+j,t*(.31+j*.06),j*.46));
       }
@@ -136,6 +141,7 @@ export function buildValleys(api){
       const size=1.4+rand()*1.35;
       if(water){
         disk(xx,y+.028+i*.001,zz,.9*size,0x448567,11);
+        art?.lotus(xx,y+.028+i*.001,zz,.9*size);
         if(size>.85){
           const u=xx+.68*size,w=zz-.08;
           rock(u,y+.083+i*.001,w,.084,.068,.09,0x9edcd1);

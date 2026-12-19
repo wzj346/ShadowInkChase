@@ -4,10 +4,13 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node world.test.mjs && node shore.test.mjs && node match.test.mjs && node objectives.test.mjs && node tutorial.test.mjs && node drills.test.mjs",
+    "test": "node world.test.mjs && node shore.test.mjs && node match.test.mjs && node objectives.test.mjs && node tutorial.test.mjs && node drills.test.mjs && npm run test:v22",
     "build": "node build.mjs",
     "check": "node filecheck.mjs",
-    "start": "node serve.mjs"
+    "start": "node serve.mjs",
+    "test:v22": "node feel.test.mjs && node art.test.mjs && node feedback.test.mjs && node perf.test.mjs && node network.test.mjs && node level.test.mjs",
+    "check:v22": "node settingscheck.mjs && node networkcheck.mjs && node hostcheck.mjs",
+    "audit:level": "node tools/level-audit.mjs"
   },
   "keywords": [],
   "author": "",

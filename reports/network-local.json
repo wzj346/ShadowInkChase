@@ -1,0 +1,1421 @@
+{
+  "environment": "loopback, one machine",
+  "browser": "Chrome/159.0.8154.58",
+  "mesh": {
+    "status": [
+      {
+        "protocol": 22,
+        "openedMs": 6,
+        "joinedMs": 8,
+        "attempt": 0,
+        "fault": "",
+        "epoch": 2,
+        "round": 1,
+        "host": true,
+        "links": [
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 433,
+            "iceMs": 453,
+            "channelMs": 460,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 3,
+              "p95": 13,
+              "max": 13
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 7,
+              "p95": 13,
+              "max": 13
+            },
+            "sent": 90,
+            "received": 90,
+            "outBytes": 687742,
+            "inBytes": 5101,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 90,
+              "p50": 0,
+              "p95": 0,
+              "max": 8592
+            },
+            "queueMs": {
+              "count": 90,
+              "p50": 0.1,
+              "p95": 1.9,
+              "max": 4.3
+            },
+            "pending": 0
+          },
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 442,
+            "iceMs": 457,
+            "channelMs": 462,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 3,
+              "p95": 12,
+              "max": 12
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 7,
+              "p95": 11,
+              "max": 11
+            },
+            "sent": 90,
+            "received": 90,
+            "outBytes": 436822,
+            "inBytes": 5101,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 90,
+              "p50": 0,
+              "p95": 0,
+              "max": 5447
+            },
+            "queueMs": {
+              "count": 90,
+              "p50": 0,
+              "p95": 0.2,
+              "max": 2.2
+            },
+            "pending": 0
+          },
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 484,
+            "iceMs": 501,
+            "channelMs": 507,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 3,
+              "p95": 11,
+              "max": 11
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 7,
+              "p95": 10,
+              "max": 10
+            },
+            "sent": 90,
+            "received": 90,
+            "outBytes": 577582,
+            "inBytes": 5101,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 90,
+              "p50": 0,
+              "p95": 0,
+              "max": 7212
+            },
+            "queueMs": {
+              "count": 90,
+              "p50": 0.1,
+              "p95": 0.4,
+              "max": 1.7
+            },
+            "pending": 0
+          },
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 530,
+            "iceMs": 548,
+            "channelMs": 555,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 3,
+              "p95": 12,
+              "max": 12
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 7,
+              "p95": 11,
+              "max": 11
+            },
+            "sent": 90,
+            "received": 90,
+            "outBytes": 577582,
+            "inBytes": 5101,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 90,
+              "p50": 0,
+              "p95": 0,
+              "max": 7217
+            },
+            "queueMs": {
+              "count": 90,
+              "p50": 0,
+              "p95": 0.2,
+              "max": 1.6
+            },
+            "pending": 0
+          },
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 580,
+            "iceMs": 600,
+            "channelMs": 603,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 3,
+              "p95": 12,
+              "max": 12
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 7,
+              "p95": 11,
+              "max": 11
+            },
+            "sent": 90,
+            "received": 90,
+            "outBytes": 577582,
+            "inBytes": 5101,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 90,
+              "p50": 0,
+              "p95": 0,
+              "max": 7212
+            },
+            "queueMs": {
+              "count": 90,
+              "p50": 0,
+              "p95": 0.3,
+              "max": 1.9
+            },
+            "pending": 0
+          }
+        ]
+      },
+      {
+        "protocol": 22,
+        "openedMs": 3,
+        "joinedMs": 394,
+        "attempt": 0,
+        "fault": "",
+        "epoch": 2,
+        "round": 1,
+        "host": false,
+        "links": [
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 395,
+            "iceMs": 410,
+            "channelMs": 418,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 7,
+              "p95": 11,
+              "max": 11
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 5,
+              "p95": 7,
+              "max": 7
+            },
+            "sent": 90,
+            "received": 90,
+            "outBytes": 5101,
+            "inBytes": 687742,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 90,
+              "p50": 0,
+              "p95": 0,
+              "max": 57
+            },
+            "queueMs": {
+              "count": 90,
+              "p50": 0,
+              "p95": 0.1,
+              "max": 0.3
+            },
+            "pending": 0
+          },
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 400,
+            "iceMs": 416,
+            "channelMs": 419,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 7,
+              "p95": 9,
+              "max": 9
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 3,
+              "p95": 7,
+              "max": 7
+            },
+            "sent": 10,
+            "received": 10,
+            "outBytes": 541,
+            "inBytes": 541,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "queueMs": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0.1,
+              "max": 0.1
+            },
+            "pending": 0
+          },
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 443,
+            "iceMs": 461,
+            "channelMs": 465,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 7,
+              "p95": 10,
+              "max": 10
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 4,
+              "p95": 7,
+              "max": 7
+            },
+            "sent": 10,
+            "received": 10,
+            "outBytes": 541,
+            "inBytes": 541,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "queueMs": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0.1,
+              "max": 0.1
+            },
+            "pending": 0
+          },
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 490,
+            "iceMs": 510,
+            "channelMs": 514,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 7,
+              "p95": 9,
+              "max": 9
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 3,
+              "p95": 7,
+              "max": 7
+            },
+            "sent": 10,
+            "received": 10,
+            "outBytes": 541,
+            "inBytes": 541,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "queueMs": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0.2,
+              "max": 0.2
+            },
+            "pending": 0
+          },
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 539,
+            "iceMs": 560,
+            "channelMs": 567,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 7,
+              "p95": 9,
+              "max": 9
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 3,
+              "p95": 6,
+              "max": 6
+            },
+            "sent": 10,
+            "received": 10,
+            "outBytes": 541,
+            "inBytes": 541,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "queueMs": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "pending": 0
+          }
+        ]
+      },
+      {
+        "protocol": 22,
+        "openedMs": 2,
+        "joinedMs": 5,
+        "attempt": 0,
+        "fault": "",
+        "epoch": 2,
+        "round": 1,
+        "host": false,
+        "links": [
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 5,
+            "iceMs": 16,
+            "channelMs": 24,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 1,
+              "p95": 20,
+              "max": 20
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 3,
+              "p95": 19,
+              "max": 19
+            },
+            "sent": 90,
+            "received": 90,
+            "outBytes": 5101,
+            "inBytes": 436822,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 90,
+              "p50": 0,
+              "p95": 0,
+              "max": 57
+            },
+            "queueMs": {
+              "count": 90,
+              "p50": 0,
+              "p95": 0.1,
+              "max": 0.3
+            },
+            "pending": 0
+          },
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 5,
+            "iceMs": 17,
+            "channelMs": 24,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 1,
+              "p95": 19,
+              "max": 19
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 3,
+              "p95": 18,
+              "max": 18
+            },
+            "sent": 10,
+            "received": 10,
+            "outBytes": 541,
+            "inBytes": 541,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "queueMs": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0.1,
+              "max": 0.1
+            },
+            "pending": 0
+          },
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 52,
+            "iceMs": 67,
+            "channelMs": 70,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 1,
+              "p95": 19,
+              "max": 19
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 3,
+              "p95": 18,
+              "max": 18
+            },
+            "sent": 10,
+            "received": 10,
+            "outBytes": 541,
+            "inBytes": 541,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "queueMs": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "pending": 0
+          },
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 93,
+            "iceMs": 114,
+            "channelMs": 118,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 1,
+              "p95": 19,
+              "max": 19
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 3,
+              "p95": 18,
+              "max": 18
+            },
+            "sent": 10,
+            "received": 10,
+            "outBytes": 541,
+            "inBytes": 541,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "queueMs": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "pending": 0
+          },
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 145,
+            "iceMs": 168,
+            "channelMs": 173,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 2,
+              "p95": 19,
+              "max": 19
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 2,
+              "p95": 18,
+              "max": 18
+            },
+            "sent": 10,
+            "received": 10,
+            "outBytes": 541,
+            "inBytes": 541,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "queueMs": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "pending": 0
+          }
+        ]
+      },
+      {
+        "protocol": 22,
+        "openedMs": 3,
+        "joinedMs": 6,
+        "attempt": 0,
+        "fault": "",
+        "epoch": 2,
+        "round": 1,
+        "host": false,
+        "links": [
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 6,
+            "iceMs": 20,
+            "channelMs": 28,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 5,
+              "p95": 16,
+              "max": 16
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 11,
+              "p95": 15,
+              "max": 15
+            },
+            "sent": 90,
+            "received": 90,
+            "outBytes": 5101,
+            "inBytes": 577582,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 90,
+              "p50": 0,
+              "p95": 0,
+              "max": 57
+            },
+            "queueMs": {
+              "count": 90,
+              "p50": 0,
+              "p95": 0.1,
+              "max": 0.3
+            },
+            "pending": 0
+          },
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 7,
+            "iceMs": 22,
+            "channelMs": 28,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 5,
+              "p95": 16,
+              "max": 16
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 11,
+              "p95": 15,
+              "max": 15
+            },
+            "sent": 10,
+            "received": 10,
+            "outBytes": 541,
+            "inBytes": 541,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "queueMs": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "pending": 0
+          },
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 8,
+            "iceMs": 23,
+            "channelMs": 29,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 5,
+              "p95": 16,
+              "max": 16
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 11,
+              "p95": 15,
+              "max": 15
+            },
+            "sent": 10,
+            "received": 10,
+            "outBytes": 541,
+            "inBytes": 541,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "queueMs": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0.1,
+              "max": 0.1
+            },
+            "pending": 0
+          },
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 54,
+            "iceMs": 73,
+            "channelMs": 76,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 5,
+              "p95": 16,
+              "max": 16
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 11,
+              "p95": 15,
+              "max": 15
+            },
+            "sent": 10,
+            "received": 10,
+            "outBytes": 541,
+            "inBytes": 541,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "queueMs": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0.1,
+              "max": 0.1
+            },
+            "pending": 0
+          },
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 102,
+            "iceMs": 124,
+            "channelMs": 131,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 5,
+              "p95": 16,
+              "max": 16
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 11,
+              "p95": 15,
+              "max": 15
+            },
+            "sent": 10,
+            "received": 10,
+            "outBytes": 541,
+            "inBytes": 541,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "queueMs": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "pending": 0
+          }
+        ]
+      },
+      {
+        "protocol": 22,
+        "openedMs": 2,
+        "joinedMs": 8,
+        "attempt": 0,
+        "fault": "",
+        "epoch": 2,
+        "round": 1,
+        "host": false,
+        "links": [
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 9,
+            "iceMs": 22,
+            "channelMs": 29,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 4,
+              "p95": 13,
+              "max": 13
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 3,
+              "p95": 12,
+              "max": 12
+            },
+            "sent": 90,
+            "received": 90,
+            "outBytes": 5101,
+            "inBytes": 577582,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 90,
+              "p50": 0,
+              "p95": 0,
+              "max": 57
+            },
+            "queueMs": {
+              "count": 90,
+              "p50": 0,
+              "p95": 0.1,
+              "max": 0.5
+            },
+            "pending": 0
+          },
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 9,
+            "iceMs": 23,
+            "channelMs": 30,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 4,
+              "p95": 12,
+              "max": 12
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 1,
+              "p95": 9,
+              "max": 9
+            },
+            "sent": 10,
+            "received": 10,
+            "outBytes": 541,
+            "inBytes": 541,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "queueMs": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0.3,
+              "max": 0.3
+            },
+            "pending": 0
+          },
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 10,
+            "iceMs": 23,
+            "channelMs": 30,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 4,
+              "p95": 12,
+              "max": 12
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 3,
+              "p95": 10,
+              "max": 10
+            },
+            "sent": 10,
+            "received": 10,
+            "outBytes": 541,
+            "inBytes": 541,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "queueMs": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0.9,
+              "max": 0.9
+            },
+            "pending": 0
+          },
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 10,
+            "iceMs": 23,
+            "channelMs": 30,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 4,
+              "p95": 12,
+              "max": 12
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 2,
+              "p95": 10,
+              "max": 10
+            },
+            "sent": 10,
+            "received": 10,
+            "outBytes": 541,
+            "inBytes": 541,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "queueMs": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0.4,
+              "max": 0.4
+            },
+            "pending": 0
+          },
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 57,
+            "iceMs": 80,
+            "channelMs": 84,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 4,
+              "p95": 12,
+              "max": 12
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 1,
+              "p95": 10,
+              "max": 10
+            },
+            "sent": 10,
+            "received": 10,
+            "outBytes": 541,
+            "inBytes": 541,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "queueMs": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0.2,
+              "max": 0.2
+            },
+            "pending": 0
+          }
+        ]
+      },
+      {
+        "protocol": 22,
+        "openedMs": 2,
+        "joinedMs": 7,
+        "attempt": 0,
+        "fault": "",
+        "epoch": 2,
+        "round": 1,
+        "host": false,
+        "links": [
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 8,
+            "iceMs": 23,
+            "channelMs": 28,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 3,
+              "p95": 18,
+              "max": 18
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 3,
+              "p95": 17,
+              "max": 17
+            },
+            "sent": 90,
+            "received": 90,
+            "outBytes": 5101,
+            "inBytes": 577582,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 90,
+              "p50": 0,
+              "p95": 0,
+              "max": 57
+            },
+            "queueMs": {
+              "count": 90,
+              "p50": 0,
+              "p95": 0.1,
+              "max": 0.2
+            },
+            "pending": 0
+          },
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 8,
+            "iceMs": 26,
+            "channelMs": 33,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 3,
+              "p95": 18,
+              "max": 18
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 3,
+              "p95": 17,
+              "max": 17
+            },
+            "sent": 10,
+            "received": 10,
+            "outBytes": 541,
+            "inBytes": 541,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "queueMs": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0.2,
+              "max": 0.2
+            },
+            "pending": 0
+          },
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 9,
+            "iceMs": 27,
+            "channelMs": 34,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 3,
+              "p95": 18,
+              "max": 18
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 3,
+              "p95": 16,
+              "max": 16
+            },
+            "sent": 10,
+            "received": 10,
+            "outBytes": 541,
+            "inBytes": 541,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "queueMs": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0.2,
+              "max": 0.2
+            },
+            "pending": 0
+          },
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 10,
+            "iceMs": 30,
+            "channelMs": 36,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 3,
+              "p95": 18,
+              "max": 18
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 3,
+              "p95": 16,
+              "max": 16
+            },
+            "sent": 10,
+            "received": 10,
+            "outBytes": 541,
+            "inBytes": 541,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "queueMs": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0.1,
+              "max": 0.1
+            },
+            "pending": 0
+          },
+          {
+            "phase": "已连接",
+            "ice": "connected",
+            "createdMs": 10,
+            "iceMs": 28,
+            "channelMs": 35,
+            "candidate": "host",
+            "rttMs": {
+              "count": 5,
+              "p50": 3,
+              "p95": 18,
+              "max": 18
+            },
+            "jitterMs": {
+              "count": 4,
+              "p50": 3,
+              "p95": 16,
+              "max": 16
+            },
+            "sent": 10,
+            "received": 10,
+            "outBytes": 541,
+            "inBytes": 541,
+            "replaced": 0,
+            "rejected": 0,
+            "bufferBytes": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "queueMs": {
+              "count": 10,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "pending": 0
+          }
+        ]
+      }
+    ],
+    "stateCounts": [
+      0,
+      80,
+      80,
+      80,
+      80,
+      80
+    ],
+    "commands": 400,
+    "authorityTransitions": [
+      "active",
+      "designated standby",
+      "safe lobby"
+    ]
+  },
+  "host": {
+    "protocol": 22,
+    "openedMs": 4,
+    "joinedMs": 5,
+    "attempt": 0,
+    "fault": "",
+    "epoch": 2,
+    "round": 1,
+    "host": true,
+    "links": [
+      {
+        "phase": "已连接",
+        "ice": "connected",
+        "createdMs": 768,
+        "iceMs": 861,
+        "channelMs": 864,
+        "ackMs": 1198,
+        "candidate": "host",
+        "rttMs": {
+          "count": 3,
+          "p50": 5,
+          "p95": 30,
+          "max": 30
+        },
+        "jitterMs": {
+          "count": 2,
+          "p50": 4,
+          "p95": 29,
+          "max": 29
+        },
+        "sent": 44,
+        "received": 28,
+        "outBytes": 63640,
+        "inBytes": 6569,
+        "replaced": 0,
+        "rejected": 0,
+        "bufferBytes": {
+          "count": 44,
+          "p50": 0,
+          "p95": 54,
+          "max": 1837
+        },
+        "queueMs": {
+          "count": 44,
+          "p50": 0.1,
+          "p95": 3.4,
+          "max": 8.7
+        },
+        "pending": 0
+      }
+    ]
+  },
+  "guest": {
+    "protocol": 22,
+    "openedMs": 53,
+    "joinedMs": 54,
+    "attempt": 0,
+    "fault": "",
+    "epoch": 2,
+    "round": 1,
+    "host": false,
+    "links": [
+      {
+        "phase": "已连接",
+        "ice": "connected",
+        "createdMs": 706,
+        "iceMs": 796,
+        "channelMs": 815,
+        "firstSnapshotMs": 1051,
+        "candidate": "host",
+        "rttMs": {
+          "count": 3,
+          "p50": 1,
+          "p95": 213,
+          "max": 213
+        },
+        "jitterMs": {
+          "count": 2,
+          "p50": 0,
+          "p95": 212,
+          "max": 212
+        },
+        "sent": 29,
+        "received": 44,
+        "outBytes": 6892,
+        "inBytes": 63640,
+        "replaced": 0,
+        "rejected": 0,
+        "bufferBytes": {
+          "count": 29,
+          "p50": 0,
+          "p95": 55,
+          "max": 296
+        },
+        "queueMs": {
+          "count": 29,
+          "p50": 0.1,
+          "p95": 1.7,
+          "max": 2.5
+        },
+        "pending": 0
+      }
+    ]
+  },
+  "recoveryMs": 15059,
+  "rejoin": {
+    "protocol": 22,
+    "openedMs": 56,
+    "joinedMs": 57,
+    "attempt": 0,
+    "fault": "",
+    "epoch": 3,
+    "round": 1,
+    "host": false,
+    "links": [
+      {
+        "phase": "已连接",
+        "ice": "connected",
+        "createdMs": 101,
+        "iceMs": 234,
+        "channelMs": 235,
+        "firstSnapshotMs": 236,
+        "candidate": "host",
+        "rttMs": {
+          "count": 0,
+          "p50": null,
+          "p95": null,
+          "max": null
+        },
+        "jitterMs": {
+          "count": 0,
+          "p50": null,
+          "p95": null,
+          "max": null
+        },
+        "sent": 5,
+        "received": 5,
+        "outBytes": 764,
+        "inBytes": 5826,
+        "replaced": 0,
+        "rejected": 0,
+        "bufferBytes": {
+          "count": 5,
+          "p50": 0,
+          "p95": 55,
+          "max": 55
+        },
+        "queueMs": {
+          "count": 5,
+          "p50": 0,
+          "p95": 0.2,
+          "max": 0.2
+        },
+        "pending": 0
+      }
+    ]
+  }
+}

@@ -2,6 +2,7 @@ import {landmarks} from './landmarks.js';
 import {outer} from './frontier.js';
 import {trunk} from './shadow.js';
 import {buildValleys} from './valleys.js';
+import {scrollArt} from './scroll-art.js';
 import * as T from 'three';
 import {registerRoof,v,bridges,docks,pillars,obstacle,spring,portals} from './terrain.js';
 const PI=Math.PI, TAU=PI*2, up=v(0,1,0);
@@ -20,10 +21,11 @@ export function halo(){
 }
 
 // One vertex-coloured mesh per architectural section, independent of the number of tiles/leaves.
-function workshop(scene){
+function workshop(scene,art){
   const stone=new T.IcosahedronGeometry(1,0), pebble=new T.IcosahedronGeometry(1,1);
   const cylinder=new T.CylinderGeometry(1,1,1,10),box=new T.BoxGeometry();
   const parts=[],mat=new T.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true,side:T.DoubleSide});
+  art?.paper(mat);
   const obj=new T.Object3D(),pt=v(),pigments=new Map();
   // Mix the scenery pigments once at build time. Let accents, actors and
   // active spells keep their own colours rather than tinting the whole frame.
@@ -66,6 +68,7 @@ function workshop(scene){
     g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
     g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));g.computeVertexNormals();
     const m=new T.Mesh(g,mat);m.name=name;scene.add(m);parts.push(m);
+    art?.attach(m);
     pos=[];rgb=[];return m;
   }
   const block=(x,y,z,w,h,d,c,yaw=0)=>add(box,v(x,y,z),v(w,h,d),c,[0,yaw,0]);
@@ -122,7 +125,8 @@ export function buildGarden(scene) {
   let seed=37471;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const pick=arr=>arr[Math.floor(rand()*arr.length)];
-  const {face,block,rock,pole,disk,chunk,parts}=workshop(scene);
+  const art=scrollArt();
+  const {face,block,rock,pole,disk,chunk,parts}=workshop(scene,art);
   const ink=0x273638,tile=0x334849,trim=0xd59a55,red=0x963d28,wood=0x724633;
   const slate=[0x496061,0x647373,0x35494e,0x879088,0x505e60];
   const jade=[0x416456,0x648364,0x2c5046,0x7e965f];
@@ -141,6 +145,7 @@ export function buildGarden(scene) {
     sprite.position.copy(p);sprite.scale.setScalar(r);scene.add(sprite);lights.push(sprite);return sprite;
   }
   function lantern(x,y,z,s=1){
+    art?.lantern(x,y,z,s);
     pole(v(x,y,z),v(x,y-.56*s,z),.025*s,wood);
     rock(x,y-.75*s,z,.22*s,.32*s,.22*s,0xbc4733,0,true);
     for(const a of [-1,1])block(x,y-.75*s+a*.27*s,z,.29*s,.07*s,.27*s,trim);
@@ -179,6 +184,7 @@ export function buildGarden(scene) {
     for(let i=0;i<14;i++){
       const a=i*2.4,t=i%3,r=i===13?.3:2.9+rand()*2-t*.7;
       const end=p(Math.cos(a)*r,7+t*1.35+rand()*.9,Math.sin(a)*r*.83);
+      art?.sprig(end,size,colors,i);
       const joint=joints[2+t],elbow=joint.clone().lerp(end,.55).add(v(0,-.48*size,0));
       pole(joint,elbow,.39*size,0x4b392c,.25*size);pole(elbow,end,.26*size,wood,.08*size);
       for(let k=0;k<13;k++){
@@ -286,6 +292,7 @@ export function buildGarden(scene) {
   chunk('月岛');
   falls(15.1,5.92,.52,1.1,15);
   function arch(x,y,z,sign){
+    art?.moon(x,y,z,sign,1.56,1.46,.17);
     const point=a=>v(x+Math.cos(a)*1.56,y+sign*(1.46+Math.sin(a)*1.56),z);
     for(let i=0;i<44;i++){
       const p=point(TAU*i/44),q=point(TAU*(i+1)/44);
@@ -337,6 +344,7 @@ export function buildGarden(scene) {
     rock(x,y+sign*(h+.4),z,.19,.22,.19,trim);
   }
   function pavilion(x,y,z,r,h,sign=1){
+    art?.pavilion(x,y,z,r,h,sign);
     for(const dx of [-1,1])for(const dz of [-1,1]){
       const X=x+dx*r,Z=z+dz*r;
       if(sign>0&&r>=4){
@@ -426,6 +434,7 @@ export function buildGarden(scene) {
         pole(edge(j/n,side,-.19),p,.07,red);
         rock(p.x,p.y,p.z,.095,.1,.095,trim);
         if(j<n){
+          art?.rail(p,edge((j+1)/n,side,.63));
           pole(edge(j/n,side,.48),edge((j+1)/n,side,.48),.048,wood);
           pole(edge(j/n,side,.22),edge((j+1)/n,side,.22),.023,wood);
         }
@@ -481,8 +490,8 @@ export function buildGarden(scene) {
     moving.push(t=>m.material.opacity=(night?.78:.25)+.058*Math.sin(t*4+x));
   }
   const start=parts.length;
-  buildValleys({block,pole,rock,face,disk,chunk,rand,pick,pine,tree,arch,falls,roof,pavilion,lantern,glow,moving});
-  landmarks({block,pole,rock,face,disk,chunk,rand,pine,tree,roof,pavilion,lantern,glow,moving});
+  buildValleys({art,block,pole,rock,face,disk,chunk,rand,pick,pine,tree,arch,falls,roof,pavilion,lantern,glow,moving});
+  landmarks({art,block,pole,rock,face,disk,chunk,rand,pine,tree,roof,pavilion,lantern,glow,moving});
   // Each pair of red lanterns frames the wide seaward end of a ramp.
   for(const {a,b,ux,uz,w,len,deck} of docks){
     const at=(d,side,h=0)=>v(a.x+ux*d-uz*side,a.y+(b.y-a.y)*Math.max(0,d/len)+h,a.z+uz*d+ux*side);
@@ -534,6 +543,7 @@ export function buildGarden(scene) {
   let night=false;
   function palette(name,fog){
     night=name==='night';
+    art?.night(night);
     const line=name==='line';
     scene.background=new T.Color(night?0x182739:line?0xf8f8ef:0xe2e5d9);
     scene.fog=new T.FogExp2(night?0x213550:line?0xf3f3eb:0xf0efe6,.0016+fog*.004);
@@ -551,6 +561,7 @@ export function buildGarden(scene) {
     fish.position.set(Math.sin(t*.083+.85)*25,11.6+Math.sin(t*.51)*1.64,-15+Math.cos(t*.083+.85)*6);
     fish.rotation.set(0,t*.083+.85,Math.cos(t*.51)*.17);
     moving.forEach(fn=>fn(t));
+    art?.update(cam,low);
     for(const el of [...details,...lights,flakes,fish]){
       el.visible=(el===fish||el===flakes||el.position.distanceToSquared(target)<(low?38:58)**2)&&(!cut||el.position.y<cut)&&(!low||!el.isSprite||night||el.position.y<0);
     }

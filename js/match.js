@@ -1,6 +1,7 @@
 import {regions,crossesDeck,obstacles,v,pushOut,ground,nodes,route,nearest as nearNode} from './terrain.js'
 import {speedFor} from './speed.js'
-import {landY,sea} from './frontier.js'
+import {visibleJobs,visibleDoors} from './balance-intel.js'
+import {landY,sea,limitX,limitZ} from './frontier.js'
 export const gifts=['御金','御风','御水','遁影','空间']
 export const colors=['#e7b346','#6adcb3','#56bef6','#bd87ee','#d88753']
 export const spots=regions.map(([id,x,y,z,r,name])=>{
@@ -397,7 +398,7 @@ function bot(s,p,dt){
   }
   if(p.seek&&(p.seek.life-=dt)<=0)p.seek=null
   if(!p.dest||dist(p,p.dest)<5||p.until<s.t){
-   const goals=s.phase==='撤离'&&(s.lead!=='逃跑方'||s.t>=5)?s.doors:s.jobs.filter(j=>s.t-j.born>=10)
+   const goals=s.phase==='撤离'?visibleDoors(s,p):visibleJobs(s,p)
    const post=s.hard&&p.temper==='伏击'&&s.ps.find(x=>x.seal)
    const mark=s.marks.find(m=>m.h)
    const power=s.loot.find(x=>charms[x.type].hunterOwned===p.h&&dist(p,x)<45)
@@ -425,6 +426,7 @@ function bot(s,p,dt){
  if(p.g!==1&&floor&&Math.abs(floor.y-p.y)<1.5)b.y=floor.y
  b.y=Math.max(landY(b.x,b.z),b.y,a.y<sea? -205:sea)
  pushOut(b,1)
+ b.x=Math.max(-limitX,Math.min(limitX,b.x));b.z=Math.max(-limitZ,Math.min(limitZ,b.z))
  Object.assign(p,pos(b))
 }
 export const OPEN_SECONDS=3,GUIDE_SECONDS=2

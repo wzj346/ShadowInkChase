@@ -143,7 +143,7 @@ console.log('PASS team-owned charms, enemy destruction, cooldown and simultaneou
 console.log('PASS automatic sphere, cooldown, altitude, immunity, sweeping, freeze, reveal and random replenishment')
 
 import {exploreRoom,exploring,spots} from './js/match.js'
-import {Room} from './js/room.js'
+import {Room,PROTOCOL} from './js/room.js'
 {
  const s=exploreRoom(['山'])
  const p=s.ps[0]
@@ -168,9 +168,12 @@ import {Room} from './js/room.js'
  assert.equal(exploreRoom(['海'],together).ps[0].id,'海')
  const room=new Room()
  let message
+ const outdated=room.connect({},m=>message=JSON.parse(m))
+ outdated.message(JSON.stringify({v:PROTOCOL-1,id:'旧版',create:true,explore:true}))
+ assert(message.error&&room.peers.size===0)
  for(let i=0;i<10;i++){
   const client=room.connect({},m=>message=JSON.parse(m))
-  client.message(JSON.stringify({id:'旅人'+i,create:i===0,explore:i===0}))
+  client.message(JSON.stringify({v:PROTOCOL,id:'旅人'+i,create:i===0,explore:i===0}))
   if(i<9)assert(message.explore&&message.ids.length===i+1)
   else assert(message.error)
  }
