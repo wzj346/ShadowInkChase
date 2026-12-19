@@ -43,7 +43,7 @@ function aimShadow(e){
   if(e)cursor.set(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2);
   ray.setFromCamera(mouse.locked()?pointer.set(0,0):cursor,camera);
   const surface=landing(ray.ray,player,cut);
-  return shadowTarget(player,ray.ray,flock.blobs,cut,surface?surface.distance+.45:Infinity);
+  return shadowTarget(player,ray.ray,match?.lesson()?[]:flock.blobs,cut,surface?surface.distance+.45:Infinity);
 }
 function leapShadow(e){
   const spot=aimShadow(e);
@@ -1149,14 +1149,18 @@ function cameraStep(dt){
   camera.up.set(0,sign,0);camera.position.copy(view.center).addScaledVector(dir,r);
   camera.lookAt(view.center);
   camera.updateMatrixWorld();
-  const host=bond?.host||player?.host;
+  const host=bond?.host||player?.host,lesson=match?.lesson();
   for(const b of flock.blobs){
+    if(lesson&&b!==player){
+      b.root.visible=b.shadow.visible=false;
+      continue;
+    }
     const obscuresHost=host&&b!==host&&!eye&&
       b.p.distanceToSquared(player.p)<10&&b.p.clone().sub(player.p).dot(dir)>.48;
     b.root.visible=!b.distant&&!b.host&&!obscuresHost&&!(eye&&(b===player||b===player?.host))&&!(scope&&b.p.distanceToSquared(view.center)<22);
   }
   // Remove only structural sections between a followed actor and the eye.
-  for(const item of flock.items)item.obj.visible=!scope||item.obj.position.distanceToSquared(view.center)>=22;
+  for(const item of flock.items)item.obj.visible=!lesson&&(!scope||item.obj.position.distanceToSquared(view.center)>=22);
   const extent=scope?260:quality==='low'?56:84;
   for(const m of garden.parts){
     if(m.userData.dynamic){m.visible=true;continue}
@@ -1215,9 +1219,11 @@ export function update(ms){
   let dt=last?Math.min(.1,(ms-last)/1000):.016;last=ms;now+=dt;
   if(auto&&now>nextWatch)peek();
   match?.before(dt);if(!match?.frozen()){checkBorrow();drive(dt)}else if(player)player.vel.set(0,0,0);
-  companion.follow(first&&!high?null:player);
+  companion.follow(first&&!high||match?.lesson()?null:player);
   const n=Math.ceil(dt/.025);
-  for(let i=0;i<n;i++)flock.update(dt/n,now,selected,moveSpeed,selected?.p||view.target,quality==='low');
+  if(!match?.lessonPanel()){
+    for(let i=0;i<n;i++)flock.update(dt/n,now,selected,moveSpeed,selected?.p||view.target,quality==='low');
+  }
   book.tick(player,dt,now);shelf.sync();
   if(match?.frozen()&&player)match.pin(player);
   flock.wind.draw(first&&!high);cameraStep(dt);markShadow();
@@ -1244,6 +1250,7 @@ export function gameBridge(events){
  match=events
  return {
   scene,camera,flock,view,keys,
+  get steering(){return control},set steering(value){control=value},
   get actor(){return player},get target(){return aim?.target?.p},get eye(){return first&&!high},
   quality(q){quality=q;resize()},
   night(on){garden.palette(on?"night":"mist",state.settings.fog??.5)},

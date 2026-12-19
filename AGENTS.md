@@ -1,5 +1,7 @@
 # 徽墨计划游戏版 · AI 维护交接
 
+协作开发时先读 [CONTEXT.md](CONTEXT.md)，核对分支、工作区和正在进行的任务。认领、交接、验证或发现阻塞时，更新自己负责的记录，保留其他协作者的改动。
+
 **用户说“修改游戏”时，完成本地修改、构建和测试。用户明确说“上线”“发布”或“更新公网版本”时，再更新现有 Cloudflare 服务。** 如果同一条请求已包含发布，测试通过后直接继续，无需重复确认。上一次发布的授权只适用于当次版本。
 
 ## 先认准项目
@@ -14,6 +16,7 @@
 |---|---|
 | 网页结构、样式、程序入口 | `index.template.html`、`css/main.css`、`js/app.js` |
 | 大厅、按键、界面和对局规则 | `js/game.js`、`js/scene.js`、`js/match-view.js`、`js/match.js` |
+| 新手教程与天赋训练 | `js/tutorial.js`、`js/tutorial-ui.js`、`js/tutorial-guide.js`、`js/tutorial-drills.js` |
 | 速度、天赋、地形 | `js/speed.js`、`js/flock.js`、各天赋模块、`js/terrain.js`、`js/frontier.js` |
 | 联机与服务端 | `js/link.js`、`js/room.js`、本地入口 `serve.mjs`、公网入口 `worker.js`、部署配置 `wrangler.toml` |
 
@@ -33,6 +36,7 @@ git diff --check
 `build.mjs` 会生成 `js/bundle.js`、`index.html` 和 `public/index.html`。直接编辑这些文件会在下次构建时被覆盖。只改本地文件或提交 Git 不会自动更新当前公网服务。
 
 - 单人开局用 `node gamecheck.mjs`。涉及水系或飞行时补跑 `node filecheck.mjs --water`。
+- 教程菜单和续学用 `node tutorialcheck.mjs`。完整剧情和天赋实练分别用 `node tutorialcheck.mjs --story`、`node lessonplay.mjs`，两项都要在构建后执行。
 - 联机修改或正式发布前运行 `node gamecheck.mjs --multi` 和 `node gamecheck.mjs --tour`。它们会自行启动临时本机房间服务，分别测试追逐和探索。
 - 手动联调运行 `npm start`，在两个浏览器窗口打开 [本机大厅](http://127.0.0.1:18475/)，用不同昵称加入同一房间。本机链接仅在这台电脑可用。直接双击 HTML 可测离线模式。
 

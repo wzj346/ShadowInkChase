@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node world.test.mjs && node shore.test.mjs && node match.test.mjs",
+    "test": "node world.test.mjs && node shore.test.mjs && node match.test.mjs && node objectives.test.mjs && node tutorial.test.mjs && node drills.test.mjs",
     "build": "node build.mjs",
     "check": "node filecheck.mjs",
     "start": "node serve.mjs"
