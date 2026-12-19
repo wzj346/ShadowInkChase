@@ -261,12 +261,12 @@ function exitFixture(){
 {
  const {s,a,h}=fixture()
  a.x=30;tick(s,.05);assert(!h.pursuing)
- a.x=25;tick(s,.05);assert.equal(h.bonus,1)
+ a.x=25;tick(s,.05);assert(h.pursuing)
  a.x=15;tick(s,.05);assert(h.pursuing&&!a.pursuing)
  a.immune=1;tick(s,.05);assert(!h.pursuing)
  a.immune=0;h.frozen=1;tick(s,.05);assert(!h.pursuing)
  h.frozen=0;h.ai=true;h.g=0;tick(s,.05)
- assert(h.pursuing&&Math.abs(h.x-.05*18)<1e-6)
+ assert(h.pursuing&&Math.abs(h.x-.05*19.2)<1e-6)
  a.x=40;tick(s,.05);assert(!h.pursuing)
 }
 console.log('PASS 3+2 extraction, 70% retention, capture and last-tick escape, pursuit bonus')
@@ -290,8 +290,8 @@ for(const [state,r] of [[{shade:true},3],[{dashing:true},3],[{windRush:true},4],
 for(let hunter=0;hunter<5;hunter++)for(let runner=0;runner<5;runner++){
  const {s,a,h}=fixture()
  h.g=hunter;a.g=runner;h.shade=hunter===3
- for(const [d,bonus] of [[30,0],[20,1],[10,2],[9,3]]){
-  a.x=d;tick(s,.025);assert.equal(h.bonus,bonus)
+ for(const [d,pursuing] of [[30,false],[20,true],[10,true],[9,true]]){
+  a.x=d;tick(s,.025);assert.equal(h.pursuing,pursuing)
  }
  a.x=2;tick(s,.025);assert.equal(a.hits,1)
 }

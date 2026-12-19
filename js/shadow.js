@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {SHADE_SPEED,bonus} from './speed.js';
+import {SHADE_SPEED,pursuitRate} from './speed.js';
 import {v,clamp,ground,heightAt,overheadAt,pushOut,bridges,trunks,pillars,decks} from './terrain.js';
 
 const up=v(0,1,0);
@@ -48,7 +48,8 @@ function wallAt(b,next){
 }
 function climb(b,dt){
   const {s,n}=b.cling;
-  const along=clamp(-b.vel.dot(n)*b.sign,-(SHADE_SPEED+bonus(b)),(SHADE_SPEED+bonus(b)));
+  const cap=SHADE_SPEED*pursuitRate(b);
+  const along=clamp(-b.vel.dot(n)*b.sign,-cap,cap);
   const side=clamp(-n.z*b.vel.x+n.x*b.vel.z,-SHADE_SPEED,SHADE_SPEED);
   b.p.y=clamp(b.p.y+along*dt,s.base,s.top);
   const {x,z,r}=profile(s,b.p.y);
@@ -180,7 +181,7 @@ function traceCrossing(p,c,t){
 }
 export function crossStep(b,dt){
   const c=b.crossing;
-  c.t=Math.min(1,c.t+dt*(1+bonus(b)/SHADE_SPEED)/c.duration);
+  c.t=Math.min(1,c.t+dt*pursuitRate(b)/c.duration);
   traceCrossing(b.p,c,c.t);
   b.floor=false;b.vel.y=0;
   if(c.t>=1){

@@ -518,16 +518,16 @@ for(const gift of ['御金','御风','御水','遁影','空间']){
   assert.equal(travelSpeed(actor,true),16);
   assert.equal(travelSpeed({...actor,swim:true},true),gift==='御水'?32:10);
   assert.equal(travelSpeed({...actor,swim:true,boat:true},true),16);
-  assert.equal(travelSpeed({...actor,pursuing:true,bonus:3},true),19);
+  assert.equal(travelSpeed({...actor,pursuing:true},true),19.2);
 }
 for(const [actor,normal,fast] of [[{fly:true},12,24],[{metalJump:true},6,22],[{waterJumps:1},6,22],[{shading:true},20,28]]){
   assert.equal(travelSpeed(actor,false),normal);
   assert.equal(travelSpeed(actor,true),fast);
-  assert.equal(travelSpeed({...actor,pursuing:true,bonus:2},true),fast+2);
+  assert.equal(travelSpeed({...actor,pursuing:true},true),fast*1.2);
 }
 assert.equal(travelSpeed({flowing:true,floor:true},true),22);
 assert.equal(MAX_AIM/leapDuration(MAX_AIM),32);
-console.log('五种天赋独立速度与分段追逐加成通过');
+console.log('五种天赋独立速度与追逐加成通过');
 
 const {flipSurface}=await import('./js/shadow.js');
 const {shortRange,longRange,recover,chargeTime}=await import('./js/space.js');

@@ -97,7 +97,7 @@ try{
         b.fly=false;b.floor=false;view.yaw=0;view.center.copy(b.p);
       };
       window.sampleSpeed=(n,pursuing=false)=>{
-        player.pursuing=pursuing;player.bonus=pursuing?3:0;
+        player.pursuing=pursuing;
         while(n-->0)drive(.025);
         return player.vel.length();
       };
@@ -216,7 +216,7 @@ try{
       assert.ok(Math.abs(await speed(60)-24)<.001);
       await page.keyboard.down('Space');
       assert.ok(Math.abs(await speed(60)-24)<.001,'diagonal flight');
-      assert.ok(Math.abs(await speed(60,true)-27)<.001);
+      assert.ok(Math.abs(await speed(60,true)-28.8)<.001);
       await page.keyboard.up('Shift');assert.ok(Math.abs(await speed(80)-12)<.001);
       await page.keyboard.up('Space');await page.keyboard.up('w');
       console.log('地面加速、连续按 Shift、斜向飞行、追逐和松开恢复通过');
