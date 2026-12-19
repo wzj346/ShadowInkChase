@@ -1,9 +1,11 @@
 import puppeteer from 'puppeteer';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-const dir=fs.mkdtempSync('/tmp/huimo-check-');
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+const dir=fs.mkdtempSync(join(tmpdir(),'huimo-check-'));
 console.log(dir);
-const browser=await puppeteer.launch({headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
+const browser=await puppeteer.launch({headless:true,args:[...(process.getuid?.()===0?['--no-sandbox']:[]),'--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
 try{
   const page=await browser.newPage();
   const errors=[];

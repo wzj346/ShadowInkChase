@@ -2,11 +2,16 @@ import assert from 'node:assert/strict'
 import puppeteer from 'puppeteer'
 import {pathToFileURL} from 'node:url'
 import {spawn} from 'node:child_process'
+import {mkdtempSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+const dir=mkdtempSync(join(tmpdir(),'huimo-game-'))
+console.log(dir)
 const tour=process.argv.includes('--tour')
 const port=tour?18477:18476
 const local=tour||process.argv.includes('--multi')?spawn(process.execPath,['serve.mjs'],{env:{...process.env,PORT:port}}):null
 if(local)await new Promise((resolve,reject)=>{local.stdout.once("data",resolve);local.once("exit",()=>reject(new Error("Room server failed to start")));local.stderr.pipe(process.stderr)})
-const browser=await puppeteer.launch({headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--disable-background-timer-throttling','--disable-renderer-backgrounding']})
+const browser=await puppeteer.launch({headless:true,args:[...(process.getuid?.()===0?['--no-sandbox']:[]),'--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--disable-background-timer-throttling','--disable-renderer-backgrounding']}).catch(err=>{local?.kill();throw err})
 const errors=[]
 const wait=ms=>new Promise(r=>setTimeout(r,ms))
 async function page(){
@@ -21,7 +26,7 @@ async function page(){
 }
 try{
  const p=await page()
- await p.screenshot({path:'/tmp/ink-start.png'})
+ await p.screenshot({path:join(dir,'ink-start.png')})
  if(tour){
   await p.go('explore');await p.type('#nick','alpha');await p.go('tourCreate')
   await p.waitForSelector('#bar')
@@ -44,7 +49,7 @@ try{
   await p.waitForFunction(()=>parseInt(document.querySelector('.travelMate')?.innerText.split('\n')[1])<5,{polling:200})
   await q.keyboard.press('g')
   await p.waitForFunction(()=>document.querySelector('#callout')?.innerText.includes('bravo'),{polling:200})
-  await q.screenshot({path:'/tmp/ink-tour.png'})
+  await q.screenshot({path:join(dir,'ink-tour.png')})
   await p.close()
   await q.waitForFunction(()=>document.querySelector('#bar')?.innerText.includes('1/9'))
   await q.go('gift:4')
@@ -53,8 +58,10 @@ try{
   assert(!/抓捕|逃跑|任务|练习/.test(await q.$eval('#board',el=>el.innerText)))
   console.log('free exploration join, gifts, map, visit, mark and host departure PASS')
  }else{
+ let runner=p
  if(process.argv.includes('--multi')){
   const q=await page();await q.$eval('#screen',()=>localStorage.removeItem('inkNick'))
+  runner=q
   await p.go('create');await p.type('#nick','alpha');await p.go('gocreate')
   await p.waitForSelector('#machine')
   const code=await p.$eval('#screen small',e=>e.innerText.match(/\d{6}/)[0])
@@ -100,11 +107,20 @@ try{
  await p.keyboard.up('Space')
  await p.go('finish')}
  await p.bringToFront();await p.waitForSelector('.inkCards');await p.go('gift:2');await wait(8500);console.log(await p.$eval('#inkGame',el=>el.innerText.slice(0,150)));await p.waitForFunction(()=>document.querySelector('#bar')?.innerText.includes('常规'))
+ // On a guest this highlight can only appear after the host returns its state.
+ await runner.go('more')
+ const track='#quests [data-do^="track:"]'
+ await runner.waitForSelector(track)
+ const choice=await runner.$eval(track,el=>el.dataset.do)
+ await runner.go(choice)
+ await runner.waitForSelector('[data-do="'+choice+'"].chosen')
+ await runner.go('more')
+ console.log(runner===p?'solo tracking PASS':'remote tracking round trip PASS')
  await p.waitForFunction(()=>!document.querySelector('#inkRadar').hidden&&document.querySelector('#inkRadar').getContext('2d').getImageData(0,0,360,360).data.some((a,i,d)=>i%4===0&&a===197&&d[i+1]===56&&d[i+2]===37),{polling:300})
  await p.keyboard.press('n');await p.waitForFunction(()=>document.querySelector('#inkRadar').hidden)
  await p.keyboard.press('n');await p.waitForFunction(()=>!document.querySelector('#inkRadar').hidden)
  assert(!(await p.$eval('#board',el=>el.innerText)).includes('伪装'))
- await p.screenshot({path:'/tmp/ink-match.png'})
+ await p.screenshot({path:join(dir,'ink-match.png')})
  await p.keyboard.press('m');await p.waitForSelector('#landMap')
  }
  if(errors.length)throw new Error(errors[0])

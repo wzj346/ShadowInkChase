@@ -86,7 +86,7 @@ export function paintWorld(b,s,p,radar,dt){
    label({...a,y:a.y+1.1},d<15?title+' · '+info:title,own?'#a6ffdf':'#ffad9f')
   }
  }
- for(const g of gates)if(openGate(s,g))pillar(b,'gate'+g.id,g,5,'#eda949',.45)
+ if(!s.tutorial)for(const g of gates)if(openGate(s,g))pillar(b,'gate'+g.id,g,5,'#eda949',.45)
  for(const j of s.jobs)if(!p.h||j.special)pillar(b,'job'+j.uid,j,4,'#2be1ca',4)
  if(!p.h||s.lead!=='逃跑方'||s.t>=5)for(const a of s.doors)pillar(b,'exit'+a.id,a,s.radius,'#ffd165',12)
  for(const [i,m] of s.marks.entries())if(m.h===p.h)pillar(b,'mark'+i,m,1,'#ff8256',10)
@@ -192,7 +192,7 @@ export function mapDots(c,s,p,mini){
   const far=dist(d,p)>150,mid=dist(d,p)>50
   dot(far?{x:Math.round(d.x/60)*60,z:Math.round(d.z/60)*60}:d,d.color+(far?'04':mid?'12':'70'),'',far?30:mid?10:2)
  }
- for(const g of gates)if(openGate(s,g))dot(g,'#af5728','阵',9)
+ if(!s.tutorial)for(const g of gates)if(openGate(s,g))dot(g,'#af5728','阵',9)
  for(const j of s.jobs)if(!p.h||j.special||s.t-j.born>=10){
   const fog=p.h&&!j.special;dot(fog?{x:Math.round(j.x/50)*50,z:Math.round(j.z/50)*50}:j,fog?'#00736344':'#007363',fog?'任务区':j.title,fog?32:9)
  }

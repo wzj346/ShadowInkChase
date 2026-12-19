@@ -13,6 +13,19 @@ export const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
 const pick=a=>a[Math.floor(Math.random()*a.length)]
 const shuffle=a=>a.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(t=>t[1])
 const pos=a=>({x:a.x,y:a.y,z:a.z})
+// Some starting sites admit a pair but no triple. Sample whole sets instead of
+// weakening the separation rule when a greedy first pick leads to a dead end.
+const EXIT_SPACING=245
+const exitPairs=[],exitTriples=[]
+for(let i=0;i<land.length;i++)for(let j=i+1;j<land.length;j++){
+ const a=land[i],b=land[j]
+ if(dist(a,b)<=EXIT_SPACING)continue
+ exitPairs.push([a,b])
+ for(let k=j+1;k<land.length;k++){
+  const c=land[k]
+  if(dist(a,c)>EXIT_SPACING&&dist(b,c)>EXIT_SPACING)exitTriples.push([a,b,c])
+ }
+}
 export const names='寻墨归源 海底寻珠 雪山问道 灵兽寻踪 山河留影 遗迹寻宝 山河补卷 星辰归位 五行归阵 古钟回响 墨迹复原 八卦玄机 飞鸿传书 灵珠归海 古卷归藏 天灯引路 仙酿远送 镇山之宝 双生共鸣 阴阳相合 隔岸传音 同心引墨 双钥开门 风水相济 三才归位 千灯祈愿 古阵重启 镇守灵泉 山河共绘 万灵归宗 极光之约 龙宫秘宝 天外陨星 墨海封印 登天之路 山河大典'.split(' ')
 export const active=p=>!p.out&&!p.seal
 export const exploring=s=>s?.phase==='探索'
@@ -104,33 +117,46 @@ export function spawn(s,p,again=false){
  const near=options.filter(a=>[...mates,...s.jobs].some(q=>dist(a,q)<80))
  const a=pick(again&&near.length?near:options)
  if(!a){p.seal=.5;return false}
- warp(p,a);p.exit=0;p.exitDoor=null;p.spawned=true;p.frozen=p.reveal=p.seal=p.rescue=p.runes=0;p.immune=p.h?0:again?5:10;p.dest=null;p.seek=null;p.use=false
+ warp(p,a);p.exit=0;p.exitDoor=null;p.spawned=true;p.frozen=p.reveal=p.seal=p.rescue=p.runes=0;p.immune=p.h?0:again?5:10;p.dest=null;p.seek=null;release(p)
  return true
 }
+const jobKinds=[
+ [30,31,32,33,34,35], // special
+ Array.from({length:18},(_,i)=>i),[18,19,20,21,22,23],[24,25,26,27,28],[29]
+]
+const fixedSites={1:'coral',2:'snow',30:'aurora',31:'palace'}
+const ascent=['snow','temple','sword'].map(id=>land.find(a=>a.id===id))
+const delivery=i=>i>=12&&i<=17||i===31
 function job(s,at){
  const live=s.ps.filter(p=>!p.h&&!p.out).length,r=Math.random()
  const size=r<.6?1:r<.85?2:r<.95?3:4
  const kind=size>live||!s.jobs.some(j=>j.need===1)?1:size
- const special=!at&&Math.random()<(s.red/s.limit>s.green/s.target?.15:.06)
- const pool=zone(s)
- let i=special?30+Math.floor(Math.random()*6):kind===1?Math.floor(Math.random()*18):kind===2?18+Math.floor(Math.random()*6):kind===3?24+Math.floor(Math.random()*5):29
+ const special=!at&&Math.random()<(s.red/s.limit>s.green/s.target ? .15 : .06)
  const need=kind===4?live:kind,d=Math.floor(Math.random()*3)
- const fixed={1:'coral',2:'snow',30:'aurora',31:'palace'}
- if(fixed[i]&&s.zone&&!s.zone.includes(fixed[i])&&s.ps.length<9)i=special?32:0
- if(i===34&&!['snow','temple','sword'].every(id=>pool.some(a=>a.id===id)))i=33
- let a=at||pick(pool)
- if(fixed[i])a=spots.find(x=>x.id===fixed[i])
- const cargo=i>=12&&i<=17||i===31
- const eligible=pool.filter(b=>b.id!==a.id&&gates.every(g=>dist(g,b)>=[80,150,250][d]))
+ // Reserve delivery points, remaining waypoints and the pickup where a lost
+ // package can return. Never relocate a named landmark to resolve a conflict.
+ const taken=new Set(s.jobs.flatMap(j=>[j.id,j.origin?.id,j.to?.id,...(j.route||[]).map(a=>a.id)]))
+ // Reserve one distinct site per outstanding job before allocating routes.
+ const local=zone(s).filter(a=>!taken.has(a.id))
+ const free=local.length?local:land.filter(a=>!taken.has(a.id))
+ const spare=free.length-Math.max(1,s.n+2-s.jobs.length)
+ const base=at?free.sort((a,b)=>dist(a,at)-dist(b,at))[0]:pick(free)
+ const destinations=free.filter(b=>gates.every(g=>dist(g,b)>=[80,150,250][d]))
+ const i=pick(jobKinds[special?0:kind].filter(k=>{
+  if(fixedSites[k]&&(taken.has(fixedSites[k])||s.zone&&s.ps.length<9&&!s.zone.includes(fixedSites[k])))return false
+  if(delivery(k)&&spare<1)return false
+  if((k===33||k===34)&&spare<3)return false
+  if(k===34&&ascent.some(a=>!free.includes(a)||a===base))return false
+  return !delivery(k)||destinations.some(b=>b.id!==(fixedSites[k]||base.id))
+ }))
+ const a=fixedSites[i]?spots.find(x=>x.id===fixedSites[i]):base
  const puzzle=i>=6&&i<12
- const j={...a,kind:i,uid:++s.uid,title:names[i],need,points:special?40+10*d:[[5,10,15],[15,20,30],[25,35,45],[35,50,65]][kind-1][d],cargo:cargo&&eligible.length>0,progress:0,origin:a,born:s.t,idle:0,special,seconds:2+d*2,code:puzzle?Array.from({length:d+3},()=>pick(['1','2','3'])).join(''):null}
- if(cargo&&!eligible.length)return job(s)
- if(j.cargo)j.to=pick(eligible)
- if([0,1,3,5,19,22,24,25,26,28,33,34].includes(i)){
-  const count=i===33||i===34?3:2
-  j.route=Array.from({length:count},(_,k)=>i===34?land.find(a=>a.id===['snow','temple','sword'][k]):i===33?pick(pool):{...a,x:a.x+Math.cos(k*3.14)*6,z:a.z-2})
-  j.stage=0;j.seconds=1.4
- }
+ const j={...a,kind:i,uid:++s.uid,title:names[i],need,points:special?40+10*d:[[5,10,15],[15,20,30],[25,35,45],[35,50,65]][kind-1][d],cargo:delivery(i),progress:0,origin:a,born:s.t,idle:0,special,seconds:2+d*2,code:puzzle?Array.from({length:d+3},()=>pick(['1','2','3'])).join(''):null}
+ if(j.cargo)j.to=pick(destinations.filter(b=>b.id!==a.id))
+ if(i===34)j.route=ascent.slice()
+ else if(i===33)j.route=shuffle(free.filter(b=>b!==a)).slice(0,3)
+ else if([0,1,3,5,19,22,24,25,26,28].includes(i))j.route=[6,-6].map(dx=>({...a,x:a.x+dx,z:a.z-2}))
+ if(j.route){j.stage=0;j.seconds=1.4}
  s.jobs.push(j)
 }
 export function start(s){
@@ -144,9 +170,8 @@ export function start(s){
   if(shuffle(s.ps).every(p=>spawn(s,p)))break
  }
  const runners=s.ps.filter(p=>!p.h)
- for(const p of runners)job(s,zone(s).slice().sort((a,b)=>dist(a,p)-dist(b,p))[0])
- const spare=shuffle(zone(s).filter(a=>!s.jobs.some(j=>j.id===a.id))).sort((a,b)=>dist(a,runners[0])-dist(b,runners[0]))
- job(s,spare[0]);job(s,spare[1]);scatter(s)
+ for(const p of runners)job(s,p)
+ job(s,runners[0]);job(s,runners[0]);scatter(s)
 }
 export function clearLine(a,b){
  if(crossesDeck(a,b))return false
@@ -189,11 +214,12 @@ function strike(s,p){
  if(!q)return
  p.cd=p.free?0:5
  if(s.phase==='练习'){q.immune=2;s.practiceHit={t:s.t,who:p.name,target:q.name};return}
+ const interaction=interactionTarget(s,q)
  p.hunts++;if(s.phase==='撤离')p.finalHits++
  if(q.use||q.exitDoor)p.guard++
  for(const a of s.ps)if(a.h&&a!==p&&dist(a,q)<20)a.assist++
  if(q.fast||q.exitDoor)p.blocks++
- q.hits++;q.exit=0;q.exitDoor=null;q.jump=null;q.aim=null;q.use=false
+ q.hits++;q.exit=0;q.exitDoor=null;q.jump=null;q.aim=null
  if(s.phase==='常规')s.red+=[20,15,10][q.hits-1]||0
  if(s.phase==='撤离'||q.hits>=3)q.out='淘汰'
  else {
@@ -202,17 +228,44 @@ function strike(s,p){
    q.y=Math.max(landY(q.x,q.z),floor?.y??sea,sea);q.warp++
   }
   q.seal=q.hits*60;q.rune=pick([1,2,3]);q.runes=0;q.rescue=0}
- for(const j of s.jobs)if(j.owner===q.id||j.people?.includes(q.id)){
+ for(const j of s.jobs){
+  const participating=interaction===j&&(q.use||j.code)&&j.people?.includes(q.id)
+  if(j.owner!==q.id&&!participating)continue
   j.progress=j.need>1?j.progress/2:0
-  if(j.cargo){j.owner=null;Object.assign(j,j.origin)}
+  if(j.owner===q.id){j.owner=null;Object.assign(j,j.origin)}
  }
+ release(q)
 }
 export function openGate(s,g){
  if(s.phase!=='撤离'||s.left>120)return true
  return s.left>60&&s.kept.includes(g.id)
 }
 export const markLabels=s=>exploring(s)?['集合','等一等','看这里','一起拍照','跟随我']:['集合','危险','协作','发现敌人','跟随我']
+// Jobs have numeric uids, players have string ids. Only this key is stored in
+// a snapshot, never a reference to another player or a mutable job object.
+const targetKey=a=>a?.uid??a?.id
+function release(p){p.use=false;p.useTarget=null}
+export function interactionTarget(s,p){
+ if(s.phase!=='常规'||!p||p.h||!active(p)||p.away||p.frozen)return
+ const carried=s.jobs.find(j=>j.owner===p.id)
+ const jobs=(carried?[carried]:s.jobs).filter(j=>
+  (!j.owner||j.owner===p.id||j.need>1)&&dist(p,j)<5)
+ const rescues=s.ps.filter(q=>!q.h&&q.seal&&dist(p,q)<4)
+ const nearest=(a,b)=>dist(p,a)-dist(p,b)
+ if(p.use&&p.useTarget!=null){
+  const held=rescues.find(q=>q.id===p.useTarget)||jobs.find(j=>j.uid===p.useTarget)
+  if(held)return held
+ }
+ const tracked=p.tracked!=null&&jobs.find(j=>j.uid===p.tracked)
+ return rescues.sort(nearest)[0]||tracked||jobs.sort(nearest)[0]
+}
+function facing(p,j){
+ const d=dist(p,j)
+ return j.kind!==4||d<=1||((j.x-p.x)*p.dir.x+(j.z-p.z)*p.dir.z)/d>=.6
+}
 export function act(s,p,cmd,arg){
+ // Key-up and window blur can arrive while paused.
+ if(p&&cmd==='use'&&!arg){release(p);return}
  if(!p||p.out||s.pause)return
  if(s.phase==='选角'&&cmd==='choose'&&gifts[arg]&&!p.ready){p.g=arg;p.ready=true;return}
  if(!playing(s))return
@@ -240,9 +293,16 @@ export function act(s,p,cmd,arg){
  }
  if(p.seal&&cmd!=='mark')return
  if(p.away||p.frozen)return
- if(cmd==='use')p.use=!!arg
- if(cmd==='glyph'&&!s.jobs.some(j=>j.owner===p.id))for(const j of s.jobs){
-  if(!p.h&&j.code&&j.progress<.99999&&dist(p,j)<5){j.progress=arg==j.code[Math.round(j.progress*j.code.length)]?j.progress+1/j.code.length:0}
+ if(cmd==='track'&&!p.h&&Number.isInteger(arg)&&s.jobs.some(j=>j.uid===arg))p.tracked=arg
+ if(cmd==='use'&&!p.use){
+  p.useTarget=targetKey(interactionTarget(s,p))
+  p.use=true
+ }
+ if(cmd==='glyph'){
+  const j=interactionTarget(s,p)
+  if(!j?.code||j.progress>=.99999)return
+  j.progress=arg==j.code[Math.round(j.progress*j.code.length)]?j.progress+1/j.code.length:0
+  j.people=j.progress?[p.id]:[]
  }
  if(cmd==='skill')p.power=1
  // Break the motion sweep on every teleport. Only auto-capture is delayed.
@@ -317,7 +377,7 @@ function updateLoot(s,dt){
    if(!active(q)||q.immune||q.h===player.h)continue
    if(charm.effect==='reveal')q.reveal=6
    else{
-    q.frozen=2;q.jump=null;q.aim=null;q.use=false;q.dashing=false
+    q.frozen=2;q.jump=null;q.aim=null;release(q);q.dashing=false
    }
   }
  }
@@ -389,11 +449,9 @@ export function final(s){
  s.lead=s.red>=s.limit&&s.green>=s.target?'持平':s.red*s.target>s.green*s.limit?'抓捕方':s.red*s.target<s.green*s.limit?'逃跑方':'持平'
  phase(s,'撤离',180)
  s.jobs=[];s.effect=null;s.events=[];s.refills=[];s.loot=[];scatter(s)
- s.doors=[]
- for(const a of shuffle(land))if(s.doors.every(b=>dist(a,b)>245)&&s.doors.length<(s.lead==='抓捕方'?2:3))s.doors.push(a)
- for(const a of shuffle(land))if(s.doors.length<(s.lead==='抓捕方'?2:3)&&!s.doors.includes(a))s.doors.push(a)
+ s.doors=pick(s.lead==='抓捕方'?exitPairs:exitTriples).slice()
  s.kept=shuffle(gates).sort((a,b)=>Number(s.doors.some(d=>dist(a,d)<150))-Number(s.doors.some(d=>dist(b,d)<150))).slice(0,2).map(g=>g.id)
- for(const p of s.ps){if(p.seal)spawn(s,p,true);p.dest=p.seek=null;p.exit=0;p.exitDoor=null}
+ for(const p of s.ps){if(p.seal)spawn(s,p,true);release(p);p.dest=p.seek=null;p.exit=0;p.exitDoor=null}
  s.radius=s.n<=2?4:s.n<=4?6:s.n<=6?8:10
 }
 export const verdict=(s,n)=>2*n===s.n?s.lead==='持平'?'平局':s.lead:2*n>s.n?'逃跑方':'抓捕方'
@@ -410,7 +468,7 @@ export function tick(s,dt){
  const humans=s.ps.filter(p=>!p.ai)
  if(s.phase==='练习'&&(!s.left||humans.every(p=>p.ready))){
   s.ps=s.ps.filter(p=>!p.ai)
-  for(const p of s.ps){p.h=p.role;p.ready=p.free=false;p.use=false}
+  for(const p of s.ps){p.h=p.role;p.ready=p.free=false;release(p)}
   for(const p of s.bots||[])s.ps.push(p)
   s.marks=[];phase(s,'身份',3);return
  }
@@ -431,16 +489,24 @@ export function tick(s,dt){
  if(s.phase!=='练习')updateLoot(s,dt)
  for(const m of s.marks)if(m.track&&m.life>3){const t=s.ps.find(q=>q.id===m.track);if(t&&!t.out)Object.assign(m,pos(t))}
  const runners=s.ps.filter(p=>!p.h&&!p.out)
+ // Resolve once before any rescue, pickup or completion can change the list.
+ const holding=new Map()
+ for(const p of runners)if(p.use){
+  if(p.away||p.frozen||p.seal){release(p);continue}
+  const target=interactionTarget(s,p)
+  p.useTarget=targetKey(target)
+  if(target)holding.set(p,target)
+ }
  for(const p of s.ps){
   for(const k of ['alert','cd','immune','lock','gateCd','power','markCd'])if(p[k])p[k]=Math.max(0,p[k]-dt)
   if(p.out)continue
   if(p.seal){
-   const helpers=runners.filter(q=>active(q)&&q.use&&dist(p,q)<4)
+   const helpers=runners.filter(q=>holding.get(q)===p)
    if(helpers.length)p.rescue+=dt*[0,1,1.5,1.8,2][Math.min(4,helpers.length)]/(p.hits===1?10:15)
    else if(p.helping)p.rescue*=.7
    p.helping=helpers.length
    p.seal-=dt
-   if(p.seal<=0||p.rescue>=1){helpers.forEach(q=>q.saves+=1/helpers.length);spawn(s,p,true)}
+   if(p.seal<=0||p.rescue>=1){helpers.forEach(q=>{q.saves+=1/helpers.length;release(q)});spawn(s,p,true)}
    continue
   }
   if(p.jump){
@@ -465,13 +531,11 @@ export function tick(s,dt){
   s.effect=s.events.find(e=>s.t>=e.t&&s.t<e.t+22)?.title
   for(const j of [...s.jobs]){
    j.need=Math.min(j.need,runners.length)
-   const group=runners.filter(p=>active(p)&&p.use&&dist(p,j)<5&&!s.jobs.some(x=>x!==j&&x.owner===p.id))
+   const group=j.code
+    ?runners.filter(p=>j.people?.includes(p.id)&&active(p)&&(j.progress>=.99999||interactionTarget(s,p)===j))
+    :runners.filter(p=>active(p)&&holding.get(p)===j&&dist(p,j)<5&&facing(p,j))
    j.people=group.map(p=>p.id)
    if(group.length)j.idle=0;else j.idle+=dt
-   if(j.kind===4)for(const p of group){
-    const d=dist(p,j)
-    if(d>1&&((j.x-p.x)*p.dir.x+(j.z-p.z)*p.dir.z)/d<.6)group.splice(group.indexOf(p),1)
-   }
    if(group.length<j.need){
     if([18,20,21,23,30,35].includes(j.kind))j.progress=0
     if([26,27,28].includes(j.kind)&&j.idle>5)j.progress=Math.max(0,j.progress-dt*.05)
@@ -485,8 +549,7 @@ export function tick(s,dt){
    if(done||!j.owner&&!j.progress&&j.idle>=180){
     if(done){
      s.green+=j.points
-     const earn=j.code?runners.filter(p=>dist(p,j)<5):group
-     earn.forEach(p=>{p.score+=j.points/earn.length;if(j.need>1)p.assist++})
+     group.forEach(p=>{p.score+=j.points/group.length;if(j.need>1)p.assist++;release(p)})
     }
     s.jobs.splice(s.jobs.indexOf(j),1);job(s)
    }
