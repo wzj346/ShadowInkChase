@@ -1,6 +1,7 @@
 import {createFeedback} from './feedback.js'
 import {season} from './season.js'
 import {visibleJobs,visibleDoors} from './balance-intel.js'
+import {balanceSession} from './balance-session.js'
 import {result as rankings,radar as chart} from './score.js'
 import * as T from 'three'
 import {NORMAL_SPEED,FAST_SPEED,PURSUIT_RATE} from './speed.js'
@@ -41,6 +42,7 @@ const initial={fps:60,q:'auto',safe:true,volume:true,bindings:{},hud:{},
  musicVolume:1,effectsVolume:1,ambienceVolume:1,alertVolume:1,lookX:1,lookY:1,invertY:false,reduceMotion:false}
 const levelText=(id,value)=>Object.hasOwn(levels,id)?Math.round(value*100)+'%':value.toFixed(2)+'×'
 export function launch(scene){
+ const logs=balanceSession()
  let stored
  try{stored=JSON.parse(localStorage.inkOptions||'{}')}catch{stored={}}
  let conf={...initial,...stored}
@@ -217,6 +219,7 @@ export function launch(scene){
   if(cmd==='start'&&!s)newGame()
   if(cmd==='pause'&&s)s.pause=s.pause?0:s.bank
   if(cmd==='end'){
+   logs.finish(s)
    if(s&&s.phase!=='结算'&&(s.phase==='撤离'||s.phase==='常规'&&s.t>=180)){
     s.phase='结算';s.win='提前结束';s.abort=true;dialog='';return
    }
@@ -225,6 +228,7 @@ export function launch(scene){
  }
  function reset(){
   cancelCommands();migration=standby=0;rejectedSeats.clear();corrections.clear()
+  logs.finish(null)
   s=null;ready={};dialog='';last='';warp=gift=-1;viewKey='';b.stop()
   cycle(null);paintWorld(b,null);home();lobby()
  }
@@ -351,8 +355,16 @@ export function launch(scene){
    </div>
    <p><b>键位</b>　${bind?'请为「'+labels[bind]+'」按下新键，Esc 取消。':'点击操作后按新键。数字 1、2、3 用于墨纹和自救。'}</p>
    <div class="keyGrid">${Object.entries(labels).map(([k,l])=>btn('bind:'+k,l+' <kbd>'+keyLabel(conf.bindings[k]||k)+'</kbd>',bind===k)).join('')}</div>
-   <footer>${btn('reset','重置')+btn('diagnostics','导出诊断')+btn('back','完成',true)}</footer>`,'paper inkSettings')
+   <footer>${btn('reset','重置')+(!s?btn('balance','对局记录'+(logs.enabled?' · 开':'')):'')+btn('diagnostics','导出诊断')+btn('back','完成',true)}</footer>`,'paper inkSettings')
   screen.firstElementChild.scrollTop=scrollTop
+ }
+ function records(){
+  show(`<small>试玩工具　/　本机</small><h2>对局记录</h2>
+   <p>本页担任主机时，可记录正式局的阵容、天赋、追逐、救援和胜负。请在开局前告知同伴。训练和自由探索不计入。</p>
+   ${btn('balanceToggle',logs.enabled?'本页记录中 · 点击关闭':'在本页开启记录',!logs.enabled)}
+   <p>不记录昵称、房号和坐标，不上传。刷新后停止记录。浏览器最多保留最近 40 局，可导出到本地平衡报告中分析。</p>
+   <small>${logs.volatile?'浏览器存储不足，请先导出。':''}已记录 ${logs.count} 局</small>
+   <footer>${(logs.count?btn('balanceSave','导出 JSON')+btn('balanceClear','清空记录'):'')+btn('settings','返回设置',true)}</footer>`)
  }
  function guide(){
   dialog='guide'
@@ -423,6 +435,7 @@ export function launch(scene){
     show(`<small>山 河 录　 /　${s.red} · ${s.green}</small><h2>${s.win}${s.abort||s.win==='平局'?'':'胜'}</h2>
     ${personal?chart(personal):''}
     ${result.map(a=>`<div class="seat">${esc(a.name)} ${a.ai?'AI':''} · ${team(a)} · ${gifts[a.g]}　${a.style}型 ${a.out||''}<span>${!s.abort&&result.find(x=>x.h===a.h)===a?'MVP　':''}${a.total} 分 · ${a.total>=85?'S':a.total>=70?'A':a.total>=55?'B':a.total>=40?'C':'D'}</span></div>`).join('')}
+    ${logs.enabled&&host===id&&logs.count?btn('balanceSave','导出对局记录 · '+logs.count):''}
     ${owner===id?btn('again','返回大厅',true):'等待房主返回大厅'}${btn('quit','退出')}`)
    }
   }else if(s.phase==='身份'&&changed)show('<small>本 局 身 份</small><h1>'+(p?team(p):'观战')+'</h1><p>'+(p?.h?'循墨追踪，封印逃跑者':'共赴山河，完成任务并撤离')+'</p>','reveal '+(p?.h?'red':''))
@@ -498,6 +511,13 @@ export function launch(scene){
   if(k==='guide')guide()
   if(k==='diagnostics')downloadDiagnostics()
   if(k==='settings')settings()
+  if(k==='balance'&&!s)records()
+  if(k==='balanceToggle'&&!s){logs.toggle();records()}
+  if(k==='balanceSave')logs.download()
+  if(k==='balanceClear'&&!s&&confirm('清空这台设备的全部对局记录？')){
+   if(!logs.clear())tell('浏览器无法清空记录')
+   records()
+  }
   if(k==='safe'){conf.safe=!conf.safe;save();settings()}
   if(k==='sound'){
    conf.volume=!conf.volume;audio.configure(conf);setInkMotionDisabled(conf.reduceMotion);audio.setEnabled(conf.volume)
@@ -512,7 +532,7 @@ export function launch(scene){
   if(k==='layout'){close();editing=true;tell('拖动面板 · 滚轮调整大小 · Shift 滚轮调整透明度 · Esc 完成')}
   if(k==='back')close()
   if(k==='menu')menu()
-  if(k==='quit'){link?.close();location.replace(location.href.split('?')[0]);location.reload();return}
+  if(k==='quit'){logs.finish(null);link?.close();location.replace(location.href.split('?')[0]);location.reload();return}
   if(k==='invite'){
    const url=location.origin+location.pathname+'?room='+code+(exploring(s)?'&explore=1':'')
    const message=location.hostname==='127.0.0.1'?'已复制本机链接，仅限这台电脑使用':'邀请链接已复制'
@@ -673,8 +693,9 @@ export function launch(scene){
     }
    }
    for(let d=dt;d>1e-9;d-=.05){
-    const step=Math.min(.05,d)
+    const step=Math.min(.05,d),played=s.pause?0:Math.min(step,s.left)
     tick(s,step);hostSteps++
+    if(logs.enabled)logs.observe(s,played)
    }
    if(link&&now-sent>54){sent=now;broadcast()}
   }

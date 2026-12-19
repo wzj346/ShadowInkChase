@@ -384,7 +384,11 @@ function updateLoot(s,dt){
  }
 }
 
-function bot(s,p,dt){
+// Preserve the easier first solo game. A group of hunters must not all
+// converge on the same door. The simulation override never enters a snapshot.
+export const guardsNearestExit=(hunters,runners,hard)=>hunters===1&&(runners===3||runners===1&&hard)
+const localDefence=(s,p)=>p.ai&&guardsNearestExit(s.ps.length-s.n,s.n,s.hard)
+function bot(s,p,dt,guard){
  const nearest=enemies(s,p).sort((a,b)=>dist(a,p)-dist(b,p))
  if(!p.h){
   const a=nearest[0]
@@ -397,12 +401,19 @@ function bot(s,p,dt){
    p.dir=pos(v().subVectors(target,p).normalize())
   }
   if(p.seek&&(p.seek.life-=dt)<=0)p.seek=null
+  const doors=s.phase==='撤离'?visibleDoors(s,p):null
+  const defend=doors?.length&&guard(s,p)
+  if(defend&&!p.seenDoors){
+   // Replan only once the signal is public. A live chase still takes priority.
+   p.dest=null;p.path=null;p.seenDoors=true
+  }
   if(!p.dest||dist(p,p.dest)<5||p.until<s.t){
-   const goals=s.phase==='撤离'?visibleDoors(s,p):visibleJobs(s,p)
+   const goals=doors||visibleJobs(s,p)
    const post=s.hard&&p.temper==='伏击'&&s.ps.find(x=>x.seal)
    const mark=s.marks.find(m=>m.h)
    const power=s.loot.find(x=>charms[x.type].hunterOwned===p.h&&dist(p,x)<45)
-   const a=post||mark||power||pick(goals)||pick(zone(s))
+   const gate=defend?doors.reduce((a,b)=>dist(a,p)<dist(b,p)?a:b):null
+   const a=post||mark||power||gate||pick(goals)||pick(zone(s))
    p.dest={...pos(a),x:a.x+Math.random()*14-7};p.until=s.t+32
   }
  }
@@ -458,10 +469,14 @@ export function final(s){
 }
 export const verdict=(s,n)=>2*n===s.n?s.lead==='持平'?'平局':s.lead:2*n>s.n?'逃跑方':'抓捕方'
 function finish(s,w){phase(s,'结算',0);s.win=w}
-export function tick(s,dt){
+// A timer hitting zero on a frame boundary should not gain another frame
+// just because a fixed decimal step is not exactly representable in binary.
+const remaining=(time,dt)=>time-dt>1e-8?time-dt:0
+export function tick(s,dt,guard=localDefence){
  if(s.phase==='结算')return
  if(s.pause){const d=Math.min(s.pause,dt);s.pause-=d;s.bank-=d;return}
- s.t+=dt;s.left=Math.max(0,s.left-dt);s.clock=(s.clock+dt)%1200
+ if(s.phase==='常规'||s.phase==='撤离')dt=Math.min(dt,s.left)
+ s.t+=dt;s.left=remaining(s.left,dt);s.clock=(s.clock+dt)%1200
  if(exploring(s)){
   s.marks=s.marks.filter(m=>(m.life-=dt)>0)
   for(const p of s.ps)p.markCd=Math.max(0,(p.markCd||0)-dt)
@@ -480,13 +495,15 @@ export function tick(s,dt){
   assign(s);phase(s,'阵容',3)
  }
  if(s.phase==='阵容'&&!s.left){start(s);phase(s,'倒数',3)}
- if(s.phase==='倒数'&&!s.left)phase(s,'常规',s.duration)
+ if(s.phase==='倒数'&&!s.left){phase(s,'常规',s.duration);return}
  if(!playing(s))return
  s.marks=s.marks.filter(m=>(m.life-=dt)>0)
  for(const p of s.ps){
   p.pursuing=false
-  p.frozen=Math.max(0,(p.frozen||0)-dt)
-  p.reveal=Math.max(0,(p.reveal||0)-dt)
+  // Expire all protection before any player chooses a pursuit target.
+  for(const k of ['frozen','reveal','alert','cd','immune','lock','gateCd','power','markCd']){
+   if(p[k])p[k]=remaining(p[k],dt)
+  }
  }
  if(s.phase!=='练习')updateLoot(s,dt)
  for(const m of s.marks)if(m.track&&m.life>3){const t=s.ps.find(q=>q.id===m.track);if(t&&!t.out)Object.assign(m,pos(t))}
@@ -500,27 +517,39 @@ export function tick(s,dt){
   if(target)holding.set(p,target)
  }
  for(const p of s.ps){
-  for(const k of ['alert','cd','immune','lock','gateCd','power','markCd'])if(p[k])p[k]=Math.max(0,p[k]-dt)
   if(p.out)continue
   if(p.seal){
    const helpers=runners.filter(q=>holding.get(q)===p)
    if(helpers.length)p.rescue+=dt*[0,1,1.5,1.8,2][Math.min(4,helpers.length)]/(p.hits===1?10:15)
    else if(p.helping)p.rescue*=.7
    p.helping=helpers.length
-   p.seal-=dt
-   if(p.seal<=0||p.rescue>=1){helpers.forEach(q=>{q.saves+=1/helpers.length;release(q)});spawn(s,p,true)}
+   p.seal=remaining(p.seal,dt)
+   const rescued=p.rescue>=1-1e-8
+   if(!p.seal||rescued){
+    for(const q of helpers){
+     if(rescued)q.saves+=1/helpers.length
+     release(q)
+    }
+    spawn(s,p,true)
+   }
    continue
   }
   if(p.jump){
    if(dist(p,p.jump.from)>6)p.jump=null
-   else if((p.jump.time-=dt)<=0){warp(p,p.jump.to);p.gateCd=s.effect==='灵阵共鸣'?10:30;p.immune=p.lock=1}
+   else if((p.jump.time=remaining(p.jump.time,dt))===0){warp(p,p.jump.to);p.gateCd=s.effect==='灵阵共鸣'?10:30;p.immune=p.lock=1}
   }
-  if(p.frozen)continue
+ }
+ // All transfers and releases are resolved before either side moves.
+ for(const p of s.ps){
+  if(!active(p)||p.frozen)continue
   if(p.h&&s.phase!=='练习'){
    const near=enemies(s,p).filter(q=>!q.immune&&dist(q,p)<30&&clearLine(p,q)).sort((a,b)=>dist(a,p)-dist(b,p))[0]
    if(near){p.pursuing=true;p.chase+=dt;near.chase+=dt}
   }
-  if(p.ai||p.away&&Date.now()-p.away>5000)bot(s,p,dt)
+ }
+ for(const p of s.ps){
+  if(!active(p)||p.frozen)continue
+  if(p.ai||p.away&&Date.now()-p.away>5000)bot(s,p,dt,guard)
   if(!p.last||dist(p,p.last)>.25){p.last=pos(p);p.still=0}else p.still+=dt
  }
  // A completed extraction wins a tie with capture on the same tick.

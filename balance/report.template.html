@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>徽墨计划 · 追逃平衡报告</title>
+<style>
+:root{--ink:#193f38;--teal:#206357;--light:#e3ece3;--red:#a34129;--line:#d3d5c7;--gray:#526861;--paper:#f8f6ed;--song:"STSong","SimSun",serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.75 "Microsoft YaHei","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+header{background:#123f38;color:#fff8df;overflow:hidden;border-top:5px solid #a74c34}
+header>div,nav,main,footer{width:min(1120px,92%);margin:auto}
+header>div{position:relative;padding:35px 0 32px}
+header svg{width:410px;position:absolute;right:1%;top:-32px;color:#accab2;fill:#ffdc92;opacity:.64}
+h1,h2,h3{font-family:var(--song);margin:0;line-height:1.4}
+h1{font-size:clamp(34px,5vw,56px);letter-spacing:.08em;position:relative}
+h2{font-size:26px}
+h3{font-size:20px}
+.by{letter-spacing:.25em;margin-bottom:9px;color:#f4deae}
+.by b{background:#b44b32;border:1px solid #c87b50;outline:1px solid #f1b084;outline-offset:-4px;display:inline-block;padding:2px 5px 2px 8px;transform:rotate(-4deg);font:20px "KaiTi",serif;color:white;margin-right:12px}
+nav{display:flex;align-items:center;border-bottom:1px solid var(--line);gap:32px}
+button,.file{font:inherit;color:inherit;background:none;border:1px solid transparent;cursor:pointer;display:inline-block}
+nav button{padding:15px 1px 12px;border-bottom:3px solid transparent;white-space:nowrap}
+nav button[aria-pressed=true]{color:var(--red);border-bottom-color:var(--red);font-weight:bold}
+button:hover{color:var(--red)}
+aside,p,small,footer{color:var(--gray)}
+p{margin:8px 0 18px}
+aside{font-size:14px;margin-top:22px;max-width:790px}
+small{font-size:13px}
+section{padding:32px 0}
+section+section{border-top:1px solid var(--line)}
+.summary{font:600 clamp(20px,2.5vw,29px)/1.55 var(--song);margin-bottom:10px}
+.summary b{color:var(--red);font-family:Georgia,serif;white-space:nowrap}
+.layout{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(270px,1fr);gap:5%;align-items:center}
+.paper{border-left:2px solid #c2a572;padding-left:26px}
+.paper p:last-child{margin-bottom:0}
+.line{display:grid;grid-template-columns:3.3em 1fr 5em;align-items:center;gap:12px;height:48px}
+.line strong{text-align:right}
+.scale{height:100%;position:relative;background:linear-gradient(90deg,transparent 49.8%,#a1b4a9 49.8%,#a1b4a9 50.2%,transparent 50.2%)}
+.scale:before{content:"";position:absolute;top:50%;width:100%;border-top:1px solid #cbd0c6}
+.scale span{position:absolute;top:50%;transform:translateY(-50%);border-top:3px solid #528575;height:0}
+.scale i,.scale em{position:absolute;top:50%;transform:translate(-50%,-50%);width:13px;height:13px;border:2px solid var(--teal);border-radius:50%;background:var(--paper)}
+.scale em{background:var(--red);border-color:var(--red);width:14px;height:14px}
+.axis{display:flex;justify-content:space-between;color:var(--gray);font-size:12px;margin:0 7.2em 0 5.3em}
+.legend{display:flex;gap:18px;font-size:13px;flex-wrap:wrap}
+.red{color:var(--red)}
+.tbl{overflow:auto;padding:0 0 4px}
+table{border-spacing:0;border-collapse:collapse;width:100%;white-space:nowrap;font-size:14px}
+td,th{text-align:right;padding:11px;border-bottom:1px solid var(--line)}
+td:first-child,th:first-child{text-align:left;padding-left:3px}
+thead th{color:var(--gray);font-weight:400;font-size:13px}
+tbody tr:hover{background:#eeeadd}
+fieldset{padding:0;border:none;margin:0 0 18px;display:flex;gap:6px;flex-wrap:wrap}
+fieldset button,.file{padding:5px 16px;border-radius:3px;border-color:#bac5b9}
+fieldset button[aria-pressed=true],.file{background:var(--teal);color:#fff;border-color:var(--teal)}
+.matrix{border-spacing:4px;border-collapse:separate;table-layout:fixed;min-width:360px}
+.matrix th,.matrix td{text-align:center;padding:9px 2px;border:none}
+.matrix td{font:17px/2.1 Georgia,serif}
+.matrix td[data-hot="3"]{background:#205f54;color:white}
+.matrix td[data-hot="2"]{background:#90b7a6}
+.matrix td[data-hot="1"]{background:#d2e1d2}
+.matrix td[data-hot="0"]{background:#edeae0;color:#777c70}
+.note{font-size:13px;color:var(--gray);margin:14px 0 0}
+footer{border-top:1px solid var(--line);font-size:12px;padding:18px 0 36px;overflow-wrap:anywhere}
+input[type=file]{max-width:100%;font:inherit}
+input::file-selector-button{background:var(--teal);color:white;font:inherit;padding:6px 16px;border:none;border-radius:3px;cursor:pointer;margin-right:12px}
+[hidden]{display:none!important}
+@media(max-width:760px){header svg{opacity:.22;right:-140px}.layout{display:block}.paper{margin-top:25px;padding-left:16px}nav{gap:18px}body{font-size:14px}section{padding:24px 0}h2{font-size:21px}.line{gap:5px}.axis{margin:0 6em 0 4.4em}td,th{padding:10px 8px}}
+</style>
+<header><div><svg aria-hidden="true" viewBox="0 0 420 280"><!--ROADS--></svg>
+<div class="by"><b>墨</b>徽墨计划　/　V2.2　·　追逐 1.2 倍</div><h1>追逃平衡报告</h1></div></header>
+<nav><button data-page="overview" aria-pressed="true">阵容与撤离</button><button data-page="duels">天赋追逐</button><button data-page="logs">导入试玩记录</button></nav>
+<main>
+<div id="overview"></div>
+<div id="duels" hidden>
+<section><h2>听雨洲至青螺湾 · 同向直线追逐</h2>
+<p>行是抓捕者，列是逃跑者。数字为首次命中的秒数，颜色越深表示抓得越快。横线表示 7.5 秒内没有命中。</p>
+<fieldset aria-label="初始距离" id="distance"></fieldset>
+<fieldset aria-label="脚本条件" id="condition"></fieldset>
+<div class="layout"><div class="tbl" id="grid"></div><div class="paper" id="notes"></div></div>
+</section><section><h2>怎样理解这场追逐</h2>
+<p>两边在同一座桥上按住方向和加速键。御金每 0.50 秒弹射，御风低飞并风冲，御水在桥面穿流，遁影高速前进，空间恢复后短闪。抓捕者与目标相距不足 10 米时不再短闪。</p>
+<p>这里运行实际移动和抓捕代码，未测试转弯、升降、潜水、远距折跃、组队、道具和网络延迟。短距离内追不上，只说明这条路径和这套输入下没有命中。</p></section></div>
+<div id="logs" hidden><section><h2>在本机复盘自己的对局</h2>
+<p>开局前在游戏首页进入「游戏设置 → 对局记录」，由主机开启。结算后导出 JSON，可一次选择多份。文件仅在本页读取，重新选择会替换当前分析。</p>
+<input id="upload" aria-label="选择试玩记录" type="file" accept=".json" multiple>
+<p id="message" role="status"></p><div id="results"></div>
+</section></div>
+</main><footer id="version"></footer>
+<!--LOGIC-->
+</html>

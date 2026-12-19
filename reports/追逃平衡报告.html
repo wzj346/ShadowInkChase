@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>徽墨计划 · 追逃平衡报告</title>
+<style>
+:root{--ink:#193f38;--teal:#206357;--light:#e3ece3;--red:#a34129;--line:#d3d5c7;--gray:#526861;--paper:#f8f6ed;--song:"STSong","SimSun",serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.75 "Microsoft YaHei","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+header{background:#123f38;color:#fff8df;overflow:hidden;border-top:5px solid #a74c34}
+header>div,nav,main,footer{width:min(1120px,92%);margin:auto}
+header>div{position:relative;padding:35px 0 32px}
+header svg{width:410px;position:absolute;right:1%;top:-32px;color:#accab2;fill:#ffdc92;opacity:.64}
+h1,h2,h3{font-family:var(--song);margin:0;line-height:1.4}
+h1{font-size:clamp(34px,5vw,56px);letter-spacing:.08em;position:relative}
+h2{font-size:26px}
+h3{font-size:20px}
+.by{letter-spacing:.25em;margin-bottom:9px;color:#f4deae}
+.by b{background:#b44b32;border:1px solid #c87b50;outline:1px solid #f1b084;outline-offset:-4px;display:inline-block;padding:2px 5px 2px 8px;transform:rotate(-4deg);font:20px "KaiTi",serif;color:white;margin-right:12px}
+nav{display:flex;align-items:center;border-bottom:1px solid var(--line);gap:32px}
+button,.file{font:inherit;color:inherit;background:none;border:1px solid transparent;cursor:pointer;display:inline-block}
+nav button{padding:15px 1px 12px;border-bottom:3px solid transparent;white-space:nowrap}
+nav button[aria-pressed=true]{color:var(--red);border-bottom-color:var(--red);font-weight:bold}
+button:hover{color:var(--red)}
+aside,p,small,footer{color:var(--gray)}
+p{margin:8px 0 18px}
+aside{font-size:14px;margin-top:22px;max-width:790px}
+small{font-size:13px}
+section{padding:32px 0}
+section+section{border-top:1px solid var(--line)}
+.summary{font:600 clamp(20px,2.5vw,29px)/1.55 var(--song);margin-bottom:10px}
+.summary b{color:var(--red);font-family:Georgia,serif;white-space:nowrap}
+.layout{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(270px,1fr);gap:5%;align-items:center}
+.paper{border-left:2px solid #c2a572;padding-left:26px}
+.paper p:last-child{margin-bottom:0}
+.line{display:grid;grid-template-columns:3.3em 1fr 5em;align-items:center;gap:12px;height:48px}
+.line strong{text-align:right}
+.scale{height:100%;position:relative;background:linear-gradient(90deg,transparent 49.8%,#a1b4a9 49.8%,#a1b4a9 50.2%,transparent 50.2%)}
+.scale:before{content:"";position:absolute;top:50%;width:100%;border-top:1px solid #cbd0c6}
+.scale span{position:absolute;top:50%;transform:translateY(-50%);border-top:3px solid #528575;height:0}
+.scale i,.scale em{position:absolute;top:50%;transform:translate(-50%,-50%);width:13px;height:13px;border:2px solid var(--teal);border-radius:50%;background:var(--paper)}
+.scale em{background:var(--red);border-color:var(--red);width:14px;height:14px}
+.axis{display:flex;justify-content:space-between;color:var(--gray);font-size:12px;margin:0 7.2em 0 5.3em}
+.legend{display:flex;gap:18px;font-size:13px;flex-wrap:wrap}
+.red{color:var(--red)}
+.tbl{overflow:auto;padding:0 0 4px}
+table{border-spacing:0;border-collapse:collapse;width:100%;white-space:nowrap;font-size:14px}
+td,th{text-align:right;padding:11px;border-bottom:1px solid var(--line)}
+td:first-child,th:first-child{text-align:left;padding-left:3px}
+thead th{color:var(--gray);font-weight:400;font-size:13px}
+tbody tr:hover{background:#eeeadd}
+fieldset{padding:0;border:none;margin:0 0 18px;display:flex;gap:6px;flex-wrap:wrap}
+fieldset button,.file{padding:5px 16px;border-radius:3px;border-color:#bac5b9}
+fieldset button[aria-pressed=true],.file{background:var(--teal);color:#fff;border-color:var(--teal)}
+.matrix{border-spacing:4px;border-collapse:separate;table-layout:fixed;min-width:360px}
+.matrix th,.matrix td{text-align:center;padding:9px 2px;border:none}
+.matrix td{font:17px/2.1 Georgia,serif}
+.matrix td[data-hot="3"]{background:#205f54;color:white}
+.matrix td[data-hot="2"]{background:#90b7a6}
+.matrix td[data-hot="1"]{background:#d2e1d2}
+.matrix td[data-hot="0"]{background:#edeae0;color:#777c70}
+.note{font-size:13px;color:var(--gray);margin:14px 0 0}
+footer{border-top:1px solid var(--line);font-size:12px;padding:18px 0 36px;overflow-wrap:anywhere}
+input[type=file]{max-width:100%;font:inherit}
+input::file-selector-button{background:var(--teal);color:white;font:inherit;padding:6px 16px;border:none;border-radius:3px;cursor:pointer;margin-right:12px}
+[hidden]{display:none!important}
+@media(max-width:760px){header svg{opacity:.22;right:-140px}.layout{display:block}.paper{margin-top:25px;padding-left:16px}nav{gap:18px}body{font-size:14px}section{padding:24px 0}h2{font-size:21px}.line{gap:5px}.axis{margin:0 6em 0 4.4em}td,th{padding:10px 8px}}
+</style>
+<header><div><svg aria-hidden="true" viewBox="0 0 420 280"><path fill="none" stroke="currentColor" d="M210,124L210,124M210,124L209,124M210,124L211,125M210,124L209,125M209,124L209,124M209,124L209,124M209,124L211,124M209,124L207,124M212,124L211,124M212,124L234,116M210,124L209,125M210,124L210,125M211,125L210,124M211,125L211,124M209,124L209,125M209,125L210,124M209,125L208,125M209,125L208,125M209,125L210,125M209,125L220,142M211,124L210,124M211,124L211,125M183,116L207,124M183,116L162,111M183,116L182,95M162,111L160,135M182,143L160,135M196,140L182,143M196,140L208,125M196,140L207,160M182,95L205,83M182,95L148,74M207,102L205,83M227,90L207,102M227,90L205,83M227,90L251,52M245,99L227,90M245,99L234,116M266,107L245,99M266,107L251,122M266,107L300,104M251,122L234,116M270,125L251,122M264,138L270,125M264,138L251,123M264,138L300,104M251,123L237,138M220,142L237,138M207,160L220,142M207,160L232,163M207,160L166,179M207,160L215,200M232,163L237,138M128,147L160,135M128,147L130,114M128,147L124,187M130,114L162,111M130,114L148,74M95,97L130,114M95,97L56,122M95,97L110,42M43,161L56,122M43,161L85,177M90,134L95,97M90,134L85,177M90,134L128,147M90,134L43,161M90,134L56,122M124,187L85,177M124,187L166,179M110,42L148,74M152,8L110,42M152,8L225,1M152,8L195,42M195,42L148,74M195,42L205,83M195,42L225,1M225,1L251,52M288,29L225,1M288,29L251,52M300,104L330,126M326,67L288,29M326,67L300,104M326,67L360,89M379,126L360,89M379,126L349,159M379,126L330,126M349,159L330,126M311,161L349,159M311,161L283,185M311,161L330,126M330,126L360,89M283,185L232,163M283,185L215,200M283,185L325,214M283,185L241,235M166,179L215,200M150,217L166,179M150,217L188,249M188,249L215,200M188,249L241,235M215,200L241,235M283,246L325,214M283,246L241,235M325,214L349,159"/><circle cx="210" cy="124" r="2.3"/><circle cx="209" cy="124" r="2.3"/><circle cx="209" cy="124" r="2.3"/><circle cx="211" cy="124" r="2.3"/><circle cx="212" cy="124" r="2.3"/><circle cx="210" cy="124" r="2.3"/><circle cx="208" cy="125" r="2.3"/><circle cx="207" cy="124" r="2.3"/><circle cx="212" cy="124" r="2.3"/><circle cx="211" cy="125" r="2.3"/><circle cx="209" cy="124" r="2.3"/><circle cx="209" cy="125" r="2.3"/><circle cx="209" cy="125" r="2.3"/><circle cx="210" cy="124" r="2.3"/><circle cx="210" cy="125" r="2.3"/><circle cx="211" cy="124" r="2.3"/><circle cx="183" cy="116" r="2.3"/><circle cx="162" cy="111" r="2.3"/><circle cx="160" cy="135" r="2.3"/><circle cx="182" cy="143" r="2.3"/><circle cx="196" cy="140" r="2.3"/><circle cx="182" cy="95" r="2.3"/><circle cx="205" cy="83" r="2.3"/><circle cx="207" cy="102" r="2.3"/><circle cx="227" cy="90" r="2.3"/><circle cx="245" cy="99" r="2.3"/><circle cx="266" cy="107" r="2.3"/><circle cx="234" cy="116" r="2.3"/><circle cx="251" cy="122" r="2.3"/><circle cx="270" cy="125" r="2.3"/><circle cx="264" cy="138" r="2.3"/><circle cx="251" cy="123" r="2.3"/><circle cx="237" cy="138" r="2.3"/><circle cx="220" cy="142" r="2.3"/><circle cx="207" cy="160" r="2.3"/><circle cx="232" cy="163" r="2.3"/><circle cx="128" cy="147" r="2.3"/><circle cx="130" cy="114" r="2.3"/><circle cx="95" cy="97" r="2.3"/><circle cx="56" cy="122" r="2.3"/><circle cx="43" cy="161" r="2.3"/><circle cx="85" cy="177" r="2.3"/><circle cx="90" cy="134" r="2.3"/><circle cx="124" cy="187" r="2.3"/><circle cx="148" cy="74" r="2.3"/><circle cx="110" cy="42" r="2.3"/><circle cx="152" cy="8" r="2.3"/><circle cx="195" cy="42" r="2.3"/><circle cx="225" cy="1" r="2.3"/><circle cx="251" cy="52" r="2.3"/><circle cx="288" cy="29" r="2.3"/><circle cx="300" cy="104" r="2.3"/><circle cx="326" cy="67" r="2.3"/><circle cx="360" cy="89" r="2.3"/><circle cx="379" cy="126" r="2.3"/><circle cx="349" cy="159" r="2.3"/><circle cx="311" cy="161" r="2.3"/><circle cx="330" cy="126" r="2.3"/><circle cx="283" cy="185" r="2.3"/><circle cx="166" cy="179" r="2.3"/><circle cx="150" cy="217" r="2.3"/><circle cx="188" cy="249" r="2.3"/><circle cx="215" cy="200" r="2.3"/><circle cx="241" cy="235" r="2.3"/><circle cx="283" cy="246" r="2.3"/><circle cx="325" cy="214" r="2.3"/></svg>
+<div class="by"><b>墨</b>徽墨计划　/　V2.2　·　追逐 1.2 倍</div><h1>追逃平衡报告</h1></div></header>
+<nav><button data-page="overview" aria-pressed="true">阵容与撤离</button><button data-page="duels">天赋追逐</button><button data-page="logs">导入试玩记录</button></nav>
+<main>
+<div id="overview"></div>
+<div id="duels" hidden>
+<section><h2>听雨洲至青螺湾 · 同向直线追逐</h2>
+<p>行是抓捕者，列是逃跑者。数字为首次命中的秒数，颜色越深表示抓得越快。横线表示 7.5 秒内没有命中。</p>
+<fieldset aria-label="初始距离" id="distance"></fieldset>
+<fieldset aria-label="脚本条件" id="condition"></fieldset>
+<div class="layout"><div class="tbl" id="grid"></div><div class="paper" id="notes"></div></div>
+</section><section><h2>怎样理解这场追逐</h2>
+<p>两边在同一座桥上按住方向和加速键。御金每 0.50 秒弹射，御风低飞并风冲，御水在桥面穿流，遁影高速前进，空间恢复后短闪。抓捕者与目标相距不足 10 米时不再短闪。</p>
+<p>这里运行实际移动和抓捕代码，未测试转弯、升降、潜水、远距折跃、组队、道具和网络延迟。短距离内追不上，只说明这条路径和这套输入下没有命中。</p></section></div>
+<div id="logs" hidden><section><h2>在本机复盘自己的对局</h2>
+<p>开局前在游戏首页进入「游戏设置 → 对局记录」，由主机开启。结算后导出 JSON，可一次选择多份。文件仅在本页读取，重新选择会替换当前分析。</p>
+<input id="upload" aria-label="选择试玩记录" type="file" accept=".json" multiple>
+<p id="message" role="status"></p><div id="results"></div>
+</section></div>
+</main><footer id="version"></footer>
+<script>(() => {
+  // <define:__RESULTS__>
+  var define_RESULTS_default = { build: "sim-913a135f25b4", configId: "s1-0.05-0.75-normal-auto", count: 250, seed: 20261219, step: 0.05, duels: { lane: "rain-lagoon", hz: 40, duration: 7.5, gaps: [9, 18, 27], gifts: ["\u5FA1\u91D1", "\u5FA1\u98CE", "\u5FA1\u6C34", "\u9041\u5F71", "\u7A7A\u95F4"], controls: [{ gap: 9, runOnly: { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u91D1", gap: 9, caught: 1.6, closest: 3.96, endRadius: 4, hunterMetres: 30.64, runnerMetres: 25.6 }, slowerInputs: { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u91D1", gap: 9, caught: null, closest: 6.53, endRadius: 3, hunterMetres: 192.92, runnerMetres: 190.45 } }, { gap: 18, runOnly: { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u91D1", gap: 18, caught: 4.425, closest: 3.92, endRadius: 4, hunterMetres: 84.88, runnerMetres: 70.8 }, slowerInputs: { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u91D1", gap: 18, caught: null, closest: 15.53, endRadius: 3, hunterMetres: 192.92, runnerMetres: 190.45 } }, { gap: 27, runOnly: { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u91D1", gap: 27, caught: 7.225, closest: 3.96, endRadius: 4, hunterMetres: 138.64, runnerMetres: 115.6 }, slowerInputs: { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u91D1", gap: 27, caught: null, closest: 24.53, endRadius: 3, hunterMetres: 192.92, runnerMetres: 190.45 } }], pairs: [{ hunter: "\u5FA1\u91D1", runner: "\u5FA1\u91D1", gap: 9, caught: null, closest: 9, endRadius: 4, hunterMetres: 255, runnerMetres: 255 }, { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u98CE", gap: 9, caught: 1.25, closest: 2.982, endRadius: 3, hunterMetres: 38.5, runnerMetres: 32.423 }, { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u6C34", gap: 9, caught: 0.925, closest: 2.75, endRadius: 3, hunterMetres: 26.6, runnerMetres: 20.35 }, { hunter: "\u5FA1\u91D1", runner: "\u9041\u5F71", gap: 9, caught: 1.5, closest: 3, endRadius: 4, hunterMetres: 48, runnerMetres: 42 }, { hunter: "\u5FA1\u91D1", runner: "\u7A7A\u95F4", gap: 9, caught: 3.7, closest: 2.803, endRadius: 3, hunterMetres: 125.4, runnerMetres: 119.2 }, { hunter: "\u5FA1\u98CE", runner: "\u5FA1\u91D1", gap: 9, caught: 0.4, closest: 5.037, endRadius: 6, hunterMetres: 14.4, runnerMetres: 10.4 }, { hunter: "\u5FA1\u98CE", runner: "\u5FA1\u98CE", gap: 9, caught: 1.125, closest: 5.995, endRadius: 6, hunterMetres: 32.431, runnerMetres: 29.426 }, { hunter: "\u5FA1\u98CE", runner: "\u5FA1\u6C34", gap: 9, caught: 0.375, closest: 3.8, endRadius: 4, hunterMetres: 13.5, runnerMetres: 8.25 }, { hunter: "\u5FA1\u98CE", runner: "\u9041\u5F71", gap: 9, caught: 0.4, closest: 5.833, endRadius: 6, hunterMetres: 14.4, runnerMetres: 11.2 }, { hunter: "\u5FA1\u98CE", runner: "\u7A7A\u95F4", gap: 9, caught: null, closest: 9, endRadius: 6, hunterMetres: 208.198, runnerMetres: 240 }, { hunter: "\u5FA1\u6C34", runner: "\u5FA1\u91D1", gap: 9, caught: null, closest: 8.91, endRadius: 4, hunterMetres: 178.97, runnerMetres: 255 }, { hunter: "\u5FA1\u6C34", runner: "\u5FA1\u98CE", gap: 9, caught: 4.175, closest: 3.999, endRadius: 4, hunterMetres: 110.11, runnerMetres: 105.047 }, { hunter: "\u5FA1\u6C34", runner: "\u5FA1\u6C34", gap: 9, caught: 1.175, closest: 3.94, endRadius: 4, hunterMetres: 30.91, runnerMetres: 25.85 }, { hunter: "\u5FA1\u6C34", runner: "\u9041\u5F71", gap: 9, caught: null, closest: 9, endRadius: 4, hunterMetres: 197.89, runnerMetres: 210 }, { hunter: "\u5FA1\u6C34", runner: "\u7A7A\u95F4", gap: 9, caught: null, closest: 9, endRadius: 4, hunterMetres: 177.87, runnerMetres: 240 }, { hunter: "\u9041\u5F71", runner: "\u5FA1\u91D1", gap: 9, caught: null, closest: 4.54, endRadius: 3, hunterMetres: 251.86, runnerMetres: 255 }, { hunter: "\u9041\u5F71", runner: "\u5FA1\u98CE", gap: 9, caught: 0.925, closest: 2.774, endRadius: 3, hunterMetres: 30.94, runnerMetres: 24.643 }, { hunter: "\u9041\u5F71", runner: "\u5FA1\u6C34", gap: 9, caught: 0.55, closest: 2.76, endRadius: 3, hunterMetres: 18.34, runnerMetres: 12.1 }, { hunter: "\u9041\u5F71", runner: "\u9041\u5F71", gap: 9, caught: 1.1, closest: 2.98, endRadius: 3, hunterMetres: 36.82, runnerMetres: 30.8 }, { hunter: "\u9041\u5F71", runner: "\u7A7A\u95F4", gap: 9, caught: 3.2, closest: 2.82, endRadius: 3, hunterMetres: 107.38, runnerMetres: 101.2 }, { hunter: "\u7A7A\u95F4", runner: "\u5FA1\u91D1", gap: 9, caught: null, closest: 0.27, endRadius: 4, hunterMetres: 253.92, runnerMetres: 255 }, { hunter: "\u7A7A\u95F4", runner: "\u5FA1\u98CE", gap: 9, caught: 2.275, closest: 0.661, endRadius: 4, hunterMetres: 63.6, runnerMetres: 57.022 }, { hunter: "\u7A7A\u95F4", runner: "\u5FA1\u6C34", gap: 9, caught: 0.85, closest: 0.13, endRadius: 4, hunterMetres: 26.24, runnerMetres: 18.7 }, { hunter: "\u7A7A\u95F4", runner: "\u9041\u5F71", gap: 9, caught: null, closest: 0.22, endRadius: 4, hunterMetres: 213.92, runnerMetres: 210 }, { hunter: "\u7A7A\u95F4", runner: "\u7A7A\u95F4", gap: 9, caught: 1.825, closest: 3.24, endRadius: 4, hunterMetres: 64.96, runnerMetres: 59.2 }, { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u91D1", gap: 18, caught: null, closest: 18, endRadius: 4, hunterMetres: 255, runnerMetres: 255 }, { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u98CE", gap: 18, caught: 1.825, closest: 2.637, endRadius: 3, hunterMetres: 61.65, runnerMetres: 46.222 }, { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u6C34", gap: 18, caught: 1.5, closest: 3, endRadius: 4, hunterMetres: 48, runnerMetres: 33 }, { hunter: "\u5FA1\u91D1", runner: "\u9041\u5F71", gap: 18, caught: 3.125, closest: 2.752, endRadius: 3, hunterMetres: 102.75, runnerMetres: 87.5 }, { hunter: "\u5FA1\u91D1", runner: "\u7A7A\u95F4", gap: 18, caught: 5.775, closest: 2.857, endRadius: 3, hunterMetres: 197.55, runnerMetres: 182.4 }, { hunter: "\u5FA1\u98CE", runner: "\u5FA1\u91D1", gap: 18, caught: null, closest: 14.014, endRadius: 6, hunterMetres: 199.391, runnerMetres: 255 }, { hunter: "\u5FA1\u98CE", runner: "\u5FA1\u98CE", gap: 18, caught: 3, closest: 5.996, endRadius: 6, hunterMetres: 86.427, runnerMetres: 74.422 }, { hunter: "\u5FA1\u98CE", runner: "\u5FA1\u6C34", gap: 18, caught: 1.775, closest: 5.94, endRadius: 6, hunterMetres: 51.147, runnerMetres: 39.05 }, { hunter: "\u5FA1\u98CE", runner: "\u9041\u5F71", gap: 18, caught: null, closest: 9.939, endRadius: 6, hunterMetres: 216.08, runnerMetres: 210 }, { hunter: "\u5FA1\u98CE", runner: "\u7A7A\u95F4", gap: 18, caught: null, closest: 18, endRadius: 6, hunterMetres: 193.529, runnerMetres: 240 }, { hunter: "\u5FA1\u6C34", runner: "\u5FA1\u91D1", gap: 18, caught: null, closest: 17.91, endRadius: 4, hunterMetres: 172.48, runnerMetres: 255 }, { hunter: "\u5FA1\u6C34", runner: "\u5FA1\u98CE", gap: 18, caught: null, closest: 7.418, endRadius: 4, hunterMetres: 197.89, runnerMetres: 187.266 }, { hunter: "\u5FA1\u6C34", runner: "\u5FA1\u6C34", gap: 18, caught: 3.225, closest: 3.92, endRadius: 4, hunterMetres: 85.03, runnerMetres: 70.95 }, { hunter: "\u5FA1\u6C34", runner: "\u9041\u5F71", gap: 18, caught: null, closest: 18, endRadius: 4, hunterMetres: 197.67, runnerMetres: 210 }, { hunter: "\u5FA1\u6C34", runner: "\u7A7A\u95F4", gap: 18, caught: null, closest: 18, endRadius: 4, hunterMetres: 169.84, runnerMetres: 240 }, { hunter: "\u9041\u5F71", runner: "\u5FA1\u91D1", gap: 18, caught: null, closest: 13.54, endRadius: 3, hunterMetres: 251.86, runnerMetres: 255 }, { hunter: "\u9041\u5F71", runner: "\u5FA1\u98CE", gap: 18, caught: 1.85, closest: 2.875, endRadius: 3, hunterMetres: 62.02, runnerMetres: 46.822 }, { hunter: "\u9041\u5F71", runner: "\u5FA1\u6C34", gap: 18, caught: 1.325, closest: 2.77, endRadius: 3, hunterMetres: 44.38, runnerMetres: 29.15 }, { hunter: "\u9041\u5F71", runner: "\u9041\u5F71", gap: 18, caught: 2.725, closest: 2.88, endRadius: 3, hunterMetres: 91.42, runnerMetres: 76.3 }, { hunter: "\u9041\u5F71", runner: "\u7A7A\u95F4", gap: 18, caught: 7.125, closest: 2.74, endRadius: 3, hunterMetres: 239.26, runnerMetres: 224 }, { hunter: "\u7A7A\u95F4", runner: "\u5FA1\u91D1", gap: 18, caught: null, closest: 2.98, endRadius: 4, hunterMetres: 263.92, runnerMetres: 255 }, { hunter: "\u7A7A\u95F4", runner: "\u5FA1\u98CE", gap: 18, caught: 2.5, closest: 0.688, endRadius: 4, hunterMetres: 77.92, runnerMetres: 62.422 }, { hunter: "\u7A7A\u95F4", runner: "\u5FA1\u6C34", gap: 18, caught: 1.2, closest: 0.11, endRadius: 4, hunterMetres: 42.96, runnerMetres: 26.4 }, { hunter: "\u7A7A\u95F4", runner: "\u9041\u5F71", gap: 18, caught: null, closest: 0.3, endRadius: 4, hunterMetres: 223.92, runnerMetres: 210 }, { hunter: "\u7A7A\u95F4", runner: "\u7A7A\u95F4", gap: 18, caught: 4.425, closest: 3.92, endRadius: 4, hunterMetres: 154.88, runnerMetres: 140.8 }, { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u91D1", gap: 27, caught: null, closest: 27, endRadius: 4, hunterMetres: 255, runnerMetres: 255 }, { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u98CE", gap: 27, caught: 3, closest: 3.47, endRadius: 4, hunterMetres: 98, runnerMetres: 74.422 }, { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u6C34", gap: 27, caught: 1.975, closest: 2.501, endRadius: 3, hunterMetres: 67.95, runnerMetres: 43.45 }, { hunter: "\u5FA1\u91D1", runner: "\u9041\u5F71", gap: 27, caught: 3.875, closest: 2.753, endRadius: 3, hunterMetres: 132.75, runnerMetres: 108.5 }, { hunter: "\u5FA1\u91D1", runner: "\u7A7A\u95F4", gap: 27, caught: null, closest: 9.703, endRadius: 4, hunterMetres: 255, runnerMetres: 240 }, { hunter: "\u5FA1\u98CE", runner: "\u5FA1\u91D1", gap: 27, caught: null, closest: 23.009, endRadius: 6, hunterMetres: 191.232, runnerMetres: 255 }, { hunter: "\u5FA1\u98CE", runner: "\u5FA1\u98CE", gap: 27, caught: 5.375, closest: 5.991, endRadius: 6, hunterMetres: 154.853, runnerMetres: 133.844 }, { hunter: "\u5FA1\u98CE", runner: "\u5FA1\u6C34", gap: 27, caught: 3.225, closest: 3.671, endRadius: 4, hunterMetres: 94.347, runnerMetres: 70.95 }, { hunter: "\u5FA1\u98CE", runner: "\u9041\u5F71", gap: 27, caught: null, closest: 18.924, endRadius: 6, hunterMetres: 216.08, runnerMetres: 210 }, { hunter: "\u5FA1\u98CE", runner: "\u7A7A\u95F4", gap: 27, caught: null, closest: 27, endRadius: 6, hunterMetres: 188.351, runnerMetres: 240 }, { hunter: "\u5FA1\u6C34", runner: "\u5FA1\u91D1", gap: 27, caught: null, closest: 26.91, endRadius: 4, hunterMetres: 169.4, runnerMetres: 255 }, { hunter: "\u5FA1\u6C34", runner: "\u5FA1\u98CE", gap: 27, caught: null, closest: 17.274, endRadius: 4, hunterMetres: 197.01, runnerMetres: 187.266 }, { hunter: "\u5FA1\u6C34", runner: "\u5FA1\u6C34", gap: 27, caught: 5.275, closest: 3.9, endRadius: 4, hunterMetres: 139.15, runnerMetres: 116.05 }, { hunter: "\u5FA1\u6C34", runner: "\u9041\u5F71", gap: 27, caught: null, closest: 27, endRadius: 4, hunterMetres: 172.92, runnerMetres: 210 }, { hunter: "\u5FA1\u6C34", runner: "\u7A7A\u95F4", gap: 27, caught: null, closest: 27, endRadius: 4, hunterMetres: 165, runnerMetres: 240 }, { hunter: "\u9041\u5F71", runner: "\u5FA1\u91D1", gap: 27, caught: null, closest: 22.54, endRadius: 3, hunterMetres: 231.84, runnerMetres: 255 }, { hunter: "\u9041\u5F71", runner: "\u5FA1\u98CE", gap: 27, caught: 2.775, closest: 2.997, endRadius: 3, hunterMetres: 93.1, runnerMetres: 69.022 }, { hunter: "\u9041\u5F71", runner: "\u5FA1\u6C34", gap: 27, caught: 2.1, closest: 2.78, endRadius: 3, hunterMetres: 70.42, runnerMetres: 46.2 }, { hunter: "\u9041\u5F71", runner: "\u9041\u5F71", gap: 27, caught: 4.325, closest: 2.92, endRadius: 3, hunterMetres: 145.18, runnerMetres: 121.1 }, { hunter: "\u9041\u5F71", runner: "\u7A7A\u95F4", gap: 27, caught: null, closest: 27, endRadius: 3, hunterMetres: 210.42, runnerMetres: 240 }, { hunter: "\u7A7A\u95F4", runner: "\u5FA1\u91D1", gap: 27, caught: null, closest: 11.972, endRadius: 4, hunterMetres: 263.92, runnerMetres: 255 }, { hunter: "\u7A7A\u95F4", runner: "\u5FA1\u98CE", gap: 27, caught: 2.7, closest: 0.681, endRadius: 4, hunterMetres: 91.76, runnerMetres: 67.222 }, { hunter: "\u7A7A\u95F4", runner: "\u5FA1\u6C34", gap: 27, caught: 1.8, closest: 0.79, endRadius: 4, hunterMetres: 64.48, runnerMetres: 39.6 }, { hunter: "\u7A7A\u95F4", runner: "\u9041\u5F71", gap: 27, caught: null, closest: 0.3, endRadius: 4, hunterMetres: 233.92, runnerMetres: 210 }, { hunter: "\u7A7A\u95F4", runner: "\u7A7A\u95F4", gap: 27, caught: null, closest: 3.08, endRadius: 4, hunterMetres: 263.92, runnerMetres: 240 }], laterLaunch: [{ hunter: "\u5FA1\u91D1", runner: "\u5FA1\u91D1", gap: 9, caught: 1.2, closest: 2.9, endRadius: 3, hunterMetres: 36.6, runnerMetres: 30.5 }, { hunter: "\u5FA1\u98CE", runner: "\u5FA1\u91D1", gap: 9, caught: 0.4, closest: 5.037, endRadius: 6, hunterMetres: 14.4, runnerMetres: 10.4 }, { hunter: "\u5FA1\u6C34", runner: "\u5FA1\u91D1", gap: 9, caught: 4.95, closest: 3.98, endRadius: 4, hunterMetres: 130.57, runnerMetres: 125.55 }, { hunter: "\u9041\u5F71", runner: "\u5FA1\u91D1", gap: 9, caught: 0.775, closest: 2.9, endRadius: 3, hunterMetres: 25.9, runnerMetres: 19.8 }, { hunter: "\u7A7A\u95F4", runner: "\u5FA1\u91D1", gap: 9, caught: 0.65, closest: 0.27, endRadius: 4, hunterMetres: 22.4, runnerMetres: 16.55 }, { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u91D1", gap: 18, caught: 1.825, closest: 2.751, endRadius: 3, hunterMetres: 61.65, runnerMetres: 46.4 }, { hunter: "\u5FA1\u98CE", runner: "\u5FA1\u91D1", gap: 18, caught: 3.375, closest: 3.966, endRadius: 4, hunterMetres: 99.747, runnerMetres: 85.65 }, { hunter: "\u5FA1\u6C34", runner: "\u5FA1\u91D1", gap: 18, caught: null, closest: 10.56, endRadius: 4, hunterMetres: 197.89, runnerMetres: 190.45 }, { hunter: "\u9041\u5F71", runner: "\u5FA1\u91D1", gap: 18, caught: 1.875, closest: 2.84, endRadius: 3, hunterMetres: 62.86, runnerMetres: 47.7 }, { hunter: "\u7A7A\u95F4", runner: "\u5FA1\u91D1", gap: 18, caught: 2.425, closest: 0.29, endRadius: 4, hunterMetres: 76.48, runnerMetres: 61.65 }, { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u91D1", gap: 27, caught: 3.2, closest: 2.852, endRadius: 3, hunterMetres: 105.6, runnerMetres: 81.45 }, { hunter: "\u5FA1\u98CE", runner: "\u5FA1\u91D1", gap: 27, caught: 6.275, closest: 3.984, endRadius: 4, hunterMetres: 182.393, runnerMetres: 159.3 }, { hunter: "\u5FA1\u6C34", runner: "\u5FA1\u91D1", gap: 27, caught: null, closest: 19.56, endRadius: 4, hunterMetres: 197.89, runnerMetres: 190.45 }, { hunter: "\u9041\u5F71", runner: "\u5FA1\u91D1", gap: 27, caught: 2.95, closest: 2.97, endRadius: 3, hunterMetres: 98.98, runnerMetres: 74.95 }, { hunter: "\u7A7A\u95F4", runner: "\u5FA1\u91D1", gap: 27, caught: 2.575, closest: 0.31, endRadius: 4, hunterMetres: 89.36, runnerMetres: 65.55 }], metalBonus: [{ hunter: "\u5FA1\u91D1", runner: "\u5FA1\u91D1", gap: 9, caught: 1, closest: 3.33, endRadius: 4, hunterMetres: 34.67, runnerMetres: 29 }, { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u98CE", gap: 9, caught: 0.875, closest: 2.652, endRadius: 3, hunterMetres: 29.87, runnerMetres: 23.455 }, { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u6C34", gap: 9, caught: 0.6, closest: 2.89, endRadius: 3, hunterMetres: 19.31, runnerMetres: 13.2 }, { hunter: "\u5FA1\u91D1", runner: "\u9041\u5F71", gap: 9, caught: 0.95, closest: 2.85, endRadius: 3, hunterMetres: 32.75, runnerMetres: 26.6 }, { hunter: "\u5FA1\u91D1", runner: "\u7A7A\u95F4", gap: 9, caught: 1.25, closest: 2.93, endRadius: 3, hunterMetres: 46.07, runnerMetres: 40 }, { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u91D1", gap: 18, caught: 2.275, closest: 2.9, endRadius: 3, hunterMetres: 91.25, runnerMetres: 76.15 }, { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u98CE", gap: 18, caught: 1.325, closest: 2.794, endRadius: 3, hunterMetres: 49.49, runnerMetres: 34.223 }, { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u6C34", gap: 18, caught: 1.1, closest: 2.97, endRadius: 3, hunterMetres: 39.23, runnerMetres: 24.2 }, { hunter: "\u5FA1\u91D1", runner: "\u9041\u5F71", gap: 18, caught: 1.475, closest: 2.971, endRadius: 3, hunterMetres: 56.33, runnerMetres: 41.3 }, { hunter: "\u5FA1\u91D1", runner: "\u7A7A\u95F4", gap: 18, caught: 1.85, closest: 2.491, endRadius: 3, hunterMetres: 75.11, runnerMetres: 59.6 }, { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u91D1", gap: 27, caught: 3.5, closest: 3.73, endRadius: 4, hunterMetres: 140.27, runnerMetres: 117 }, { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u98CE", gap: 27, caught: 1.7, closest: 2.733, endRadius: 3, hunterMetres: 67.55, runnerMetres: 43.222 }, { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u6C34", gap: 27, caught: 1.5, closest: 2.531, endRadius: 4, hunterMetres: 57.47, runnerMetres: 33 }, { hunter: "\u5FA1\u91D1", runner: "\u9041\u5F71", gap: 27, caught: 1.9, closest: 2.571, endRadius: 3, hunterMetres: 77.63, runnerMetres: 53.2 }, { hunter: "\u5FA1\u91D1", runner: "\u7A7A\u95F4", gap: 27, caught: 3.75, closest: 2.934, endRadius: 3, hunterMetres: 144.07, runnerMetres: 120 }], metalBonusControls: [{ gap: 9, laterRunner: { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u91D1", gap: 9, caught: 0.775, closest: 2.77, endRadius: 3, hunterMetres: 26.03, runnerMetres: 19.8 }, slowerInputs: { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u91D1", gap: 9, caught: 1.05, closest: 3.74, endRadius: 4, hunterMetres: 32.21, runnerMetres: 26.95 } }, { gap: 18, laterRunner: { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u91D1", gap: 18, caught: 1.3, closest: 2.75, endRadius: 3, hunterMetres: 48.35, runnerMetres: 33.1 }, slowerInputs: { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u91D1", gap: 18, caught: 3, closest: 2.88, endRadius: 3, hunterMetres: 91.37, runnerMetres: 76.25 } }, { gap: 27, laterRunner: { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u91D1", gap: 27, caught: 1.7, closest: 2.601, endRadius: 3, hunterMetres: 67.55, runnerMetres: 43.15 }, slowerInputs: { hunter: "\u5FA1\u91D1", runner: "\u5FA1\u91D1", gap: 27, caught: 4.75, closest: 2.99, endRadius: 3, hunterMetres: 144.71, runnerMetres: 120.7 } }] }, groups: [{ label: "1v1", total: 250, aborted: 0, partial: 0, disconnected: 0, completed: 250, draws: 0, decisive: 250, wins: 194, winRate: 0.776, interval: [0.7203636303789512, 0.8232824859392568], half: 0, escapeRate: 0.776, noEscape: 56, allEscape: 194, comebacks: 122, leadGames: 250, duration: 106.225, firstEncounter: 33.1, noEncounter: 33, firstCapture: 35.55, noCapture: 46, chases: 518, converted: 397, chaseDuration: 0.8, truncated: 0, taskPoints: 45, talents: [{ team: "hunter", talent: 0, n: 56, wins: 12, rate: 0.21428571428571427 }, { team: "hunter", talent: 1, n: 41, wins: 13, rate: 0.3170731707317073 }, { team: "hunter", talent: 2, n: 48, wins: 10, rate: 0.20833333333333334 }, { team: "hunter", talent: 3, n: 56, wins: 12, rate: 0.21428571428571427 }, { team: "hunter", talent: 4, n: 49, wins: 9, rate: 0.1836734693877551 }, { team: "runner", talent: 0, n: 50, wins: 35, rate: 0.7 }, { team: "runner", talent: 1, n: 43, wins: 39, rate: 0.9069767441860465 }, { team: "runner", talent: 2, n: 41, wins: 27, rate: 0.6585365853658537 }, { team: "runner", talent: 3, n: 48, wins: 39, rate: 0.8125 }, { team: "runner", talent: 4, n: 68, wins: 54, rate: 0.7941176470588235 }], hunterLeads: 146, runnerLeads: 104, hunterHolds: 40, runnerHolds: 88 }, { label: "1v2", total: 250, aborted: 0, partial: 0, disconnected: 0, completed: 250, draws: 0, decisive: 250, wins: 126, winRate: 0.504, interval: [0.44243155182424554, 0.5654473773977574], half: 80, escapeRate: 0.516, noEscape: 81, allEscape: 89, comebacks: 75, leadGames: 250, duration: 131.3, firstEncounter: 21.95, noEncounter: 8, firstCapture: 25.799999999999997, noCapture: 10, chases: 1170, converted: 907, chaseDuration: 0.85, truncated: 0, taskPoints: 87.5, talents: [{ team: "hunter", talent: 0, n: 55, wins: 29, rate: 0.5272727272727272 }, { team: "hunter", talent: 1, n: 46, wins: 25, rate: 0.5434782608695652 }, { team: "hunter", talent: 2, n: 40, wins: 14, rate: 0.35 }, { team: "hunter", talent: 3, n: 51, wins: 28, rate: 0.5490196078431373 }, { team: "hunter", talent: 4, n: 58, wins: 28, rate: 0.4827586206896552 }, { team: "runner", talent: 0, n: 100, wins: 47, rate: 0.47 }, { team: "runner", talent: 1, n: 100, wins: 69, rate: 0.69 }, { team: "runner", talent: 2, n: 96, wins: 43, rate: 0.4479166666666667 }, { team: "runner", talent: 3, n: 92, wins: 44, rate: 0.4782608695652174 }, { team: "runner", talent: 4, n: 112, wins: 49, rate: 0.4375 }], hunterLeads: 165, runnerLeads: 85, hunterHolds: 107, runnerHolds: 68 }, { label: "1v3", total: 250, aborted: 0, partial: 0, disconnected: 0, completed: 250, draws: 0, decisive: 250, wins: 150, winRate: 0.6, interval: [0.5382005167677087, 0.6587727137823666], half: 0, escapeRate: 0.5306666666666666, noEscape: 58, allEscape: 56, comebacks: 76, leadGames: 250, duration: 236.425, firstEncounter: 37.125, noEncounter: 6, firstCapture: 42.3, noCapture: 6, chases: 1541, converted: 1188, chaseDuration: 0.9, truncated: 0, taskPoints: 180, talents: [{ team: "hunter", talent: 0, n: 58, wins: 18, rate: 0.3103448275862069 }, { team: "hunter", talent: 1, n: 49, wins: 39, rate: 0.7959183673469388 }, { team: "hunter", talent: 2, n: 47, wins: 12, rate: 0.2553191489361702 }, { team: "hunter", talent: 3, n: 42, wins: 14, rate: 0.3333333333333333 }, { team: "hunter", talent: 4, n: 54, wins: 17, rate: 0.3148148148148148 }, { team: "runner", talent: 0, n: 148, wins: 86, rate: 0.581081081081081 }, { team: "runner", talent: 1, n: 153, wins: 101, rate: 0.6601307189542484 }, { team: "runner", talent: 2, n: 145, wins: 80, rate: 0.5517241379310345 }, { team: "runner", talent: 3, n: 158, wins: 95, rate: 0.6012658227848101 }, { team: "runner", talent: 4, n: 146, wins: 88, rate: 0.6027397260273972 }], hunterLeads: 110, runnerLeads: 140, hunterHolds: 67, runnerHolds: 107 }, { label: "2v4", total: 250, aborted: 0, partial: 0, disconnected: 0, completed: 250, draws: 0, decisive: 250, wins: 121, winRate: 0.484, interval: [0.42276331446858867, 0.5457209686433993], half: 53, escapeRate: 0.462, noEscape: 43, allEscape: 20, comebacks: 61, leadGames: 250, duration: 296.05, firstEncounter: 29.525, noEncounter: 0, firstCapture: 32.975, noCapture: 0, chases: 2363, converted: 1831, chaseDuration: 0.9, truncated: 0, taskPoints: 175, talents: [{ team: "hunter", talent: 0, n: 110, wins: 56, rate: 0.509090909090909 }, { team: "hunter", talent: 1, n: 93, wins: 63, rate: 0.6774193548387096 }, { team: "hunter", talent: 2, n: 98, wins: 50, rate: 0.5102040816326531 }, { team: "hunter", talent: 3, n: 107, wins: 53, rate: 0.4953271028037383 }, { team: "hunter", talent: 4, n: 92, wins: 36, rate: 0.391304347826087 }, { team: "runner", talent: 0, n: 213, wins: 107, rate: 0.5023474178403756 }, { team: "runner", talent: 1, n: 194, wins: 94, rate: 0.4845360824742268 }, { team: "runner", talent: 2, n: 190, wins: 91, rate: 0.4789473684210526 }, { team: "runner", talent: 3, n: 203, wins: 97, rate: 0.47783251231527096 }, { team: "runner", talent: 4, n: 200, wins: 95, rate: 0.475 }], hunterLeads: 176, runnerLeads: 74, hunterHolds: 122, runnerHolds: 67 }, { label: "3v3", total: 250, aborted: 0, partial: 0, disconnected: 0, completed: 250, draws: 0, decisive: 250, wins: 130, winRate: 0.52, interval: [0.45823595399411676, 0.5811586921158984], half: 0, escapeRate: 0.45866666666666667, noEscape: 70, allEscape: 34, comebacks: 111, leadGames: 250, duration: 223.475, firstEncounter: 28.3, noEncounter: 0, firstCapture: 33.325, noCapture: 0, chases: 1978, converted: 1500, chaseDuration: 0.85, truncated: 0, taskPoints: 85, talents: [{ team: "hunter", talent: 0, n: 164, wins: 73, rate: 0.4451219512195122 }, { team: "hunter", talent: 1, n: 143, wins: 83, rate: 0.5804195804195804 }, { team: "hunter", talent: 2, n: 156, wins: 74, rate: 0.47435897435897434 }, { team: "hunter", talent: 3, n: 153, wins: 72, rate: 0.47058823529411764 }, { team: "hunter", talent: 4, n: 134, wins: 58, rate: 0.43283582089552236 }, { team: "runner", talent: 0, n: 168, wins: 83, rate: 0.49404761904761907 }, { team: "runner", talent: 1, n: 146, wins: 75, rate: 0.5136986301369864 }, { team: "runner", talent: 2, n: 137, wins: 78, rate: 0.5693430656934306 }, { team: "runner", talent: 3, n: 156, wins: 78, rate: 0.5 }, { team: "runner", talent: 4, n: 143, wins: 76, rate: 0.5314685314685315 }], hunterLeads: 221, runnerLeads: 29, hunterHolds: 115, runnerHolds: 24 }], checks: [{ label: "1v1", batch: "initial", first: 20261219, n: 250, oldWins: 194, nearWins: 139, oldDraws: 0, nearDraws: 0, toRunner: 3, toHunter: 58, oldWipes: 56, nearWipes: 111, options: {} }, { label: "1v2", batch: "initial", first: 20261219, n: 250, oldWins: 126, nearWins: 96, oldDraws: 0, nearDraws: 0, toRunner: 2, toHunter: 32, oldWipes: 81, nearWipes: 110, options: {} }, { label: "1v3", batch: "initial", first: 20261219, n: 250, oldWins: 193, nearWins: 150, oldDraws: 0, nearDraws: 0, toRunner: 3, toHunter: 46, oldWipes: 29, nearWipes: 58, options: {} }, { label: "2v4", batch: "initial", first: 20261219, n: 250, oldWins: 121, nearWins: 81, oldDraws: 0, nearDraws: 0, toRunner: 9, toHunter: 49, oldWipes: 43, nearWipes: 76, options: {} }, { label: "3v3", batch: "initial", first: 20261219, n: 250, oldWins: 130, nearWins: 72, oldDraws: 0, nearDraws: 0, toRunner: 6, toHunter: 64, oldWipes: 70, nearWipes: 121, options: {} }, { label: "1v1", batch: "holdout", first: 20271219, n: 500, oldWins: 368, nearWins: 256, oldDraws: 0, nearDraws: 0, toRunner: 13, toHunter: 125, oldWipes: 132, nearWipes: 244, options: {} }, { label: "1v3", batch: "holdout", first: 20271219, n: 500, oldWins: 385, nearWins: 284, oldDraws: 0, nearDraws: 0, toRunner: 10, toHunter: 111, oldWipes: 52, nearWipes: 110, options: {} }, { label: "1v1", batch: "hard", first: 20301219, n: 250, oldWins: 174, nearWins: 145, oldDraws: 0, nearDraws: 0, toRunner: 9, toHunter: 38, oldWipes: 76, nearWipes: 105, options: { hard: true } }, { label: "1v3", batch: "hard", first: 20301219, n: 125, oldWins: 87, nearWins: 63, oldDraws: 0, nearDraws: 0, toRunner: 3, toHunter: 27, oldWipes: 25, nearWipes: 32, options: { hard: true } }, { label: "1v1", batch: "slow", first: 20261219, n: 250, oldWins: 196, nearWins: 143, oldDraws: 0, nearDraws: 0, toRunner: 1, toHunter: 54, oldWipes: 54, nearWipes: 107, options: { runeSeconds: 1.5 } }, { label: "1v3", batch: "slow", first: 20261219, n: 250, oldWins: 198, nearWins: 154, oldDraws: 0, nearDraws: 0, toRunner: 2, toHunter: 46, oldWipes: 22, nearWipes: 44, options: { runeSeconds: 1.5 } }, { label: "3v3", batch: "slow", first: 20261219, n: 250, oldWins: 116, nearWins: 68, oldDraws: 0, nearDraws: 0, toRunner: 8, toHunter: 56, oldWipes: 71, nearWipes: 125, options: { runeSeconds: 1.5 } }, { label: "1v1", batch: "hardSlow", first: 20301219, n: 250, oldWins: 178, nearWins: 127, oldDraws: 0, nearDraws: 0, toRunner: 3, toHunter: 54, oldWipes: 72, nearWipes: 123, options: { hard: true, runeSeconds: 1.5 } }] };
+
+  // balance/stats.mjs
+  var runner = "\u9003\u8DD1\u65B9";
+  var hunter = "\u6293\u6355\u65B9";
+  var ratio = (n2, d) => d > 0 ? n2 / d : null;
+  var seconds = (x) => Number.isFinite(x) && x >= 0;
+  var integer = (x) => Number.isInteger(x) && x >= 0;
+  function median(values) {
+    const a = values.filter(seconds).sort((x, y) => x - y);
+    return a.length ? (a[a.length - 1 >> 1] + a[a.length >> 1]) / 2 : null;
+  }
+  function wilson(wins, n2) {
+    if (!integer(n2) || !n2 || !integer(wins) || wins > n2) return null;
+    const z = 1.96, p = wins / n2, d = 1 + z * z / n2, c = (p + z * z / (2 * n2)) / d;
+    const h = z * Math.sqrt((p * (1 - p) + z * z / (4 * n2)) / n2) / d;
+    return [Math.max(0, c - h), Math.min(1, c + h)];
+  }
+  function summarize(rows) {
+    const completed = rows.filter((r) => r.status === "complete" && !r.disconnected);
+    const decisive = completed.filter((r) => r.win === runner || r.win === hunter);
+    const wins = decisive.filter((r) => r.win === runner).length;
+    const leading = decisive.filter((r) => r.lead === runner || r.lead === hunter);
+    const sum = (k) => completed.reduce((n2, r) => n2 + r[k], 0);
+    const chases = sum("chaseCount");
+    const durations = completed.filter((r) => !r.truncated).flatMap((r) => r.chaseDurations);
+    const half = completed.filter((r) => r.escaped * 2 === r.runners);
+    const talents = [];
+    for (const team of ["hunter", "runner"]) {
+      for (let talent = 0; talent < 5; talent++) {
+        const games = decisive.filter((r) => r.slots.some((p) => p.team === team && p.talent === talent));
+        const count2 = games.filter((r) => r.win === (team === "runner" ? runner : hunter)).length;
+        talents.push({ team, talent, n: games.length, wins: count2, rate: ratio(count2, games.length) });
+      }
+    }
+    return {
+      total: rows.length,
+      aborted: rows.filter((r) => r.status === "aborted").length,
+      partial: rows.filter((r) => r.status === "partial").length,
+      disconnected: rows.filter((r) => r.disconnected && r.status === "complete").length,
+      completed: completed.length,
+      draws: completed.length - decisive.length,
+      decisive: decisive.length,
+      wins,
+      winRate: ratio(wins, decisive.length),
+      interval: wilson(wins, decisive.length),
+      half: half.length,
+      escapeRate: ratio(sum("escaped"), sum("runners")),
+      noEscape: completed.filter((r) => r.escaped === 0).length,
+      allEscape: completed.filter((r) => r.escaped === r.runners).length,
+      comebacks: leading.filter((r) => r.win !== r.lead).length,
+      leadGames: leading.length,
+      duration: median(completed.map((r) => r.duration)),
+      firstEncounter: median(completed.map((r) => r.firstEncounter)),
+      noEncounter: completed.filter((r) => r.firstEncounter == null).length,
+      firstCapture: median(completed.map((r) => r.firstCapture)),
+      noCapture: completed.filter((r) => r.firstCapture == null).length,
+      chases,
+      converted: sum("convertedChases"),
+      chaseDuration: median(durations),
+      truncated: completed.filter((r) => r.truncated).length,
+      taskPoints: median(completed.map((r) => r.taskPoints)),
+      talents
+    };
+  }
+  function normalize(r) {
+    const label = (x) => typeof x === "string" && /^[a-zA-Z0-9._-]{1,96}$/.test(x);
+    if (!r || r.mode != null || r.schemaVersion !== 1 || !label(r.matchId) || !label(r.build) || !label(r.configId) || !["complete", "aborted", "partial"].includes(r.status) || typeof r.disconnected !== "boolean" || typeof r.hard !== "boolean" || typeof r.hasAI !== "boolean" || !integer(r.hunters) || !integer(r.runners) || !r.hunters || !r.runners || r.hunters + r.runners > 12 || !Array.isArray(r.slots) || r.slots.length !== r.hunters + r.runners || r.slots.some((p) => !p || !["hunter", "runner"].includes(p.team) || !integer(p.talent) || p.talent > 4 || typeof p.ai !== "boolean") || r.slots.filter((p) => p.team === "hunter").length !== r.hunters || r.slots.some((p) => p.ai) !== r.hasAI || !seconds(r.duration) || ![r.firstEncounter, r.firstCapture].every((x) => x === null || seconds(x)) || !integer(r.escaped) || r.escaped > r.runners || !integer(r.taskPoints) || !integer(r.chaseCount) || !integer(r.convertedChases) || r.convertedChases > r.chaseCount || typeof r.truncated !== "boolean" || !Array.isArray(r.chases) || r.chases.some((c) => !seconds(c?.duration)) || !r.truncated && r.chaseCount !== r.chases.length || r.status === "complete" && (![hunter, runner, "\u5E73\u5C40"].includes(r.win) || ![hunter, runner, "\u6301\u5E73", null].includes(r.lead))) return null;
+    const {
+      matchId,
+      build: build2,
+      configId: configId2,
+      status,
+      disconnected,
+      hunters,
+      runners,
+      hasAI,
+      hard: hard2,
+      duration,
+      firstEncounter,
+      firstCapture,
+      escaped,
+      chaseCount,
+      convertedChases,
+      taskPoints
+    } = r;
+    const slots = r.slots.map(({ team, talent, ai }) => ({ team, talent, ai }));
+    return {
+      matchId,
+      build: build2,
+      configId: configId2,
+      status,
+      disconnected,
+      hunters,
+      runners,
+      hasAI,
+      hard: hard2,
+      duration,
+      firstEncounter,
+      firstCapture,
+      escaped,
+      chaseCount,
+      convertedChases,
+      taskPoints,
+      slots,
+      win: r.status === "complete" ? r.win : null,
+      lead: r.status === "complete" ? r.lead : null,
+      truncated: !!r.truncated,
+      chaseDurations: r.chases.map((c) => c.duration)
+    };
+  }
+  function groupLogs(records) {
+    const seen = /* @__PURE__ */ new Map(), groups2 = /* @__PURE__ */ new Map();
+    let invalid = 0, duplicates = 0, conflicts = 0;
+    for (const raw of records) {
+      const r = normalize(raw);
+      if (!r) {
+        invalid++;
+        continue;
+      }
+      if (!seen.has(r.matchId)) {
+        seen.set(r.matchId, r);
+        continue;
+      }
+      const old = seen.get(r.matchId);
+      if (!old || JSON.stringify(old) === JSON.stringify(r)) {
+        duplicates++;
+        continue;
+      }
+      seen.set(r.matchId, null);
+      conflicts++;
+    }
+    for (const r of seen.values()) {
+      if (!r) continue;
+      const nAI = r.slots.filter((p) => p.ai).length;
+      const key = [r.build, r.configId, r.hunters + "v" + r.runners, nAI ? nAI + " AI " + (r.hard ? "\u56F0\u96BE" : "\u6B63\u5E38") : "\u5168\u771F\u4EBA"].join(" \xB7 ");
+      if (!groups2.has(key)) groups2.set(key, []);
+      groups2.get(key).push(r);
+    }
+    return { invalid, duplicates, conflicts, groups: [...groups2].map(([label, rows]) => ({ label, ...summarize(rows) })) };
+  }
+
+  // balance/viewer.js
+  var { duels: D, groups, checks, step, seed, count, build, configId } = define_RESULTS_default;
+  var $ = (id) => document.getElementById(id);
+  var pct = (x) => x == null ? "\u2014" : (100 * x).toFixed(1) + "%";
+  var ratio2 = (n2, d) => d ? pct(n2 / d) : "\u2014";
+  var time = (x) => x == null ? "\u2014" : (Math.round(x * 100) / 100).toFixed(2) + " \u79D2";
+  var minute = (x) => x == null ? "\u2014" : Math.floor(Math.round(x) / 60) + " \u5206 " + Math.round(x) % 60 + " \u79D2";
+  var table = (headers, rows) => '<div class="tbl"><table><thead><tr>' + headers.map((h) => "<th>" + h + "</th>").join("") + "</tr></thead><tbody>" + rows.map((row) => "<tr>" + row.map((x) => "<td>" + x + "</td>").join("") + "</tr>").join("") + "</tbody></table></div>";
+  var title = (s, desc) => "<h2>" + s + "</h2><p>" + desc + "</p>";
+  var holds = checks.find((x) => x.batch === "holdout" && x.label === "1v3");
+  var hard = checks.find((x) => x.batch === "hard" && x.label === "1v3");
+  var initial = checks.filter((x) => x.batch === "initial");
+  var largeTeam = initial.find((x) => x.label === "3v3");
+  var slow = checks.filter((c) => ["slow", "hardSlow"].includes(c.batch));
+  var soloHard = checks.find((x) => x.batch === "hard" && x.label === "1v1");
+  var trialName = (c) => c.label + " \xB7 " + { initial: "\u9996\u8F6E", holdout: "\u590D\u6D4B", hard: "\u56F0\u96BE", slow: "\u6162\u81EA\u6551", hardSlow: "\u56F0\u96BE\u6162\u81EA\u6551" }[c.batch];
+  var rates = (c) => [ratio2(c.oldWins, c.n - c.oldDraws), ratio2(c.nearWins, c.n - c.nearDraws)];
+  var n = checks.reduce((a, b) => a + 2 * b.n, 0);
+  var stats = (rows) => table(
+    ["\u6293 v \u9003", "\u9003\u8DD1\u80DC / \u6709\u80DC\u8D1F", "\u9003\u8DD1\u80DC\u7387", "95% \u533A\u95F4", "\u4E2A\u4EBA\u64A4\u79BB\u7387", "\u9996\u9047", "\u9996\u6293", "\u8FFD\u9010\u6BB5", "\u6574\u5C40"],
+    rows.map((g) => [g.label, g.wins + " / " + g.decisive, pct(g.winRate), g.interval ? g.interval.map(pct).join(" \u2013 ") : "\u2014", pct(g.escapeRate), time(g.firstEncounter), time(g.firstCapture), time(g.chaseDuration), minute(g.duration)])
+  );
+  var band = ({ label, n: n2, oldWins: a, nearWins: b, oldDraws, nearDraws }) => {
+    const x = n2 - oldDraws, y = n2 - nearDraws;
+    const from = x ? 100 * a / x : 0, to = y ? 100 * b / y : 0;
+    return `<div class="line"><strong>${label}</strong><div class="scale" title="\u968F\u673A\u5DE1\u903B ${a}/${x}\uFF0C\u8FD1\u95E8\u9632\u5B88 ${b}/${y}">
+ <span style="left:${Math.min(from, to)}%;width:${Math.abs(to - from)}%"></span>
+ <i style="left:${from}%"></i><em style="left:${to}%"></em></div>
+ <strong>${pct(groups.find((g) => g.label === label).winRate)}</strong></div>`;
+  };
+  $("overview").innerHTML = `<section>
+ <div class="summary">1 \u6293 3 \u9003\u590D\u6D4B\u4E2D\uFF0C\u9003\u8DD1\u65B9\u80DC\u7387\u4ECE ${pct(holds.oldWins / holds.n)} \u964D\u5230 <b>${pct(holds.nearWins / holds.n)}</b></div>
+ <p>${holds.n} \u7EC4\u65B0\u79CD\u5B50\uFF0C\u6BCF\u7EC4\u53EA\u6539\u53D8\u58A8\u536B\u7684\u51FA\u53E3\u5DE1\u903B\u65B9\u5F0F\u3002\u65E0\u4EBA\u64A4\u79BB\u4E5F\u4ECE ${holds.oldWipes} \u5C40\u589E\u52A0\u5230 ${holds.nearWipes} \u5C40\u3002\u4EE5\u4E0B\u4E3A\u672C\u673A\u811A\u672C\u7ED3\u679C\uFF0C\u771F\u4EBA\u5BF9\u6297\u4ECD\u9700\u5355\u72EC\u9A8C\u8BC1\u3002</p>
+ <div class="layout"><div>
+ <div class="legend"><b>\u9996\u8F6E\u9003\u8DD1\u80DC\u7387 \xB7 \u6BCF\u7EC4 ${count} \u5BF9</b><span>\u25CB \u968F\u673A\u5DE1\u903B</span><span class="red">\u25CF \u8FD1\u95E8\u9632\u5B88</span><span>\u53F3\u5217\u4E3A\u8BD5\u73A9\u7248</span></div>
+ ${initial.map(band).join("")}<div class="axis"><span>0%</span><span>50%</span><span>100%</span></div></div>
+ <div class="paper"><h3>\u54EA\u4E9B\u58A8\u536B\u4F1A\u5B88\u8FD1\u95E8</h3>
+ <p>1 \u6293 3 \u9003\u548C\u56F0\u96BE 1 \u6293 1 \u9003\u4E2D\uFF0C\u58A8\u536B\u7B49\u7075\u95E8\u516C\u5F00\u540E\u518D\u5B88\u8FD1\u95E8\u3002\u6B63\u5728\u8FFD\u4EBA\u65F6\u7EE7\u7EED\u8FFD\u4EBA\u3002\u666E\u901A\u5355\u4EBA\u5C40\u548C\u5176\u4ED6\u9635\u5BB9\u6CBF\u7528\u539F\u5DE1\u903B\u65B9\u5F0F\u3002</p>
+ <p>\u5728 3 \u6293 3 \u9003\u4E2D\uFF0C\u5168\u5458\u5B88\u8FD1\u95E8\u8BA9\u9003\u8DD1\u65B9\u53EA\u8D62\u4E86 ${largeTeam.nearWins} / ${count} \u5C40\u3002\u591A\u540D\u58A8\u536B\u4E5F\u53EF\u80FD\u6324\u5728\u540C\u4E00\u6247\u95E8\u3002</p></div></div>
+ </section>
+ <section>${title("\u5F53\u524D\u65B9\u6848\u7684\u9996\u8F6E\u8868\u73B0", "\u6BCF\u79CD\u9635\u5BB9\u53D6 " + count + " \u5C40\u3002\u65F6\u95F4\u5747\u4E3A\u4E2D\u4F4D\u6570\uFF0C\u9996\u9047\u548C\u9996\u6293\u53EA\u8BA1\u5B9E\u9645\u53D1\u751F\u7684\u5C40\u3002\u8FFD\u9010\u6BB5\u53EA\u7EDF\u8BA1\u6293\u6355\u8005\u89E6\u53D1\u8FD1\u8EAB\u52A0\u6210\u7684\u8FDE\u7EED\u65F6\u95F4\u3002")}
+ ${stats(groups)}
+ <p class="note">\u533A\u95F4\u4E3A\u72EC\u7ACB\u79CD\u5B50\u4E0B\u7684 Wilson \u4F30\u8BA1\uFF0C\u53EA\u63CF\u8FF0\u811A\u672C\u7684\u62BD\u6837\u6CE2\u52A8\u3002\u9996\u8F6E\u6837\u672C\u53C2\u4E0E\u4E86\u65B9\u6848\u9009\u62E9\uFF0C\u8BF7\u7ED3\u5408\u4E0B\u9762\u7684\u72EC\u7ACB\u590D\u6D4B\u89E3\u8BFB\u3002</p>
+ </section>
+ <section>${title("\u58A8\u536B\u6539\u5B88\u8FD1\u95E8\u7684\u4EE3\u4EF7", "\u4E0B\u8868\u5747\u4E3A\u76F8\u540C\u968F\u673A\u79CD\u5B50\u7684\u4E00\u5BF9\u5BF9\u5C40\u3002\u56E2\u706D\u6309\u65E0\u4EBA\u6210\u529F\u64A4\u79BB\u7EDF\u8BA1\uFF0C\u5305\u62EC\u8D85\u65F6\u3002")}
+ ${table(
+    ["\u9635\u5BB9", "\u914D\u5BF9\u6570", "\u9003\u8DD1\u80DC\u5C40 \xB7 \u968F\u673A \u2192 \u8FD1\u95E8", "\u6539\u4E3A\u6293\u6355\u80DC", "\u6539\u4E3A\u9003\u8DD1\u80DC", "\u65E0\u4EBA\u64A4\u79BB \xB7 \u968F\u673A \u2192 \u8FD1\u95E8"],
+    checks.filter((c) => !["slow", "hardSlow"].includes(c.batch)).map((c) => [trialName(c), c.n, c.oldWins + " \u2192 " + c.nearWins, c.toHunter, c.toRunner, c.oldWipes + " \u2192 " + c.nearWipes])
+  )}
+ <aside>\u56F0\u96BE\u5355\u4EBA\u5C40\u5171 ${soloHard.n} \u5BF9\uFF0C\u9003\u8DD1\u65B9\u80DC\u7387\u4ECE ${rates(soloHard)[0]} \u53D8\u4E3A ${rates(soloHard)[1]}\u3002\u6B63\u5E38\u96BE\u5EA6\u7684\u5355\u4EBA\u5C40\u4FDD\u7559\u539F\u5DE1\u903B\u65B9\u5F0F\uFF0C\u7ED9\u65B0\u73A9\u5BB6\u591A\u4E00\u70B9\u7A7A\u95F4\u3002\u4E24\u6863\u96BE\u5EA6\u90FD\u4FDD\u7559\u9003\u8DD1\u65B9\u9886\u5148\u65F6\u7684 5 \u79D2\u51FA\u53E3\u60C5\u62A5\u4F18\u52BF\u3002</aside></section>
+ <section>${title("\u5982\u679C\u81EA\u6551\u6162\u4E00\u500D", "\u5728\u76F8\u540C\u79CD\u5B50\u4E0B\uFF0C\u53EA\u628A\u81EA\u6551\u65F6\u6BCF\u7B54\u5BF9\u4E00\u952E\u7684\u7528\u65F6\u4ECE 0.75 \u79D2\u5EF6\u957F\u5230 1.50 \u79D2\u3002\u8868\u4E2D\u4E3A\u9003\u8DD1\u65B9\u80DC\u7387\uFF0C\u8BA1\u7B97\u65F6\u6392\u9664\u5E73\u5C40\u3002\u6162\u901F\u590D\u8DD1\u548C\u539F\u6837\u672C\u5171\u4EAB\u5F00\u5C40\u3002")}
+ ${table(
+    ["\u9635\u5BB9", "\u6BCF\u6863\u914D\u5BF9\u6570", "\u968F\u673A\u5DE1\u903B \xB7 \u5FEB \u2192 \u6162", "\u8FD1\u95E8\u9632\u5B88 \xB7 \u5FEB \u2192 \u6162", "\u6162\u901F\u65E0\u4EBA\u64A4\u79BB \xB7 \u968F\u673A \u2192 \u8FD1\u95E8"],
+    slow.map((c) => {
+      const before = rates(c.options.hard ? soloHard : initial.find((x) => x.label === c.label)), after = rates(c);
+      return [c.label + (c.options.hard ? " \xB7 \u56F0\u96BE" : ""), c.n, before[0] + " \u2192 " + after[0], before[1] + " \u2192 " + after[1], c.oldWipes + " \u2192 " + c.nearWipes];
+    })
+  )}
+ <p class="note">\u81EA\u6551\u6309\u952E\u6570\u3001\u5C01\u5370\u671F\u9650\u548C\u6551\u63F4\u89C4\u5219\u5168\u7A0B\u4E0D\u53D8\u3002\u811A\u672C\u59CB\u7EC8\u7B54\u5BF9\uFF0C\u6CA1\u6709\u961F\u53CB\u534F\u6551\uFF0C\u56E0\u6B64\u8FD9\u4E2A\u5B9E\u9A8C\u53EA\u80FD\u8BF4\u660E\u7ED3\u679C\u5BF9\u8F93\u5165\u901F\u5EA6\u662F\u5426\u654F\u611F\u3002</p>
+ </section>
+ <section>${title("\u6BD4\u8D5B\u5728\u54EA\u4E2A\u73AF\u8282\u53D1\u751F\u53D8\u5316", "\u5E38\u89C4\u9636\u6BB5\u6070\u597D\u6301\u5E73\u6216\u6700\u7EC8\u5E73\u5C40\u65F6\uFF0C\u4E0D\u8BA1\u5165\u7FFB\u76D8\u7387\u3002\u534A\u6570\u64A4\u79BB\u7684\u80DC\u65B9\u7531\u5E38\u89C4\u9886\u5148\u65B9\u51B3\u5B9A\u3002")}
+ ${table(
+    ["\u9635\u5BB9", "\u6CA1\u6709\u8FFD\u9010", "\u6CA1\u6709\u6293\u6355", "\u8FFD\u9010\u8F6C\u6293\u6355", "\u6070\u534A\u64A4\u79BB", "\u7FFB\u76D8 / \u6709\u9886\u5148\u65B9", "\u7FFB\u76D8\u7387"],
+    groups.map((g) => [g.label, g.noEncounter, g.noCapture, ratio2(g.converted, g.chases), g.half, g.comebacks + " / " + g.leadGames, ratio2(g.comebacks, g.leadGames)])
+  )}
+ <aside>\u5171\u6267\u884C ${n.toLocaleString()} \u5C40\u3002\u58A8\u536B\u7528\u6E38\u620F\u5185 AI\uFF0C\u9003\u8DD1\u8005\u6CBF\u8DEF\u7F51\u5206\u5DE5\u3001\u9009\u62E9\u6700\u8FD1\u7684\u95E8\uFF0C\u9ED8\u8BA4\u6BCF 0.75 \u79D2\u4E00\u952E\u81EA\u6551\u3002\u9003\u8DD1\u811A\u672C\u6CA1\u6709\u4E3B\u52A8\u7ED5\u4EBA\u3001\u89D2\u8272\u78B0\u649E\u3001\u961F\u53CB\u6551\u63F4\u3001\u77AC\u79FB\u6216\u91D1\u5C5E\u5F39\u5C04\u3002\u6BCF\u6B65\u63A8\u8FDB ${step} \u79D2\u3002\u6BCF\u5BF9\u5BF9\u5C40\u5171\u4EAB\u5F00\u5C40\uFF0C\u4E0D\u80FD\u5F53\u4E24\u4EFD\u72EC\u7ACB\u6837\u672C\u3002</aside>
+ </section>`;
+  $("version").textContent = "\u5FBD\u58A8\u8BA1\u5212\u3000\xB7\u3000" + build + "\u3000/\u3000" + configId + "\u3000\xB7\u3000\u8D77\u59CB\u79CD\u5B50 " + seed + "\u3000\xB7\u3000\u590D\u6D4B " + holds.first + "\u3000\xB7\u3000\u56F0\u96BE " + hard.first;
+  for (const tab of document.querySelectorAll("nav button")) {
+    tab.onclick = () => {
+      for (const b of document.querySelectorAll("nav button")) {
+        $(b.dataset.page).hidden = tab !== b;
+        b.setAttribute("aria-pressed", tab === b);
+      }
+    };
+  }
+  var distance = 18;
+  var condition = 0;
+  var buttons = (id, options, selected, apply) => {
+    $(id).replaceChildren(...options.map((x, i) => {
+      const b = document.createElement("button");
+      b.textContent = x;
+      b.setAttribute("aria-pressed", i === selected);
+      b.onclick = () => {
+        apply(i);
+        render();
+      };
+      return b;
+    }));
+  };
+  function render() {
+    buttons("distance", D.gaps.map((x) => "\u8D77\u8DDD " + x + " \u7C73"), D.gaps.indexOf(distance), (i) => distance = D.gaps[i]);
+    buttons("condition", ["\u5F53\u524D\u89C4\u5219", "\u4EC5\u9003\u65B9\u5FA1\u91D1\u6162 0.05 \u79D2", "\u5B9E\u9A8C \xB7 \u4EC5\u5FA1\u91D1\u8FFD\u65B9\u5F39\u5C04\u52A0\u901F"], condition, (i) => condition = i);
+    const at = (list) => list.filter((x) => x.gap === distance);
+    const data = at(D.pairs);
+    const compare = at([[], D.laterLaunch, D.metalBonus][condition]);
+    const pick = (h, r) => [...compare, ...data].find((x) => x.hunter === h && x.runner === r);
+    const secs = (x) => x == null ? "\u2014" : (Math.round(x * 100) / 100).toFixed(2);
+    const line = (h, r) => {
+      const t = pick(h, r).caught;
+      return `<td data-hot="${!t ? 0 : t <= 2 ? 3 : t <= 4 ? 2 : 1}" title="${h} \u8FFD ${r}">${secs(t)}</td>`;
+    };
+    $("grid").innerHTML = '<table class="matrix"><thead><tr><th>\u6293 \uFF3C \u9003</th>' + D.gifts.map((g) => "<th>" + g + "</th>").join("") + "</tr></thead><tbody>" + D.gifts.map((h) => "<tr><th>" + h + "</th>" + D.gifts.map((r) => line(h, r)).join("") + "</tr>").join("") + "</tbody></table>";
+    const control = at(D.controls)[0], hits = (a) => a.filter((x) => x.caught != null).length;
+    const gold = data.filter((x) => x.runner === "\u5FA1\u91D1");
+    $("notes").innerHTML = `<h3>${distance} \u7C73\u8D77\u8DDD\u7684\u5BF9\u7167</h3>
+ <p>\u53CC\u65B9\u53EA\u51B2\u523A\u65F6\uFF0C${control.runOnly.caught ? secs(control.runOnly.caught) + " \u79D2\u540E\u547D\u4E2D" : "\u89C2\u5BDF\u671F\u5185\u672A\u547D\u4E2D"}\u3002</p>
+ <p>\u5FA1\u91D1\u9003\u65B9\u628A\u5F39\u5C04\u95F4\u9694\u4ECE 0.50 \u79D2\u653E\u5BBD\u5230 0.55 \u79D2\uFF0C\u80FD\u8FFD\u4E0A\u7684\u811A\u672C\u7531 ${hits(gold)} \u79CD\u53D8\u4E3A ${hits(at(D.laterLaunch))} \u79CD\u3002</p>
+ <p>\u5982\u679C\u5FA1\u91D1\u6293\u6355\u8005\u7684\u5F39\u5C04\u4E5F\u83B7\u5F97\u8FFD\u9010\u52A0\u6210\uFF0C\u80FD\u8FFD\u4E0A\u7684\u5929\u8D4B\u7531 ${hits(data.filter((x) => x.hunter === "\u5FA1\u91D1"))} \u79CD\u53D8\u4E3A ${hits(at(D.metalBonus))} \u79CD\u3002\u6B64\u5B9E\u9A8C\u53EA\u5728\u6A21\u62DF\u4E2D\u542F\u7528\u3002</p>`;
+  }
+  render();
+  $("upload").onchange = async (e) => {
+    let rejected = 0;
+    const rows = [];
+    for (const file of e.target.files) {
+      try {
+        if (file.size > 12e6) throw Error();
+        const batch = JSON.parse(await file.text());
+        if (!Array.isArray(batch) || batch.length > 500 || !batch.length) throw Error();
+        rows.push(...batch);
+      } catch {
+        rejected++;
+      }
+    }
+    const { groups: groups2, invalid, duplicates, conflicts } = groupLogs(rows);
+    $("message").textContent = `\u5171 ${groups2.length} \u7EC4\u3000\u5FFD\u7565 ${duplicates} \u6761\u91CD\u590D\u3001${conflicts} \u7EC4\u51B2\u7A81\u3001${invalid} \u6761\u65E0\u6548\u8BB0\u5F55\u548C ${rejected} \u4E2A\u65E0\u6CD5\u8BFB\u53D6\u7684\u6587\u4EF6\u3002`;
+    $("results").innerHTML = groups2.map((g) => `<section>
+ <h3>${g.label}</h3>
+ <p>\u7EB3\u5165 ${g.completed} \u5C40\uFF0C\u542B\u5E73\u5C40 ${g.draws} \u5C40\u3002\u53E6\u6709\u63D0\u524D\u7ED3\u675F ${g.aborted} \u5C40\uFF0C\u8BB0\u5F55\u4E0D\u5B8C\u6574 ${g.partial} \u5C40\uFF0C\u65AD\u7EBF\u5B8C\u6210 ${g.disconnected} \u5C40\u3002</p>
+ ${stats([{ ...g, label: "\u672C\u7EC4" }])}
+ <p>\u65E0\u4EBA\u64A4\u79BB ${g.noEscape} \u5C40\uFF08${ratio2(g.noEscape, g.completed)}\uFF09\uFF0C\u5168\u5458\u64A4\u79BB ${g.allEscape} \u5C40\uFF08${ratio2(g.allEscape, g.completed)}\uFF09\u3002\u65E0\u4EBA\u64A4\u79BB\u5305\u542B\u8D85\u65F6\u3002\u6070\u597D\u534A\u6570\u64A4\u79BB ${g.half} \u5C40\u3002</p>
+ <p>\u672A\u53D1\u751F\u8FFD\u9010 ${g.noEncounter} \u5C40\uFF0C\u672A\u53D1\u751F\u6293\u6355 ${g.noCapture} \u5C40\u3002\u7FFB\u76D8 ${g.comebacks} / ${g.leadGames} \u5C40\u3002\u8FFD\u9010\u660E\u7EC6\u622A\u65AD\u7684 ${g.truncated} \u5C40\u4E0D\u53C2\u4E0E\u5206\u6BB5\u65F6\u957F\u7EDF\u8BA1\u3002</p>
+ ${table(["\u9635\u8425", ...D.gifts], ["hunter", "runner"].map((t) => [t === "hunter" ? "\u6293\u6355" : "\u9003\u8DD1", ...g.talents.filter((a) => a.team === t).map((a) => a.n ? a.wins + " / " + a.n : "\u2014")]))}
+ <p class="note">\u6309\u5929\u8D4B\u663E\u793A\u672C\u65B9\u80DC\u5C40 / \u9009\u7528\u8BE5\u5929\u8D4B\u7684\u975E\u5E73\u5C40\u6570\u3002\u540C\u961F\u591A\u4EBA\u540C\u5929\u8D4B\u53EA\u7B97\u4E00\u5C40\u3002\u91CD\u590D\u73A9\u5BB6\u53EF\u80FD\u4F7F\u533A\u95F4\u504F\u7A84\uFF0C\u5C11\u91CF\u5BF9\u5C40\u53EA\u9002\u5408\u53D1\u73B0\u95EE\u9898\u3002</p>
+ </section>`).join("");
+  };
+})();
+</script>
+</html>

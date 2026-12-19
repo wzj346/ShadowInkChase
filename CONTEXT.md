@@ -8,11 +8,17 @@
 
 | 编号 | 状态 | 负责者 | 文件范围 | 最新进度与下一步 |
 |---|---|---|---|---|
-| V22-M | 本地完成 | Codex | 合并、联机、整合验收 | 房间权威与世代、首包、聚合诊断、接管、过期包与情报过滤。见 [联机同步](docs/联机同步.md)。远端写入遇到凭据阻塞，无强推。 |
+| V22-M | 本地完成 | Codex | 合并、联机、整合验收 | 房间权威与世代、首包、聚合诊断、接管、过期包与情报过滤。见 [联机同步](docs/联机同步.md)。2026-12-20 已按用户要求推送，GitHub main 从 `08b8488` 更新为 `90b92de`。远端与本地 main 的提交号一致，独立 BAL 改动保留在工作区。仓库同级“开发评估”保留已验证的完整 Git bundle、独立 HTML、V2.2成果.html 与固定提交的普通推送脚本。 |
 | V22-L | 本地完成 | design_systems | 工具与关卡报告 | 91 座桥、47 处灯渡双向通过。190 条直接路线冲刺换门不足 30 秒。下一步记录真人 3v3。 |
 | V22-A | 本地完成 | design_art | 角色、动作、环境 | [美术与动画](docs/美术与动画.md)。低档保留原模型预算。远端姿态只影响显示。 |
 | V22-G | 本地完成 | abilities | 键鼠、焦点、手感和设置 | [手感报告](reports/feel-baseline.md)，需补真人观察。 |
 | V22-F | 本地完成 | design_systems | 音景、特效、性能 | [音画反馈](docs/音画反馈.md) 和 [性能记录](reports/performance.md)。矩阵缓存默认关闭，缺真实硬件对照。 |
+| BAL-1 | 已完成 | Codex 平衡组 | balance/、js/balance-*.js、[平衡性](docs/平衡性.md)、js/match.js、js/game.js、js/match-view.js 与 package.json | 2026-12-20 · 一名墨卫对三人及困难一对一采用近门防守。试玩版和 V22 版均通过 Chrome 三端开局、仅主机记录和提前结束检查。V22 版补了房间确认前的重复落盘保护。已按 1.2 倍追逐规则完成 7,250 局配对实验，见[交互报告](reports/追逃平衡报告.html)。 |
+| BAL-QA | 已完成 | Codex 平衡组 | js/ink-gel.js、js/room.js、match.test.mjs | 联调时保留御风原有悬浮起伏，补齐 Room.connect 末尾括号，九人同游夹具带上 PROTOCOL 并检查拒绝旧版。重跑用 npm test、npm run balance、npm run balance:browser 及 node balance/trio.mjs。 |
+| P1-1 | 已完成 | Codex 平衡组 | js/balance-intel.js、js/match.js、js/game.js、js/match-view.js | 普通任务情报统一延迟 10 秒、50 米网格，特殊任务立即公开。区域内变更位置不影响 AI 巡逻，出口公开时机与接引光束已覆盖测试。 |
+| BAL-2 | 已完成 | matrix | balance/duels.mjs 与 balance/duels.test.mjs | 五天赋 25 组 × 3 初距、单变量御金脚本实验及三档帧率复测通过 |
+| BAL-3 | 已完成 | simulator | balance/simulate.mjs 与 balance/simulate.test.mjs | 分阵容固定种子完整模拟，BAL-1 补充巡逻对照与离线报告 |
+| BAL-4 | 已完成 | records | js/balance-log.js、balance/log.test.mjs、balance/browser.mjs | 主机本地匿名记录，BAL-1 隔离接入，Chrome 验证开关、退出、导出和清空 |
 | TUT-1 | 已完成 | Codex | `js/game.js`、`js/tutorial.js`、`js/tutorial-ui.js`、`js/scene.js`、`js/match-view.js`、`css/main.css` | 教程进度、七章 17 步、教学陪练、键位与界面、音效、文档及构建集成 |
 | TUT-2 | 已完成 | guide3d、Codex | `js/tutorial-guide.js`、`tutorial.test.mjs` | 三维向导、桥面路径、飞行光环和墨花，12 项逻辑检查通过 |
 | TUT-3 | 已完成 | drills、Codex | `js/tutorial-drills.js`、`drills.test.mjs` | 五种天赋各三项，按真实角色状态判定，15 项练习通过 |
