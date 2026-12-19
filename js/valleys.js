@@ -1,6 +1,6 @@
 import {outer} from './frontier.js';
 import {facade,trunk} from './shadow.js';
-import {v,regions,nodes,bridges,docks,obstacle} from './terrain.js';
+import {v,registerRoof,regions,nodes,bridges,docks,obstacle} from './terrain.js';
 
 // Keep the main line of travel clear, including approaches to each bridge.
 export function buildValleys(api){
@@ -9,6 +9,7 @@ export function buildValleys(api){
   const moss=[0x647b5a,0x416c5c,0x85a464],red=[0xaf4828,0xe98133,0x9c251e,0xea521b];
   const cliff=[0x41585c,0x5f7472,0x38474e,0x81948a],ice=[0xdae4e3,0xb8cfd0,0xf9f9ed];
   function house(x,y,z,s){
+    registerRoof(x,y+2.78*s,z,2.44*s,2.03*s,1.38*s,true);
     facade(x,z,2.05*s,1.67*s,y,y+2.9*s);
     block(x,y+1.45*s,z,4*s,2.9*s,3.2*s,0xf7ead1);
     for(const side of [-1,1]){
@@ -30,7 +31,7 @@ export function buildValleys(api){
     const snow=id==='snow'||id==='temple';
     const water=['pool','mirror','lotusLake'].includes(id);
     const light=water?0x7aa7a2:snow?0xe7eeea:id==='town'?0xc0b5a3:id==='maple'?0xd3a76c:0xb1bca4;
-    const depth=id==='falls'?3.7:Math.min(12,r*.82);
+    const depth=id==='falls'?9:Math.min(55,r*.82);
     pole(v(x,y-depth*.71,z),v(x,y-.02,z),r*.48,0x536964,r);
     pole(v(x,y-depth,z),v(x,y-depth*.69,z),.36,0x364851,r*.48);
     disk(x,y,z,r,light);
@@ -61,12 +62,12 @@ export function buildValleys(api){
     if(id==='falls'){
       for(const side of [-1,1]){
         const a=x+side*6.5;
-        pole(v(a,-11,z),v(a,5.2,z),2.18,0x45625c,2.63);
+        pole(v(a,-11,z),v(a,y-.8,z),2.18,0x45625c,2.63);
         for(let j=0;j<7;j++)rock(a+rand()*3-1.5,-3,z-rand()*3,2,7.96,2.71,pick(cliff));
       }
       chunk('瀑崖');
-      falls(x,6,z+r,6.5,17.7);falls(x+5.2,5.98,z+r-1.02,1.9,17.6);
-      for(let i=0;i<12;i++)disk(x,y+.014+i*.005,z+1.2*i,3.4+rand()*.72,0x63b5ae,20);
+      falls(x,y,z+r,10,y+11.7);falls(x+7,y,z+r-1,3,y+11.7);
+      for(let i=0;i<r/3;i++)disk(x,y+.014+i*.005,z+3*i,5.4+rand()*.72,0x63b5ae,20);
     }
     if(id==='lotusLake'||id==='steps'){
       disk(x,y+.09,z,1.14,0x518574,14);
@@ -79,22 +80,24 @@ export function buildValleys(api){
     if(id==='temple'||id==='mirror')arch(x,y,z,1);
     if(id==='temple'||id==='east'){
       const floors=id==='temple'?3:2;
-      for(const ox of [-1,1])for(const oz of [-1,1])trunk(x+ox*3.9,z-6.8+oz*3.9,.15,y,y+3.42);
+      const half=id==='temple'?22:12,back=z-r*.49;
       for(let i=0;i<floors;i++){
-        const s=4.65-i*.89;
-        pavilion(x,y+3.48*i,z-6.8,s-.75,3.52);
-        roof(x,y+3.48*i+3.42,z-6.8,s,1.88);
+        const s=half-i*2.5;
+        pavilion(x,y+8*i,back,s,8);
+        roof(x,y+8*i+7.9,back,s+2,5);
       }
       chunk(name+'楼');
     }else if(id==='town'){
-      for(const side of [-1,1])for(let i=-1;i<=1;i++){
-        house(x+i*6,y,z+(side>0?9:-7.5),1.03+rand()*.24);chunk('水巷民居');
+      for(const side of [-1,1])for(const row of [16,35])for(let i=-3;i<=3;i++){
+        const dx=i*13;
+        if(Math.hypot(dx,row)>r-8||!clear(dx,row*side,6))continue;
+        house(x+dx,y,z+side*row,2+rand()*.42);chunk('水巷民居');
       }
-      for(let i=-5;i<=5;i++){
+      for(let i=-20;i<=20;i++){
         block(x+i*1.75,y+.04,z,1.67,.08,3.85,0xe0cfac);
         for(const d of [-1,1])lantern(x+i*1.75,y+3.5,z+3.05*d,.81);
       }
-      for(const d of [-1,1])pole(v(x-9,y+3.5,z+3.05*d),v(x+9,y+3.5,z+3.05*d),.04,0x793421);
+      for(const d of [-1,1])pole(v(x-36,y+3.5,z+3.05*d),v(x+36,y+3.5,z+3.05*d),.04,0x793421);
     }else if(id==='bamboo'){
       for(let i=0;i<105;i++){
         const a=rand()*tau,rho=7.1+rand()*(r-7.6),dx=rho*Math.cos(a),dz=rho*Math.sin(a);
@@ -123,14 +126,14 @@ export function buildValleys(api){
         moving.push(t=>orbit.rotation.set(.53+j,t*(.31+j*.06),j*.46));
       }
     }else if(id==='ferry'||id==='elbow'||id==='bend'){
-      pavilion(x,y,z,2,3.1);roof(x,y+3.1,z,2.75,1.5);chunk('歇脚亭');
+      pavilion(x,y,z,5,6);roof(x,y+6,z,6.4,3);chunk('歇脚亭');
     }
     chunk(name+'景');
     for(let i=0;i<48;i++){
       const a=i*tau/48,rho=(.58+rand()*.36)*r;
       const dx=Math.cos(a)*rho,dz=Math.sin(a)*rho,xx=x+dx,zz=z+dz;
       if(!clear(dx,dz,.82)||dz>0&&Math.abs(dx)<r*.7&&!water)continue;
-      const size=.55+rand()*.84;
+      const size=1.4+rand()*1.35;
       if(water){
         disk(xx,y+.028+i*.001,zz,.9*size,0x448567,11);
         if(size>.85){

@@ -1,4 +1,11 @@
 // Outer routes. Each record also supplies the field note and a keepsake.
+// Design coordinates are kept in the original atlas units. Convert once at load.
+export const scale=4;
+export function worldRegion([id,x,y,z,r,...info]){
+  const elevation=y< -15?sea+(y-sea)*5:y>0?y*(id==='temple'||id==='cloud'?7:4):y;
+  return [id,x*scale,elevation,z*scale,r*scale,...info];
+}
+export const sea=-12.6,bed=-90,limitX=306*scale,limitZ=246*scale;
 export const frontier=[
   ['canal',-125,-9,39,16,'乌篷水市','三张茶棚沿河排开，红帆从棚后探出头。','油纸伞','market'],
   ['mill',-122,-1,-17,15,'碧溪磨坊','水轮把溪水一斗斗送回木槽，过桥时听得最清楚。','竹水车','mill'],
@@ -33,7 +40,7 @@ export const frontier=[
   ['ruins',48,-23,184,21,'沉星古城','半沉的石柱围着一座旧城门，城外是幽蓝深海。','古城砖','ruins'],
   ['forget',112,-24,202,15,'忘川','幽青的灯火沿水底排成两行，照亮一段石阶。','幽莲','spirit'],
   ['moon',176,-11.8,150,19,'望潮岛','岸边两座月牙石门相对，涨潮时能听见回声。','潮音石','moon']
-];
+].map(worldRegion);
 export const routes=[
   ['town','canal','mill','ruin'],['mill','grove','hollow','desert','oasis','clay','canal'],
   ['grove','bell','oasis'],['canal','bell','desert'],['hollow','bell'],
@@ -45,8 +52,8 @@ export const routes=[
   ['rain','lagoon','moon','palace'],['moon','forget','ruins','islet'],['rain','ruins'],['ruins','lagoon']
 ].flatMap(line=>line.slice(1).map((to,i)=>[line[i],to]));
 export const outer=new Map(frontier.map(row=>[row[0],row]));
-export const sea=-12.6,bed=-26,limitX=306,limitZ=246;
-export const unit=2,cols=limitX*2/unit+1,rows=limitZ*2/unit+1;
+
+export const unit=2*scale,cols=limitX*2/unit+1,rows=limitZ*2/unit+1;
 export const heights=new Float32Array(cols*rows).fill(bed);
 const sky=new Set(['cloud','mirrorSky']);
 const hills=frontier.filter(row=>!sky.has(row[0]));
@@ -56,13 +63,14 @@ const smooth=x=>x*x*(3-2*x);
 for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
   const x=i*unit-limitX,z=j*unit-limitZ;
   const ripple=Math.sin(.13*x+.04*z)+.6*Math.cos(.24*z-.16*x)+.31*Math.sin(.38*x+.47*z);
-  let h=bed+.45*ripple;
+  // Deep trench off the whale coast.
+  let h=bed-100*Math.exp(-((x-1020)**2+(z-385)**2)/12000)+.45*ripple;
   for(const [,cx,y,cz,r] of hills){
-    const spread=y< -15?14:y< -11?12:y< -7?22:46;
+    const spread=scale*(y< -15?14:y< -11?12:y< -7?22:46);
     const d=Math.hypot(x-cx,z-cz)-r;
     if(d>spread+6)continue;
-    if(d<=2.1){h=y-.025;break}
-    const k=Math.min(1,(d-2.1)/(spread+3*ripple));
+    if(d<=unit*1.42){h=y-.025;break}
+    const k=Math.min(1,(d-unit*1.42)/(spread+3*ripple));
     h=Math.max(h,y-.025+(bed-y)*smooth(k)+Math.sin(k*Math.PI)*ripple*(y< -7?.65:2.1));
   }
   heights[j*cols+i]=h;

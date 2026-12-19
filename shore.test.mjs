@@ -46,7 +46,7 @@ for(const d of docks){
 }
 console.log(docks.length+' 处灯渡，游泳、两侧乘舟及加速上岸通过');
 // This strip of beach was rendered inside the original inner-sea cutoff.
-const bank=v(-93,landY(-93,16),16);
+const bank=v(-380,landY(-380,-60),-60);
 assert.equal(ground(bank).y,bank.y);
 flock.stop(swimmer);
 swimmer.mode='player';swimmer.floor=false;swimmer.swim=true;
@@ -74,11 +74,11 @@ function stepHill(dt,direction,speed){
 }
 for(const dt of [1/60,1/40,1/48]){
   for(const mode of ['泳','舟','跳','飞']){
-    approach(55);
+    approach(205);
     swimmer.boat=mode==='舟';swimmer.fly=mode==='飞';
     let jumped=false;
     // Stop at the summit so faster riders do not leave via the far shore.
-    for(let i=0;i<Math.ceil(55/travelSpeed(swimmer,true)/dt);i++){
+    for(let i=0;i<Math.ceil(205/travelSpeed(swimmer,true)/dt);i++){
       if(mode==='跳'&&swimmer.floor&&!jumped){flock.jump(swimmer);jumped=true}
       stepHill(dt,uphill,travelSpeed(swimmer,true));
     }
@@ -87,12 +87,12 @@ for(const dt of [1/60,1/40,1/48]){
   }
 }
 // Recover right where the earlier simulation got stuck, then walk back to sea.
-approach(42);
+approach(165);
 const stuck=swimmer.p.clone();
 stepHill(.025,uphill,0);
 assert.ok(swimmer.floor&&!swimmer.swim&&swimmer.p.y>3);
 assert.equal(swimmer.p.x,stuck.x);assert.equal(swimmer.p.z,stuck.z);
-for(let i=0;i<130;i++)stepHill(.025,uphill,-6);
+for(let i=0;i<240;i++)stepHill(.025,uphill,-6);
 assert.ok(swimmer.swim&&swimmer.p.y<sea);
 swimmer.dive=-1;
 for(let i=0;i<20;i++)stepHill(.025,uphill,0);

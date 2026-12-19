@@ -58,7 +58,7 @@ export function landmarks(api){
       const a=k*2.4,d=r*(.66+.28*rand()),u=x+d*Math.cos(a),w=z+d*Math.sin(a);
       if(w>z&&Math.abs(u-x)<r*.6)continue;
       if(landings.some(({ux,uz})=>(u-x)*ux+(w-z)*uz>0&&Math.abs((u-x)*uz-(w-z)*ux)<3))continue;
-      const s=.53+rand()*1.22;
+      const s=1.3+rand()*2.2;
       if(['ice','aurora','meteor'].includes(kind)){
         pole(v(u,y,w),v(u+s*.71,y+s*4.6,w),s*.82,k%2?0x7ebabc:0xc7e7ee,.03);
       }else if(['grove','hollow','spa','bell','mill'].includes(id)&&k%3===0)pine(u,y,w,s*1.45);
@@ -81,11 +81,11 @@ export function landmarks(api){
     }
     chunk(name+'岸');
     if(['market','rain','bell','palace','spirit','mill'].includes(kind)){
-      const size=kind==='palace'?6:3.8;
+      const size=kind==='palace'?24:6,h=kind==='palace'?9:5;
       for(let i=0;i<(kind==='palace'?3:1);i++){
-        const base=y+i*3.5;
-        pavilion(x,base,back,size-i-.5,3.5);roof(x,base+3.5,back,size-i,1.7);
-        for(const side of [-1,1])lantern(x+side*(size-i-.8),base+3.5,back+size-.61,1.2);
+        const base=y+i*h;
+        pavilion(x,base,back,size-i-.5,h);roof(x,base+h,back,size-i+1,h*.55);
+        for(const side of [-1,1])lantern(x+side*(size-i-.8),base+h,back+size-.61,1.2);
       }
       if(kind==='palace')for(const s of [-1,1]){
         rock(x+s*7,y+2,back+4,.85,.85,.85,0xb6ffe9);glow(v(x+s*7,y+2,back+4),5,0x74ffef);

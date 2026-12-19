@@ -70,6 +70,11 @@ export function createWind(scene,blobs,items,release){
   const wake=brush(scene,3,8);
   let rider=null,storm=null,pulse=null,active=null,time=0;
   const axis=v(),delta=v(),goal=v(),right=v();
+  function rush(b,dir){
+    if((b.windCd>0&&!b.free)||b.windRush)return false;
+    b.windRush={dir:dir.clone().normalize(),speed:36,left:.4};
+    b.windCd=3;b.boat=false;blast(b);return true;
+  }
   function flight(b){
     b.fly=!b.fly;b.vel.y=0;
     b.bank=0;
@@ -203,6 +208,6 @@ export function createWind(scene,blobs,items,release){
   function endLoan(b){
     if(storm?.borrower===b)storm=null;
   }
-  return {flight,direct,blast,summon,endLoan,update,draw,get storm(){return storm},get kind(){return active?.kind},
+  return {rush,flight,direct,blast,summon,endLoan,update,draw,get storm(){return storm},get kind(){return active?.kind},
     dispose(){wake.dispose();column.dispose();stream.dispose();shock.dispose()}};
 }

@@ -1,31 +1,31 @@
+import {blinkPoint,recover,relocate} from './space.js';
 import {createWater} from './water.js';
 import {sea,limitX,limitZ,landY} from './frontier.js';
 import {shadowStep,inkTrail,phantom,crossStep,followShadow} from './shadow.js';
 import {createInkSeal} from './sight.js';
 import {createWind} from './wind.js';
 import {createMetal} from './metal.js';
-import {tierSpeed} from './speed.js';
+import {speedFor} from './speed.js';
 import * as T from 'three';
 import {nodes,decks,regions,spring,springs,crossings,route,nearest,ground,pushOut,clamp,v} from './terrain.js';
 import {state,commit,uid} from './store.js';
 import * as audio from './audio.js';
 
 const rand=Math.random,any=arr=>arr[Math.floor(rand()*arr.length)],pi=Math.PI;
-const gifts=['御金','御风','御水','普通','遁影','普通','缩地','普通'];
-const colors={'御金':0xffb845,'御风':0x75dfac,'御水':0x4ecde8,'遁影':0xc695ff,'缩地':0xfe8352,'普通':0xffefce};
+const gifts=['御金','御风','御水','普通','遁影','普通','空间','普通'];
+const colors={'御金':0xffb845,'御风':0x75dfac,'御水':0x4ecde8,'遁影':0xc695ff,'空间':0xfe8352,'普通':0xffefce};
 const start=['tea','tea','home','tea','out','step','tree','home','hall','tower','cave','well','gate','gate','under','west','step','tea','home','out','north','tree','cave','under'];
-export const powerKeys={'御金':'踏金连跳','御水':'水球连跳','遁影':'化影疾行','御风':'风爆 / 吹风','缩地':'向前瞬移','普通':'呼朋引伴'};
+export const powerKeys={'御金':'踏金连跳','御水':'水球连跳','遁影':'化影疾行','御风':'风爆 / 吹风','空间':'向前瞬移','普通':'呼朋引伴'};
 export const giftGuide={
-  御金:'空格或轻按 Q 踏金连跳，Shift 加速。长按 Q 瞄准跃进，跃进无冷却。左键御物，R 带伙伴。',
-  御水:'Q 踏莲向上跳跃，可在空中无限连跳，方向键控制落点。水珠始终满格。Shift 穿流，左键套泡或戳破，R 唤潮，瀑布旁按空格逆游。',
-  遁影:'按住 Q 化影，Shift 加速遁行，冲出岛沿影渡，点树干、墙或伙伴影跃。R 附影借用天赋 10 秒，再按脱离。',
-  御风:'轻按 Q 风爆，长按吹风。右键吸风，R 放龙卷风，F 起降，按住 Shift 加速飞行。',
-  缩地:'轻按 Q 短闪，长按开缩地眼。滚轮变焦，松开瞬移。短闪和远距瞬移均无冷却，8 秒内按 R 回到墨印。',
+  御金:'空格踏金连跳，Q 定向弹射，长按蓄力。连续借力逐级加速至 42 米/秒，空格可中断弹射。',
+  御水:'Q 踏莲，长按连续跳。Shift 穿流，C 下坠或下潜，水下按 Shift + 空格冲出水面，靠近瀑布按空格逆游。',
+  遁影:'按住 Q 化影，Shift 疾影，迎墙攀爬，桥面或亭顶按 C 翻至下方，左键影跃，空格脱离。R 附影借用伙伴天赋 10 秒，再按脱离。',
+  御风:'F 起降，空格升、C 降，Shift 高速飞行，向下加速俯冲。Q 定向风冲，3 秒恢复。',
+  空间:'轻按 Q 定向短闪，连续使用距离递减。长按瞄准，滚轮调距离，蓄满松开跨越，右键取消。R 设锚，再按返回，长按清除。锚点持续 30 秒，有效范围 300 米。',
   普通:'在空地上招呼附近的伙伴。它们会围成一圈，接着蹦起来。'
 };
 export function travelSpeed(b,fast){
-  const aerial=b.fly||b.waterJumps||b.metalJump||b.flowing&&!b.swim&&!b.floor;
-  return tierSpeed(b,fast||b.flowing,aerial);
+  return speedFor(b,fast,sea);
 }
 const sphere=new T.SphereGeometry(1,20,14),eyeGeo=new T.SphereGeometry(1,10,8);
 const plate=new T.BoxGeometry(1,1,1),ring=new T.TorusGeometry(1,.027,6,36);
@@ -60,6 +60,7 @@ function prepare(s){
   s.settings.population=clamp(Math.round(s.settings.population||Math.max(s.blobs.length,24)),12,60);
   while(s.blobs.length<s.settings.population)s.blobs.push(data(s.blobs.length));
   s.blobs.forEach((b,i)=>{
+    if(b.gift==='缩地')b.gift='空间';
     b.gift??=gifts[i%gifts.length];b.personality??=data(i).personality;
     // Preserve old saves. New social ties live only on the actors.
   });
@@ -133,7 +134,7 @@ function slopeLift(p){
 function animate(b,t,dt,selected){
   const speed=1-Math.exp(-dt*12),walk=b.vel.lengthSq()>.02&&b.floor;
   if(b.cling)b.root.quaternion.setFromUnitVectors(v(0,1,0),b.cling.n);
-  else b.root.rotation.set(0,0,b.sign<0?pi:0);
+  else b.root.rotation.set(0,0,b.sign<0||b.ceiling?pi:0);
   b.body.rotation.y+=Math.atan2(Math.sin(b.facing-b.body.rotation.y),Math.cos(b.facing-b.body.rotation.y))*speed;
   b.squish*=Math.exp(-dt*8);b.blink-=dt;
   const sleep=b.task==='打盹'||b.task==='挤着睡',shade=b.d.gift==='遁影'&&b.cast>0;
@@ -203,12 +204,13 @@ function animate(b,t,dt,selected){
   }
 }
 function stop(b){
+  b.chain=b.foldDebt=b.windCd=b.metalChain=b.chainLeft=0;b.windRush=b.launch=null;
   b.path.length=0;b.goal=null;b.watch=null;b.pair=null;b.hop=null;b.vel.set(0,0,0);b.fly=false;
   b.swim=b.boat=false;b.dive=0;
   b.boosting=b.metalJump=b.flowHeld=b.flowing=false;b.jet=0;b.climbing=null;
   b.body.position.set(0,0,0);b.brace=b.bank=0;b.body.rotation.x=b.body.rotation.z=0;
   b.waterJumps=0;b.chainWater=false;b.trail=0;b.pursuing=false;
-  b.host=b.crossing=null;b.surge=false;b.shading=false;b.cling=null;b.kick=0;b.glide=b.shadowDir=null;
+  b.ceiling=b.host=b.crossing=null;b.surge=false;b.shading=false;b.cling=null;b.kick=0;b.glide=b.shadowDir=null;
   b.aiming=false;b.cast=0;b.delay=.35;b.mode='idle';b.task='张望';
 }
 export function createFlock(scene,map){
@@ -273,6 +275,7 @@ export function createFlock(scene,map){
   function resident(town,slot){
     const group=town.group,records=state.residents[group.id]??=[];
     const d=records[slot]??=data(slot+group.id.length);
+    if(d.gift==='缩地')d.gift='空间';
     const b=reserve.get(d.gift)?.pop()||model(scene,shade,d,slot);
     b.d=d;b.i=slot;b.local=group;b.slot=slot;
     if(!b.root.parent){scene.add(b.root,b.shadow);dress(b)}
@@ -463,8 +466,8 @@ export function createFlock(scene,map){
     const gift=b.d.gift;
     if(b.cool>0)return;
     if(player&&gift==='御水'&&!water.leap(b))return {blocked:true};
-    const dest=gift==='缩地'?blinkTarget(b,dir,player?6.5:4):null;
-    if(gift==='缩地'&&!dest)return {blocked:true};
+    const dest=gift==='空间'?(player?blinkPoint(b,dir):blinkTarget(b,dir,4)):null;
+    if(gift==='空间'&&!dest)return {blocked:true};
     b.cast=1.9;b.cool=2.6;
     burst(b.p,colors[gift]);if(player)audio.plink();
     let result;
@@ -477,14 +480,15 @@ export function createFlock(scene,map){
         b.vel.y=10*b.sign;b.squish=-.18;
       }else b.vel.y=b.sign*5.1;
       b.floor=false;
-    }else if(gift==='缩地'){
+    }else if(gift==='空间'){
       if(player){
-        b.cool=0;b.cast=.32;
+        b.chain=(b.chain||0)+1;b.chainTime=.65;
         for(let i=1;i<6;i++)burst(b.p.clone().lerp(dest,i/6),colors[gift],2);
         result={blocked:false};
         if(pet&&pet.leader===b)pet.warp=true;
       }
-      b.p.copy(dest);b.floor=true;b.vel.y=0;burst(b.p,colors[gift]);
+      if(player)relocate(b,dest);else b.p.copy(dest);
+      burst(b.p,colors[gift]);
     }else if(gift==='御风'){
       result=gust(b,player);
     }else if(gift==='普通'){
@@ -720,7 +724,7 @@ export function createFlock(scene,map){
     b.p.x=clamp(b.p.x,2-limitX,limitX-2);b.p.z=clamp(b.p.z,2-limitZ,limitZ-2);
     const terrain=landY(b.p.x,b.p.z);
     if(spirit&&b.dive>0&&b.flowing&&old.y<sea-.12&&b.p.y>=sea-.12){
-      b.swim=false;b.p.y=Math.max(sea+.14,terrain);b.vel.y=13;b.cast=1.2;b.waterJumps=0;
+      b.swim=false;b.p.y=Math.max(sea+.14,terrain);b.vel.y=36;b.cast=1.2;b.waterJumps=0;
       b.jet=.42;b.jetDir=b.vel.clone().setY(0).normalize();burst(b.p,0x99f3fd,14);return;
     }
     // Measure the reachable lip from the waterline so ordinary swimmers
@@ -744,8 +748,31 @@ export function createFlock(scene,map){
   function physics(b,dt){
     if(b.host||water.move(b,dt))return;
     if(b.crossing){crossStep(b,dt);return}
-    if(metal.move(b,dt)||b.aiming&&b.d.gift==='缩地')return;
-    if(b.aiming)b.vel.x=b.vel.z=0;
+    if(b.mode==='player'){
+      if(!b.paused){
+        recover(b,dt);b.windCd=Math.max(0,(b.windCd||0)-dt);
+        b.chainLeft=Math.max(0,(b.chainLeft||0)-dt);
+      }
+      const impulse=b.windRush||b.launch;
+      if(impulse){
+        if(b.paused)return;
+        const step=Math.min(dt,impulse.left);
+        const n=Math.ceil(step*impulse.speed/.14);
+        for(let i=0;i<n;i++){
+          b.p.addScaledVector(impulse.dir,step*impulse.speed/n);
+          b.p.x=clamp(b.p.x,2-limitX,limitX-2);b.p.z=clamp(b.p.z,2-limitZ,limitZ-2);
+          const floor=ground(b.p,b.sign,.25);
+          if(floor&&(b.p.y-floor.y)*b.sign<0)b.p.y=floor.y;
+          b.p.y=clamp(b.p.y,landY(b.p.x,b.p.z),b.sign<0?7:420);
+          pushOut(b.p,b.sign);
+        }
+        b.floor=false;b.vel.set(0,0,0);
+        if((impulse.left-=step)<1e-6)b.windRush=b.launch=null;
+        return;
+      }
+    }
+    if(metal.move(b,dt))return;
+    if(b.aiming&&b.d.gift!=='空间')b.vel.x=b.vel.z=0;
     if(b.swim&&(b.fly||b.p.y>sea+.5||b.floor&&b.p.y>sea-.38))b.swim=b.boat=false;
     const steers=b.mode==='player'||b.mode==='follow';
     if(steers&&b.swim&&b.sign>0&&!b.fly&&!(b.vel.y>7&&b.d.gift==='御水'&&b.waterJumps)){
@@ -760,8 +787,8 @@ export function createFlock(scene,map){
     b.swim=b.boat=false;
     // Split only the rider's fast ground movement, not the whole flock's AI.
     // On steep beaches keep each rise within the walking step height.
-    const stride=b.floor&&b.p.y<sea+5?.08:.18;
-    const steps=steers&&(b.shading||b.floor&&!b.fly||(b.fly||b.waterJumps)&&b.vel.lengthSq()>400)?
+    const stride=b.floor&&!b.shading?.04:.16;
+    const steps=steers&&(b.shading||b.floor&&!b.fly||b.vel.lengthSq()>400)?
       Math.max(1,Math.ceil(Math.hypot(b.vel.x,b.vel.z)*dt/stride)):1;
     for(let i=0;i<steps;i++){
       if(b.shading&&shadowStep(b,dt/steps,!b.pet)){
@@ -782,7 +809,7 @@ export function createFlock(scene,map){
       b.p.x=clamp(b.p.x,-limitX+1.1,limitX-1.1);
       b.p.z=clamp(b.p.z,-limitZ+1.1,limitZ-1.1);
     }
-    b.p.y=clamp(b.p.y,-32,b.d.gift==='御水'?105:52);pushOut(b.p,sign);
+    b.p.y=clamp(b.p.y,-210,420);pushOut(b.p,sign);
     // The step limit is for platforms we can pass underneath. The height
     // field is solid even if a jump or a sprint crosses a steep triangle.
     const traveller=sign>0&&(b.mode==='player'||b.mode==='follow');
@@ -794,9 +821,9 @@ export function createFlock(scene,map){
       if(was>sea-.1){burst(b.p,0xa6efe8,9);audio.splash()}
       return;
     }
-    const landed=g&&(b.p.y-g.y)*sign<=(b.floor?.31:.115)&&b.vel.y*sign<=0;
+    const landed=g&&(b.p.y-g.y)*sign<=(b.floor?.42:.115)&&b.vel.y*sign<=0;
     if(landed){
-      b.p.y=g.y;b.jet=0;b.metalJump=false;
+      b.p.y=g.y;b.jet=0;b.metalJump=false;b.metalChain=0;
       if(sign>0&&g.s.r)b.safe=g.s.p;
       if(!b.floor&&b.vel.y*sign<-3)b.squish=.52;
       b.vel.y=0;b.floor=true;
@@ -806,7 +833,7 @@ export function createFlock(scene,map){
       }
       if(b.mode==='air'&&!b.fly){b.mode='idle';b.vel.set(0,0,0);b.delay=.8;b.task='歇脚'}
     }else b.floor=false;
-    if(b.p.y< -29||sign<0&&b.p.y>7||Math.abs(b.p.x)>limitX-1||Math.abs(b.p.z)>limitZ-1){
+    if(b.p.y< -205||sign<0&&b.p.y>7||Math.abs(b.p.x)>limitX-1||Math.abs(b.p.z)>limitZ-1){
       b.sign=b.local?.sign||1;b.p.copy(b.local?.center||b.safe||nodes.tea.p);b.vel.set(0,0,0);b.fly=false;b.cast=0;
       b.shading=false;b.cling=b.glide=b.shadowDir=null;b.waterJumps=0;b.metalJump=false;burst(b.p);b.floor=true;
     }
@@ -928,7 +955,7 @@ export function createFlock(scene,map){
   let tripTime=22;
   function update(dt,t,selected,speed,target,low=false){
     localGames(t,target,selected,low);
-    seal.tick(selected,dt);wind.update(dt,selected);
+    seal.tick(selected,selected?.paused?0:dt);wind.update(dt,selected);
     water.update(dt,t,selected);
     if(t>tripTime){outing();tripTime=t+36+rand()*24}
     for(const b of blobs){

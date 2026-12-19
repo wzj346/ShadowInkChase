@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {landY} from './frontier.js';
-import {SKILL_SPEED,speedFactor} from './speed.js';
+const SKILL_SPEED=32;
 import {v,ground,pushOut} from './terrain.js';
 function clear(p,sign){
   const test=p.clone();pushOut(test,sign);
@@ -78,7 +78,17 @@ export function createMetal(scene,blobs,items,stop,release,burst){
     if(sparks.length>=36)sparks.shift();
     sparks.push({p:p.clone(),ttl:.31});
   }
+  function launch(b,dir,charged){
+    if(b.launch&&b.launch.left>.32)return false;
+    const stage=b.chainLeft>0?b.metalChain:0;
+    const index=Math.min(3,stage+(charged?1:0));
+    b.launch={dir:dir.clone().normalize(),speed:[26,32,38,42][index],left:.5};
+    b.metalChain=index===3?0:index+1;
+    b.chainLeft=1;b.floor=b.swim=b.boat=false;b.metalJump=true;
+    b.vel.set(0,0,0);brace(b);return true;
+  }
   function jump(b){
+    b.launch=null;
     const airborne=!b.floor;
     brace(b);b.cast=.52;b.metalJump=true;
     b.floor=false;b.vel.y=(airborne?11:7.8)*b.sign;b.squish=-.19;
@@ -96,7 +106,7 @@ export function createMetal(scene,blobs,items,stop,release,burst){
     const f=leap;
     if(!f||f.actor!==b)return false;
     const prev=b.p.clone();
-    f.t=Math.min(1,f.t+dt*speedFactor(b)/f.duration);
+    f.t=Math.min(1,f.t+dt/f.duration);
     const k=f.t;
     b.p.lerpVectors(f.from,f.to,k);b.p.y+=4*k*(1-k)*b.sign*(1.3+Math.min(f.duration,.86)*2);
     if(b.sign>0)b.p.y=Math.max(b.p.y,landY(b.p.x,b.p.z));
@@ -209,6 +219,6 @@ export function createMetal(scene,blobs,items,stop,release,burst){
     for(const ring of rings)ring.dispose();
     for(const x of [steel,gold,shard,sparkGeo])x.dispose();
   }
-  return {jump,dash,move,board,gather,unload,reset,update,dispose,
+  return {launch,jump,dash,move,board,gather,unload,reset,update,dispose,
     get count(){return passengers.length},get moving(){return !!leap},leaping:b=>leap?.actor===b};
 }

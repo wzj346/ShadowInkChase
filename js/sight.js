@@ -1,6 +1,7 @@
+import {validPoint,relocate,longRange} from './space.js';
 import {MAX_AIM} from './metal.js';
 import * as T from 'three';
-import {v,clamp,floors,ground,heightAt,pushOut} from './terrain.js';
+import {v,clamp,rooftops,floors,ground,heightAt,pushOut} from './terrain.js';
 
 // Intersect the actual walking planes, including the grade of each bridge.
 // Scenery meshes include foliage, water and facades, which cannot support a landing.
@@ -27,6 +28,19 @@ export function landing(ray,actor,cut=0){
     if(!clear(p,actor.sign))continue;
     best={p,distance,name:s.name};
   }
+  for(const s of rooftops){
+    if(actor.sign<0||Math.hypot(s.p.x-actor.p.x,s.p.z-actor.p.z)>MAX_AIM+s.w+s.d)continue;
+    const t=Math.max(0,ray.closestPointToPoint(s.p,v()).distanceTo(o)-s.w-s.d-s.h);
+    let prev=null;
+    for(let k=t;k<Math.min(t+2*(s.w+s.d+s.h),best?.distance??MAX_AIM);k+=.35){
+      const p=ray.at(k,v()),y=heightAt(s,p.x,p.z);
+      if(y===null){prev=null;continue}
+      if(prev>0&&p.y<=y&&(!cut||y<=cut)&&p.distanceTo(actor.p)>1.2){
+        p.y=y;best={p,distance:k,name:s.name};break;
+      }
+      prev=p.y-y;
+    }
+  }
   return best;
 }
 
@@ -49,25 +63,26 @@ export function createInkSeal(scene,burst){
   function clearMark(){mark=null;seal.visible=false}
   function teleport(b,to){
     burst(b.p,0x233130,20);
-    b.p.copy(to);b.safe=to.clone();b.vel.set(0,0,0);
-    b.floor=true;b.cool=0;b.cast=.34;b.squish=.28;
+    relocate(b,to);
     burst(b.p,0x273937,18);
   }
+  function set(b){
+    if(!validPoint(b.p,b.sign))return false;
+    mark={b,p:b.p.clone(),life:30,sign:b.sign};
+    seal.position.copy(b.p);seal.position.y+=b.sign*.07;
+    seal.rotation.z=b.sign===1?0:Math.PI;seal.visible=true;
+    return true;
+  }
   function cross(b,spot){
-    if(b.d.gift!=='缩地'||!spot||!clear(spot.p,b.sign))return false;
-    const source=ground(b.p,b.sign,.32);
-    clearMark();
-    if(source){
-      const p=b.p.clone().setY(source.y);
-      mark={b,p,life:8,sign:b.sign};
-      seal.position.copy(p);seal.position.y+=b.sign*.07;
-      seal.rotation.z=b.sign===1?0:Math.PI;seal.visible=true;
-    }
+    if(b.d.gift!=='空间'||!spot||!validPoint(spot.p,b.sign))return false;
+    const d=b.p.distanceTo(spot.p);
+    if(d>longRange(b)+.001)return false;
+    b.foldDebt=(b.foldDebt||0)+d;
     teleport(b,spot.p);
     return true;
   }
   function back(b){
-    if(!mark||mark.b!==b)return false;
+    if(!mark||mark.b!==b||b.p.distanceTo(mark.p)>300||!validPoint(mark.p,mark.sign))return false;
     b.sign=mark.sign;teleport(b,mark.p);clearMark();return true;
   }
   function tick(b,dt){
@@ -76,6 +91,6 @@ export function createInkSeal(scene,burst){
     ink.opacity=Math.min(.87,mark.life);
     seal.scale.setScalar(Math.min(1,mark.life*2));
   }
-  return {cross,back,tick,clearMark,get remaining(){return mark?.life||0},
+  return {set,cross,back,tick,clearMark,get remaining(){return mark?.life||0},
     dispose(){scene.remove(seal);ink.dispose();dot.dispose();vermilion.material.dispose();vermilion.geometry.dispose()}};
 }

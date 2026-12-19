@@ -1,6 +1,6 @@
 import * as T from 'three';
-import {SKILL_SPEED,speedFactor} from './speed.js';
-import {v,clamp,ground,pushOut,bridges,trunks,pillars,decks} from './terrain.js';
+import {SHADE_SPEED,bonus} from './speed.js';
+import {v,clamp,ground,heightAt,overheadAt,pushOut,bridges,trunks,pillars,decks} from './terrain.js';
 
 const up=v(0,1,0);
 const climbs=[];
@@ -14,7 +14,10 @@ export function facade(x,z,w,d,base,top){
 }
 for(const [x,z,r] of pillars)trunk(x,z,r,-5.8,0);
 for(const [x,z,r] of trunks)trunk(x,z,r,x<0?4:x>10?6:0,x>10?10.35:x<0?9.2:9.6);
-facade(-5,-4.33,2,.17,0,9.56);
+for(let i=0;i<3;i++){
+  const r=4.5-i*.25;
+  facade(-5,-2.5-r,r,.17,3.4*i,3.4*i+2.76);
+}
 
 // Shape the collision surface to follow the tree's actual tapered, bent trunk.
 function profile(s,y){
@@ -45,8 +48,8 @@ function wallAt(b,next){
 }
 function climb(b,dt){
   const {s,n}=b.cling;
-  const along=clamp(-b.vel.dot(n)*b.sign,-13*speedFactor(b),13*speedFactor(b));
-  const side=clamp(-n.z*b.vel.x+n.x*b.vel.z,-5,5);
+  const along=clamp(-b.vel.dot(n)*b.sign,-(SHADE_SPEED+bonus(b)),(SHADE_SPEED+bonus(b)));
+  const side=clamp(-n.z*b.vel.x+n.x*b.vel.z,-SHADE_SPEED,SHADE_SPEED);
   b.p.y=clamp(b.p.y+along*dt,s.base,s.top);
   const {x,z,r}=profile(s,b.p.y);
   if(r){
@@ -58,6 +61,10 @@ function climb(b,dt){
     b.p.x=x+n.x*(s.w+.13);b.p.z=clamp(b.p.z-n.x*side*dt,z-s.d,z+s.d);
   }
   const top=b.p.y>=s.top&&along>0,bottom=b.p.y<=s.base&&along<0;
+  if(top&&!r){
+    const roof=ground(b.p,b.sign,1.2);
+    if(roof?.s.roof){b.p.y=roof.y;b.cling=null;b.floor=true;return}
+  }
   if(bottom||top&&s.top===0){
     b.p.addScaledVector(n,.26);b.cling=null;b.floor=true;
   }
@@ -159,7 +166,7 @@ function crossing(b,source){
     if(to.distanceTo(deck.p)>deck.r-.4)continue;
     score=cost;
     const length=b.p.distanceTo(to);
-    best={deck,to,from:b.p.clone(),t:0,duration:Math.max(.25,length/SKILL_SPEED)};
+    best={deck,to,from:b.p.clone(),t:0,duration:Math.max(.25,length/SHADE_SPEED)};
   }
   return best;
 }
@@ -173,7 +180,7 @@ function traceCrossing(p,c,t){
 }
 export function crossStep(b,dt){
   const c=b.crossing;
-  c.t=Math.min(1,c.t+dt*speedFactor(b)/c.duration);
+  c.t=Math.min(1,c.t+dt*(1+bonus(b)/SHADE_SPEED)/c.duration);
   traceCrossing(b.p,c,c.t);
   b.floor=false;b.vel.y=0;
   if(c.t>=1){
@@ -184,7 +191,7 @@ export function crossStep(b,dt){
 }
 
 function companion(b,x){
-  return x!==b&&!x.distant&&!x.pet&&x.sign===b.sign&&x.mode!=='player'&&b.p.distanceToSquared(x.p)<=42**2;
+  return x!==b&&!x.distant&&!x.pet&&x.sign===b.sign&&x.mode!=='player'&&b.p.distanceToSquared(x.p)<=40**2;
 }
 export function shadowTarget(b,ray,blobs,cut=0,limit=Infinity){
   let best=null;
@@ -222,7 +229,7 @@ export function shadowTarget(b,ray,blobs,cut=0,limit=Infinity){
     }
     pushOut(dest,b.sign);
     const floor=ground(dest,b.sign,.32);
-    if(!floor||Math.abs(floor.y-dest.y)>.4||dest.distanceTo(b.p)>42||dest.distanceTo(b.p)<.65)continue;
+    if(!floor||Math.abs(floor.y-dest.y)>.4||dest.distanceTo(b.p)>40||dest.distanceTo(b.p)<.65)continue;
     dest.y=floor.y;
     best={p:dest,name:s.r?(s.base<0?'石柱旁':'树下'):'墙边'};limit=d;
   }
@@ -242,7 +249,7 @@ export function shadowLeap(b,spot,burst){
   const floor=ground(p,b.sign,.16);
   b.floor=!!floor&&Math.abs(floor.y-p.y)<.18;
   if(b.floor){p.y=floor.y;if(b.sign>0)b.safe=p.clone()}
-  b.cling=b.glide=b.shadowDir=b.crossing=null;b.vel.set(0,0,0);
+  b.ceiling=b.cling=b.glide=b.shadowDir=b.crossing=null;b.vel.set(0,0,0);
   burst(b.p,0x482771,9);
   for(let i=1;i<10;i++)burst(b.p.clone().lerp(p,i/10),0x7648ae,2);
   b.p.copy(p);burst(p,0xc695ff,10);
@@ -279,7 +286,23 @@ export function followShadow(b,blobs,dt){
   }
 }
 
+// Cross to the underside of a bridge or eave without changing world gravity.
+export function flipSurface(b){
+  if(!b.shading||b.sign!==1||b.host||b.crossing)return false;
+  const surface=b.ceiling||overheadAt(b.p);
+  if(!surface||surface.gable&&!b.ceiling)return false;
+  b.ceiling=b.ceiling?null:surface;
+  b.p.y=heightAt(surface,b.p.x,b.p.z)-(b.ceiling?1.25:0);
+  b.glide=b.shadowDir=b.cling=null;b.floor=true;b.vel.y=0;
+  return true;
+}
 export function shadowStep(b,dt,walls=true){
+  if(b.ceiling){
+    const next=b.p.clone().addScaledVector(b.vel,dt);
+    const y=heightAt(b.ceiling,next.x,next.z);
+    if(y===null){b.ceiling=null;b.floor=false;return false}
+    b.p.copy(next);b.p.y=y-1.25;b.vel.y=0;return true;
+  }
   if(b.crossing)return crossStep(b,dt);
   if(b.cling){climb(b,dt);return true}
   if(!b.floor)return false;
@@ -289,6 +312,17 @@ export function shadowStep(b,dt,walls=true){
   if(b.glide)return follow(b,dist);
   b.shadowDir=null;
   const support=ground(b.p,b.sign,.12),deck=support?.s;
+  if(deck?.roof){
+    const next=b.p.clone().addScaledVector(b.vel,dt);
+    const y=heightAt(deck,next.x,next.z);
+    if(y===null){b.floor=false;return false}
+    b.p.copy(next);b.p.y=y;return true;
+  }
+  if(deck?.wild&&walls){
+    const next=b.p.clone().addScaledVector(b.vel,dt);
+    b.cling=wallAt(b,next);
+    if(b.cling){b.floor=false;climb(b,dt);return true}
+  }
   if(!deck||deck.wild||deck.dock||Math.abs(support.y-b.p.y)>.32)return false;
   if(!deck.r){
     const [a,z]=ends.get(deck);
@@ -334,6 +368,7 @@ export function endShadow(b,kick=false){
       b.p.x+=.59*Math.cos(host.facing)*b.sign;b.p.z-=.59*Math.sin(host.facing);
     }
   }
+  if(b.ceiling){b.ceiling=null;b.floor=false}
   b.surge=false;b.shading=false;b.glide=b.shadowDir=null;b.cast=b.cool=0;
   b.vel.x=b.vel.z=0;
   if(b.cling){

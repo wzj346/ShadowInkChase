@@ -174,18 +174,19 @@ tick(water,60);assert.ok(water.floor&&water.cool<=0);
 const shade=avatar('遁影');
 assert.equal(travelSpeed(shade,false),6);
 skills.cast(shade,null,true);
-assert.equal(travelSpeed(shade,false),6);
-assert.equal(travelSpeed(shade,true),25);
-tick(shade,100);assert.equal(travelSpeed(shade,false),6);endShadow(shade);assert.equal(travelSpeed(shade,false),6);
-const flash=avatar('缩地');
-// No intervening tick, including after the former two-blink limit.
-for(let i=0;i<10;i++){
-  assert.equal(skills.cast(flash,v(i%2?-1:1),true).blocked,false);
-  assert.equal(flash.p.x,i%2?0:6.5);assert.equal(flash.cool,0);
+assert.equal(travelSpeed(shade,false),20);
+assert.equal(travelSpeed(shade,true),28);
+tick(shade,100);assert.equal(travelSpeed(shade,false),20);endShadow(shade);assert.equal(travelSpeed(shade,false),6);
+const flash=avatar('空间');
+flash.p.set(0,30,0);
+for(const range of [10,8,6,4,2,1,.5,.25,.125]){
+  const prev=flash.p.clone();
+  assert.equal(skills.cast(flash,v(1,0,0),true).blocked,false);
+  assert.equal(flash.p.distanceTo(prev),range);assert.equal(flash.cool,0);
 }
-flash.p.set(0,0,8.55);flash.cool=0;
-assert.ok(skills.cast(flash,v(0,0,1),true).blocked);
-assert.equal(flash.cool,0);
+assert.ok(skills.cast(flash,v(1,0,0),true).blocked);
+tick(flash,120);
+assert.equal(flash.chain,0);
 const wind=avatar('御风'),friend=avatar('普通');
 friend.mode='idle';friend.p.x=1;
 skills.toy(wind.p.clone());
@@ -197,7 +198,7 @@ assert.ok(skills.cast(caller,null,true).friends>0);
 tick(caller,32);
 assert.equal(shade.mode,'wave');
 skills.dispose();assert.equal(scene.children.length,0);
-console.log('御水连续起跳、空中补跳、倒悬起跳、长按遁影、缩地连续十次无冷却短闪、御风卷球和围圈蹦通过');
+console.log('御水连续起跳、空中补跳、倒悬起跳、长按遁影、空间连续短闪衰减与恢复、御风卷球和围圈蹦通过');
 
 const {landing}=await import('./js/sight.js');
 const {Ray}=await import('three');
@@ -229,13 +230,13 @@ rig.jump(pilot);advance(6);
 assert.ok(pilot.p.y>.6);
 rig.jump(pilot);assert.equal(pilot.vel.y,11);
 advance(10);rig.jump(pilot);assert.equal(pilot.vel.y,11);
-assert.equal(travelSpeed(pilot,true),35);
+assert.equal(travelSpeed(pilot,true),22);
 tour.cast(pilot,v(),true);
-assert.equal(travelSpeed(pilot,true),35);
+assert.equal(travelSpeed(pilot,true),22);
 assert.ok(!pilot.fly&&pilot.vel.y===11);
 advance(3);
 assert.ok(pilot.magic.children.every(m=>m.position.y<.08&&Math.abs(m.rotation.x)<.01));
-advance(57);assert.ok(pilot.floor&&!pilot.fly);assert.equal(travelSpeed(pilot,true),25);
+advance(57);assert.ok(pilot.floor&&!pilot.fly);assert.equal(travelSpeed(pilot,true),16);
 assert.ok(pilot.magic.children.some(m=>m.position.y>.33));
 pilot.p.copy(nodes.bamboo.p).add(v(0,1,0));advance(3);
 const bamboo=tour.towns.find(x=>x.group.id==='bamboo');
@@ -246,7 +247,8 @@ assert.equal(rig.gather(pilot),6);
 advance(12);
 assert.ok(buddy.p.distanceTo(pilot.p)<3);
 const rayTo=(p)=>new Ray(pilot.p.clone(),p.clone().sub(pilot.p).normalize());
-const far=nodes.temple.p.clone().add(v(0,0,3));
+pilot.p.copy(nodes.steps.p).add(v(0,1,0));
+const far=nodes.temple.p.clone().add(v(15,0,3));
 const spot=landing(rayTo(far),pilot);
 assert.equal(spot.name,'云上天宫');
 assert.ok(spot.p.distanceTo(far)<.01);
@@ -300,7 +302,7 @@ for(const bridge of bridges){
 start(runner,v(1.35,0,-2.55));play.cast(runner,v(),true);runner.vel.set(0,0,-8.5);run(runner,20);
 assert.ok(runner.cling&&runner.p.y>2);
 endShadow(runner,true);assert.ok(!runner.cling&&runner.vel.y>0&&runner.vel.z>0);
-start(runner,v(-5,0,-3.4));play.cast(runner,v(),true);runner.vel.set(0,0,-8.5);run(runner,17);
+start(runner,v(-5,0,-6.1));play.cast(runner,v(),true);runner.vel.set(0,0,-8.5);run(runner,10);
 assert.ok(runner.cling&&runner.p.y>1);
 endShadow(runner);assert.equal(runner.cast,0);run(runner,40);assert.ok(runner.floor);
 start(runner,nodes.gate.p);play.cast(runner,v(),true);runner.vel.set(0,0,32);
@@ -355,11 +357,14 @@ play.release(runner.host);runner.host.vel.set(2,6,1);
 run(runner,7);assert.ok(runner.p.equals(runner.host.p)&&runner.p.y>.4);
 endShadow(runner,true);assert.ok(!runner.host&&!runner.shading&&runner.vel.y>8);
 console.log('遁影跨岛、途中松手、树干与伙伴连续影跃、附影随跳和脱离通过');
-const traveller=play.blobs.find(x=>x.d.gift==='缩地');
+const traveller=play.blobs.find(x=>x.d.gift==='空间');
 start(traveller,nodes.tea.p);
-assert.ok(play.seal.cross(traveller,{p:far}));assert.ok(traveller.p.equals(far));
+const near=nodes.ferry.p;
+assert.ok(play.seal.set(traveller));
+assert.ok(!play.seal.cross(traveller,{p:far}));
+assert.ok(play.seal.cross(traveller,{p:near}));assert.ok(traveller.p.equals(near));
 run(traveller,5);assert.ok(play.seal.back(traveller)&&traveller.p.equals(nodes.tea.p));
-assert.ok(play.seal.cross(traveller,{p:far}));run(traveller,321);
+assert.ok(play.seal.set(traveller));run(traveller,1201);
 assert.ok(!play.seal.back(traveller));
 const caster=play.blobs.find(x=>x.d.gift==='御风');
 start(caster,nodes.tea.p);play.wind.flight(caster);assert.ok(caster.fly);
@@ -385,7 +390,7 @@ assert.ok(toy.obj.position.y>1);
 assert.ok(play.blobs.some(x=>x.task==='乘旋风'&&x.p.y>1));
 run(caster,450);assert.equal(play.wind.storm,null);
 play.dispose();assert.equal(scene.children.length,0);
-console.log('缩地眼远距落脚、回墨、过期，以及御风起降、吹吸、反冲和龙卷风通过');
+console.log('空间眼远距落脚、回墨、过期，以及御风起降、吹吸、反冲和龙卷风通过');
 
 const {brushwork}=await import('./js/painting.js');
 const inkScene=new Scene(),ink=brushwork(inkScene),stamps=inkScene.children[0];
@@ -429,8 +434,8 @@ wave.flow(aqua,v(1,0,0),true,.025);assert.equal(drops(),12);assert.ok(aqua.flowi
 wave.flow(aqua,v(),false,.025);
 waters.cast(aqua,null,true);wetFrames(4);
 wave.flow(aqua,v(0,0,1),true,.025);assert.equal(drops(),12);assert.ok(aqua.jet>0);
-setWater(v(62,-11,10));assert.ok(wave.climb(aqua));wetFrames(85);
-assert.equal(aqua.p.y,6);assert.ok(aqua.floor&&!aqua.climbing);
+setWater(v(248,-11,40));assert.ok(wave.climb(aqua));wetFrames(100);
+assert.equal(aqua.p.y,24);assert.ok(aqua.floor&&!aqua.climbing);
 setWater(v(137,sea-3,13));wetFrames(120);assert.equal(drops(),12);
 wave.flow(aqua,v(0,0,1),true,.025);aqua.dive=1;wetFrames(11);
 assert.ok(!aqua.swim&&aqua.p.y>sea&&aqua.vel.y>0);assert.equal(drops(),12);
@@ -507,24 +512,33 @@ assert.ok(!peach.pet.distant&&peach.pet.p.distanceTo(shadowGuide.p)<2.5);
 company.dispose();assert.equal(scene.children.length,0);
 console.log('桃花伴侣跟随行走、同步跳跃、飞行、瞬移、化影和围圈蹦通过');
 const {MAX_AIM,leapDuration}=await import('./js/metal.js')
-for(const gift of ['御金','御风','御水','遁影','缩地']){
-  for(const mode of [{floor:true},{floor:false},{swim:true},{swim:true,boat:true}]){
-    const actor={d:{gift},...mode}
-    assert.equal(travelSpeed(actor,false),6)
-    assert.equal(travelSpeed(actor,true),25)
-    actor.pursuing=true
-    assert.ok(Math.abs(travelSpeed(actor,false)-7.2)<1e-8)
-    assert.equal(travelSpeed(actor,true),30)
-  }
+for(const gift of ['御金','御风','御水','遁影','空间']){
+  const actor={d:{gift},floor:true,p:v(0,sea-2,0)};
+  assert.equal(travelSpeed(actor,false),6);
+  assert.equal(travelSpeed(actor,true),16);
+  assert.equal(travelSpeed({...actor,swim:true},true),gift==='御水'?32:10);
+  assert.equal(travelSpeed({...actor,swim:true,boat:true},true),16);
+  assert.equal(travelSpeed({...actor,pursuing:true,bonus:3},true),19);
 }
-for(const actor of [{fly:true},{metalJump:true},{waterJumps:1},{waterJumps:32}]){
-  assert.equal(travelSpeed(actor,false),6)
-  assert.equal(travelSpeed(actor,true),35)
-  assert.equal(travelSpeed({...actor,pursuing:true},true),42)
+for(const [actor,normal,fast] of [[{fly:true},12,24],[{metalJump:true},6,22],[{waterJumps:1},6,22],[{shading:true},20,28]]){
+  assert.equal(travelSpeed(actor,false),normal);
+  assert.equal(travelSpeed(actor,true),fast);
+  assert.equal(travelSpeed({...actor,pursuing:true,bonus:2},true),fast+2);
 }
-assert.equal(travelSpeed({flowing:true,swim:true},true),25)
-assert.equal(travelSpeed({flowing:true,floor:true},true),25)
-assert.equal(travelSpeed({flowing:true,waterJumps:1},true),35)
-assert.equal(MAX_AIM/leapDuration(MAX_AIM),35)
-for(const d of [1,10,50,100,200,270])assert.ok(d/leapDuration(d)<=35+1e-8)
-console.log('全角色移动 6、加速 25、空中技能 35 米/秒，追逐加成和御金跃进速度通过')
+assert.equal(travelSpeed({flowing:true,floor:true},true),22);
+assert.equal(MAX_AIM/leapDuration(MAX_AIM),32);
+console.log('五种天赋独立速度与分段追逐加成通过');
+
+const {flipSurface}=await import('./js/shadow.js');
+const {shortRange,longRange,recover,chargeTime}=await import('./js/space.js');
+const bridge=bridges.find(b=>b.id==='town-maple');
+const under={p:bridge.a.clone().lerp(bridge.b,.5),shading:true,sign:1,vel:v(),floor:true};
+const top=under.p.clone();
+assert(flipSurface(under));assert(Math.abs(under.p.y-top.y+1.25)<1e-8);
+assert(flipSurface(under));assert(under.p.distanceTo(top)<1e-8);
+const charged={chain:4,chainTime:.65,foldDebt:120};
+assert.equal(shortRange(charged),2);assert.equal(longRange(charged),80);
+recover(charged,.66);assert.equal(shortRange(charged),4);
+recover(charged,6);assert.equal(shortRange(charged),10);assert.equal(longRange(charged),200);
+assert.deepEqual([30,60,100,150,200].map(chargeTime),[.3,.6,1,1.5,2]);
+console.log('桥底翻面、短闪恢复、远距衰减与分段蓄力通过');

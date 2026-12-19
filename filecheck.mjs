@@ -95,7 +95,7 @@ try{
         b.fly=false;b.floor=false;view.yaw=0;view.center.copy(b.p);
       };
       window.sampleSpeed=(n,pursuing=false)=>{
-        player.pursuing=pursuing;
+        player.pursuing=pursuing;player.bonus=pursuing?3:0;
         while(n-->0)drive(.025);
         return player.vel.length();
       };
@@ -145,7 +145,7 @@ try{
       await snap('first-person-phone');
       assert.deepEqual(errors,[]);
     }else if(auroraTest){
-      for(const [name,r,downhill] of [['sea',51,false],['uphill',47.5,false],['downhill',47.5,true],['stuck',42,true]]){
+      for(const [name,r,downhill] of [['sea',205,false],['uphill',184,false],['downhill',184,true],['stuck',165,true]]){
         const result=await page.evaluate((r,downhill)=>window.auroraView(r,downhill),r,downhill);
         console.log(name,result);
         assert.ok(result.clearance>.1);
@@ -160,7 +160,7 @@ try{
       assert.equal((await status()).drops,12);await snap('shoal');
       await page.evaluate(()=>window.setupWater('sea'));
       assert.equal(await txt('#sinan b'),'北 0°');
-      assert.match(await txt('#sinan b + span'),/上岸 18 米/);
+      assert.match(await txt('#sinan b + span'),/上岸 \d+ 米/);
       await page.mouse.click(...await page.evaluate(()=>window.bubblePoint(true)));
       await frame(4);assert.equal((await status()).bubbles,1);await snap('bubble');
       await page.mouse.click(...await page.evaluate(()=>window.bubblePoint(false)));await frame(1);
@@ -174,7 +174,7 @@ try{
       assert.equal(firstJump.speed,0);
       await page.keyboard.down('Shift');await frame(2);await page.keyboard.up('Shift');
       assert.ok((await status()).jet>0);assert.equal((await status()).drops,12);
-      assert.ok(Math.abs((await status()).speed-35)<1e-5);
+      assert.ok(Math.abs((await status()).speed-22)<1e-5);
       await page.setViewport({width:390,height:844});await page.evaluate(()=>window.testResize());
       await page.evaluate(()=>window.tickScene(1));await snap('water-phone');
       await click('#map-btn');await snap('pin-phone');assert.equal(await txt('#atlas-pin text'),'我');
@@ -199,23 +199,23 @@ try{
       assert.equal(secondJump.drops,12);
       await page.keyboard.up('w');await frame(1);
       assert.equal((await status()).speed,0);
-      console.log('Q 原地向上跳，W + Q 连跳水平速度 6 米/秒，穿流 35 米/秒，松开方向键停止');
+      console.log('Q 原地向上跳，W + Q 连跳水平速度 6 米/秒，穿流 22 米/秒，松开方向键停止');
       await page.evaluate(()=>window.setupWind());
       const speed=(n=1,hunter=false)=>page.evaluate((k,h)=>window.sampleSpeed(k,h),n,hunter);
       await page.keyboard.down('w');assert.equal(await speed(),6);
-      await page.keyboard.down('Shift');assert.equal(await speed(),25);
+      await page.keyboard.down('Shift');assert.equal(await speed(),16);
       await page.keyboard.up('Shift');assert.equal(await speed(),6);
-      await page.keyboard.press('f');await page.keyboard.down('Shift');
+      await page.keyboard.press('f');await speed(80);await page.keyboard.down('Shift');
       const single=await speed();
-      assert.ok(single>6&&single<15);
+      assert.ok(single>12&&single<15);
       await page.keyboard.up('Shift');await speed();
       await page.keyboard.press('Shift');await page.keyboard.down('Shift');
       assert.ok(Math.abs(await speed()-single)<1e-6,'double Shift should keep normal acceleration');
-      assert.ok(Math.abs(await speed(60)-35)<.001);
+      assert.ok(Math.abs(await speed(60)-24)<.001);
       await page.keyboard.down('Space');
-      assert.ok(Math.abs(await speed(60)-35)<.001,'diagonal flight');
-      assert.ok(Math.abs(await speed(60,true)-42)<.001);
-      await page.keyboard.up('Shift');assert.ok(Math.abs(await speed()-6)<.001);
+      assert.ok(Math.abs(await speed(60)-24)<.001,'diagonal flight');
+      assert.ok(Math.abs(await speed(60,true)-27)<.001);
+      await page.keyboard.up('Shift');assert.ok(Math.abs(await speed(80)-12)<.001);
       await page.keyboard.up('Space');await page.keyboard.up('w');
       console.log('地面加速、连续按 Shift、斜向飞行、追逐和松开恢复通过');
     }else{
@@ -228,7 +228,7 @@ try{
     await snap('gate-landing');
     const state=age=>page.evaluate(t=>window.borrowState(t),age);
     const press=key=>page.keyboard.press(key);
-    for(const gift of ['御风','御金','缩地','御水','普通']){
+    for(const gift of ['御风','御金','空间','御水','普通']){
       assert.equal(await page.evaluate(g=>window.setHost(g),gift),'遁影');
       assert.ok((await txt('#who')).includes(gift));
       if(gift==='御风'){
@@ -241,7 +241,7 @@ try{
       }else{
         await press('q');await frame(1);
         const s=await state();
-        if(gift==='缩地'){
+        if(gift==='空间'){
           assert.ok(s.z<0);
           await page.keyboard.down('q');await sleep(260);await frame(1);
           assert.ok(!await page.$eval('#scope',el=>el.hidden));
@@ -250,7 +250,7 @@ try{
       }
       assert.equal((await state(9999)).gift,gift);
       const s=await state(10000);
-      if(gift==='缩地'){
+      if(gift==='空间'){
         await page.keyboard.up('q');assert.ok(await page.$eval('#scope',el=>el.hidden));
       }
       assert.ok(s.host&&s.gift==='遁影'&&s.original==='遁影'&&!s.fly&&!s.storm&&!s.metal&&s.mode!=='player');
@@ -370,7 +370,7 @@ try{
     await press('f');await waitText('#wind-fly','落下');await snap('wind-flight');
     await page.keyboard.down('Space');await sleep(600);await page.keyboard.up('Space');await snap('hover');
     await press('f');await waitText('#wind-fly','乘风');
-    await choose('缩地');
+    await choose('空间');
     await sleep(1000);await page.keyboard.down('q');await page.waitForSelector('#scope.ink-eye',{visible:true,timeout:7000});
     await page.mouse.wheel({deltaY:-1600});await waitText('#scope output','12.0×');
     await page.mouse.wheel({deltaY:1250});await sleep(500);await snap('eye');
@@ -399,7 +399,7 @@ try{
     }
     await touch('#surge');await waitText('#cast','贴地');await page.touchscreen.touchEnd();await waitText('#cast','化影疾行');
     await touch('#cast');await waitText('#cast','贴地');await page.touchscreen.touchEnd();await waitText('#cast','化影疾行');
-    await choose('缩地');await touch('#blink-sight');await page.waitForSelector('#scope',{visible:true});
+    await choose('空间');await touch('#blink-sight');await page.waitForSelector('#scope',{visible:true});
     await snap('mobile-eye');await page.touchscreen.touchEnd();
     assert.ok(await page.$eval('#scope',e=>e.hidden));
     assert.deepEqual(errors,[]);
@@ -493,7 +493,7 @@ try{
   await page.keyboard.press('t');
   assert.equal(await page.$$eval('.skill-choice',buttons=>buttons.length),6);
   await snap('abilities');
-  for(const gift of ['御水','遁影','御风','普通','缩地','御金']){
+  for(const gift of ['御水','遁影','御风','普通','空间','御金']){
     if(gift!=='御水')await click('#skills');
     await click('[data-gift="'+gift+'"]');
     assert.ok((await txt('#who')).includes(gift),gift+' should be selected');

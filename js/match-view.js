@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {guided,OPEN_SECONDS,GUIDE_SECONDS,colors,spots,gates,openGate,dist,radius,canCatch,charms,gifts} from './match.js'
-import {landY,sea} from './frontier.js'
+import {landY,sea,limitX,limitZ,unit,cols,rows} from './frontier.js'
 import {nodes} from './terrain.js'
 const items=new Map(),dots=[]
 let time=0
@@ -163,22 +163,22 @@ let terrainMap
 function mapBackground(ctx,x,y){
  if(!terrainMap){
   terrainMap=document.createElement('canvas')
-  terrainMap.width=306;terrainMap.height=246
+  terrainMap.width=cols-1;terrainMap.height=rows-1
   const bg=terrainMap.getContext('2d')
-  for(let j=0;j<246;j++)for(let i=0;i<306;i++){
-   const h=landY(2*i-306,2*j-246)
+  for(let j=0;j<rows-1;j++)for(let i=0;i<cols-1;i++){
+   const h=landY(unit*i-limitX,unit*j-limitZ)
    bg.fillStyle=h<sea?'#7dbdc4':h<sea+2?'#f0dfac':h<0?'#a6cda4':h<14?'#779f80':'#eee7d5'
    bg.fillRect(i,j,1,1)
   }
  }
  ctx.globalAlpha=.58
- ctx.drawImage(terrainMap,x({x:-306}),y({z:-246}),x({x:306})-x({x:-306}),y({z:246})-y({z:-246}))
+ ctx.drawImage(terrainMap,x({x:-limitX}),y({z:-limitZ}),x({x:limitX})-x({x:-limitX}),y({z:limitZ})-y({z:-limitZ}))
  ctx.globalAlpha=1
 }
 export function mapDots(c,s,p,mini){
  const ctx=c.getContext('2d')
  ctx.clearRect(0,0,c.width,c.height)
- const x=a=>mini?180+(a.x-p.x)*2:450+a.x*1.46,y=a=>mini?180+(a.z-p.z)*2:340+a.z*1.44
+ const x=a=>mini?180+(a.x-p.x)*2:450+a.x*420/limitX,y=a=>mini?180+(a.z-p.z)*2:340+a.z*320/limitZ
  mapBackground(ctx,x,y)
  const dot=(a,color,text='',r=6)=>{
   ctx.fillStyle=color;ctx.beginPath();ctx.arc(x(a),y(a),r,0,Math.PI*2);ctx.fill()

@@ -5,8 +5,8 @@ import {waterArt} from './water-art.js';
 
 export const capacity=12;
 const falls=[
-  {x:62,z:10,width:3.8,base:-11.8,top:6,exit:8.2},
-  {x:67.2,z:8.98,width:1.45,base:-11.8,top:6,exit:7.2},
+  {x:248,z:40,width:5,base:-11.8,top:24,exit:38},
+  {x:255,z:39,width:1.5,base:-11.8,top:24,exit:37},
   {x:15.1,z:.52,width:1.1,base:-9.7,top:6,exit:-.9},
   {x:2.9,z:.2,width:1,base:-5.9,top:0,exit:-.38}
 ];

@@ -1,3 +1,4 @@
+import {aimSpace,chargeTime,shortRange,longRange} from './space.js';
 import {createCompanion} from './companion.js';
 import {cascadeAt,capacity} from './water.js';
 import {weather} from './weather.js';
@@ -5,7 +6,7 @@ import {makeJournal,travelFriend,collection,remember} from './journal.js';
 import {buildSea} from './ocean.js';
 import {outer,sea,limitX,limitZ,landY} from './frontier.js';
 import {painting,brushwork,styles as styleNames,controls} from './painting.js';
-import {endShadow,shadowTarget,shadowLeap,attachShadow} from './shadow.js';
+import {flipSurface,endShadow,shadowTarget,shadowLeap,attachShadow} from './shadow.js';
 import {landing} from './sight.js';
 import {bearing,mouseLook} from './navigation.js';
 import {makeCompass} from './compass.js';
@@ -43,7 +44,10 @@ function aimShadow(e){
   if(e)cursor.set(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2);
   ray.setFromCamera(mouse.locked()?pointer.set(0,0):cursor,camera);
   const surface=landing(ray.ray,player,cut);
-  return shadowTarget(player,ray.ray,flock.blobs,cut,surface?surface.distance+.45:Infinity);
+  const anchor=shadowTarget(player,ray.ray,flock.blobs,cut,surface?surface.distance+.45:Infinity);
+  if(anchor)return anchor;
+  if(surface&&surface.p.distanceTo(player.p)<=40)return surface;
+  return null;
 }
 function leapShadow(e){
   const spot=aimShadow(e);
@@ -98,7 +102,7 @@ function hitchShadow(){
   shadeInput=null;keys.delete('q');
   player=selected=host;
   updateUI();arrive();hud();
-  const extra=watery()?' · G 唤潮':windy()?' · G 龙卷风':gilded()?' · G 接伙伴':blinking()?' · G 回墨':'';
+  const extra=watery()?' · G 唤潮':windy()?' · G 龙卷风':gilded()?' · G 接伙伴':blinking()?' · G 设锚或返回':'';
   hint('借用'+host.d.gift+' '+borrowTime+' 秒 · Q '+powerKeys[host.d.gift]+extra+' · R 脱离',3200);
 }
 function checkBorrow(){
@@ -191,6 +195,7 @@ function selectPlace(id,snap=false){
   if(id==='isle'||id==='below')hint('化身后靠近月门，按 E 穿到岛的另一面');
 }
 function clearKeys(keepLoan=false){
+  anchorPress=metalPress=null;
   if(keepLoan!==true)endBorrow();
   shadeEnd();finishAim(true);stopWind(true);spaceSince=null;
   mouse?.unlock();steering.clear();glance=false;offset=tilt=0;
@@ -249,7 +254,24 @@ function forward(){return v(-Math.sin(view.yaw)*view.sign,0,-Math.cos(view.yaw))
 const gilded=()=>player?.d.gift==='御金';
 const watery=()=>player?.d.gift==='御水';
 const windy=()=>player?.d.gift==='御风';
-const blinking=()=>player?.d.gift==='缩地';
+const blinking=()=>player?.d.gift==='空间';
+const competitive=()=>!!match?.competitive();
+let anchorPress=null,metalPress=null;
+const bypassHeading=()=>blinking()||player?.shading;
+function inputDirection(usePitch=false){
+  const z=Number(keys.has('w')||keys.has('arrowup'))-Number(keys.has('s')||keys.has('arrowdown'));
+  const x=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));
+  const y=Number(keys.has(' '))-Number(keys.has('x'));
+  const f=forward(),d=f.clone().multiplyScalar(z);
+  d.addScaledVector(v(-f.z*view.sign,0,f.x*view.sign),x);
+  d.y=y*player.sign;
+  if(!d.lengthSq())return usePitch?camera.getWorldDirection(v()):f;
+  return d.normalize();
+}
+function rush(){
+  if(flock.wind.rush(player,inputDirection()))audio.whoosh();
+  else hint('风冲恢复中',700);
+}
 function arrive(){
   view.sign=player.sign;
   view.center.copy(player.p);view.center.y+=player.sign*.64;
@@ -261,12 +283,20 @@ function arrive(){
 }
 function returnInk(){
   if(!blinking()||aim)return;
-  if(!flock.seal.back(player)){hint('远距瞬移后，墨印会保留 8 秒',1600);return}
-  match?.blink();arrive();hint('回到了墨印处',1300);
+  if(!flock.seal.remaining){
+    hint(flock.seal.set(player)?'锚点已设 · 30 秒内按 R 返回':'此处无法设锚',1400);return;
+  }
+  if(!flock.seal.back(player)){hint('锚点超出 300 米或落点不可用',1600);return}
+  match?.blink();arrive();hint('回到空间锚点',1300);
 }
-function magnify(factor){if(aim)aim.zoom=clamp(aim.zoom*factor,1,12)}
+function magnify(factor){
+  if(aim&&blinking())aim.range=clamp((aim.range??aim.target?.distance??100)*factor,2,200);
+  else if(aim)aim.zoom=clamp(aim.zoom*factor,1,12);
+}
 let breath=null;
 function startWind(kind,id){
+  if(kind==='push'&&id==='q'){rush();return}
+  if(competitive())return;
   takeControl();
   if(!windy()||breath)return;
   breath={kind,id,start:performance.now()};
@@ -288,6 +318,7 @@ function rideWind(){
   hint(flying?'乘风 · 空格升高，X 下降，Shift 加速，F 落下':'收风落地',2100);
 }
 function summonWind(){
+  if(competitive())return;
   takeControl();
   if(!windy())return;
   const b=player,dir=forward(),p=b.p.clone();
@@ -319,12 +350,12 @@ function beginAim(pointerId=null){
 }
 function scopeCamera(){
   if(!aim||aim.active||performance.now()-aim.start<230)return;
-  aim.active=true;player.aiming=true;aim.overhead=high;
+  aim.active=true;aim.elapsed=0;player.aiming=true;aim.overhead=high;
   overhead(false);glance=false;offset=tilt=0;
   $('#scope').classList.toggle('ink-eye',blinking());
   $('#zoom-tools').hidden=false;
   $('#scope').hidden=false;space.classList.add('aiming');
-  hint(aim.pointerId===null?'滚轮变焦 · 朱印亮起可落脚 · 松开跃进 · 右键取消':'滑动瞄准 · 朱印亮起后松开跃进',3200);
+  hint(blinking()?'滚轮选距离 · 蓄满松开跨越 · 右键取消':aim.pointerId===null?'滚轮变焦 · 朱印亮起可落脚 · 松开跃进 · 右键取消':'滑动瞄准 · 朱印亮起后松开跃进',3200);
 }
 function finishAim(cancel=false){
   if(!aim)return;
@@ -341,14 +372,14 @@ function finishAim(cancel=false){
   if(cancel){hint('已取消',750);return}
   if(!shot.target){hint('没有落脚处，对准岛面或栈道再试试',1800);return}
   if(blinking()){
+    if(shot.elapsed<chargeTime(player.p.distanceTo(shot.target.p))){hint('空间未建立，按住 Q 等待蓄满',1200);return}
     if(flock.seal.cross(player,shot.target)){match?.blink();
       arrive();
-      hint(shot.target.name+(flock.seal.remaining?' · 8 秒内按 '+(bond?'G':'R')+' 回墨':' · 出发处悬空，没有留下墨印'),2200);
-    }
+      hint('跨越至'+shot.target.name,1000);
+    }else hint('超过当前跨越距离',1000);
     return;
   }
-  if(flock.metal.dash(player,shot.target)){match?.blink();
-    audio.whoosh();hint('踏金跃进 · '+shot.target.name,1250);
+  if(flock.metal.dash(player,shot.target)){audio.whoosh();hint('踏金跃进 · '+shot.target.name,1250);
   }
 }
 function jumpOrRise(){
@@ -366,6 +397,7 @@ function jumpOrRise(){
   audio.pop();
 }
 function crew(){
+  if(competitive())return;
   takeControl();
   if(!gilded()||aim||flock.metal.moving)return;
   if(flock.metal.count){
@@ -377,6 +409,7 @@ function crew(){
   }
 }
 function lift(e){
+  if(competitive())return;
   takeControl();
   if(!gilded()||aim||flock.metal.moving)return;
   if(mouse.locked())ray.setFromCamera(pointer.set(0,0),camera);
@@ -395,6 +428,7 @@ function lift(e){
   }else hint(flock.metal.count>=6?'已带上六个伙伴或绣球':'再靠近一些',1000);
 }
 function summonTide(){
+  if(competitive())return;
   if(!watery())return;
   takeControl();
   if(player.boat||player.climbing){hint('下船或离开瀑布后再唤潮');return}
@@ -403,6 +437,7 @@ function summonTide(){
   audio.splash();hint('乘浪 · 按 Q 跃离浪尖',1350);
 }
 function castBubble(e){
+  if(competitive())return;
   if(!watery())return;
   takeControl();
   if(mouse.locked())ray.setFromCamera(pointer.set(0,0),camera);
@@ -415,17 +450,19 @@ function castBubble(e){
   if(result==='pop')audio.pop();else audio.plink();
 }
 function ability(){
+  if(competitive()&&windy()){rush();return}
   if(!player||aim||flock.metal.moving)return;
   takeControl();
   const b=player;
+  if(competitive()&&gilded()){flock.metal.launch(b,inputDirection(true),false);return}
   const gift=b.d.gift;
   if(gift==='御水'&&(b.boat||b.climbing||b.swim&&b.p.y<sea-.85)){
     hint(b.boat?'下船后即可踏莲':b.climbing?'正在逆游':'按空格浮到水面，按住穿流可跃出水面',1350);return;
   }
   if(b.cool>0){hint('还有 '+(Math.ceil(b.cool*10)/10)+' 秒',650);return}
-  const result=flock.cast(b,forward(),true);
-  if(gift==='缩地'&&!result.blocked)match?.blink();
-  if(gift==='缩地'&&result.blocked)hint('前面没有落脚处，换个方向试试',1000);
+  const result=flock.cast(b,blinking()?inputDirection():forward(),true);
+  if(gift==='空间'&&!result.blocked)match?.blink();
+  if(gift==='空间'&&result.blocked)hint('距离不足或落点受阻',1000);
   if(gift==='普通')hint(result.friends?result.friends+' 只团子答应来玩了':'靠近同一层的伙伴再试试',1800);
   if(gift==='御风')hint(result.balls?'绣球也飞起来了！':result.friends?'带着 '+result.friends+' 只团子乘风而起':'靠近团子或绣球，一起乘风',1500);
 }
@@ -504,6 +541,7 @@ function updateUI(){
   $('#sink').hidden=!player?.fly&&!player?.swim;$('#rise').textContent=player?.fly||player?.swim?'升':'跳';
   $('#eye-tools').hidden=!blinking();
   $('#water-tools').hidden=!watery();
+  for(const id of ['#pearls','#tide','#wind-storm','#wind-pull','#carry','#sight'])$(id).hidden=competitive();
   $('#wind-tools').hidden=!windy();
   if(windy())$('#wind-fly').textContent=player.fly?'落下':'乘风';
   $('#shadow-tools').hidden=!!bond||player?.d.gift!=='遁影';
@@ -572,8 +610,8 @@ function hud(){
     }
     if(blinking()){
       const back=$('#ink-return'),left=Math.ceil(flock.seal.remaining);
-      back.hidden=!left||!!aim;
-      const label='回墨 · '+left+'s';
+      back.hidden=!!aim;
+      const label=left?'回锚 · '+left+'s':'设置锚点';
       if(back.textContent!==label)back.textContent=label;
     }
     if(windy()){
@@ -660,7 +698,7 @@ function panel(type){
     return;
   }
   if(type==='help'){
-    body.innerHTML='<h4>画境与出海</h4><p>按 P 开启留墨，移动作画。造境可调笔墨、清墨和导出，H 净屏。入海后按空格上浮，X 下潜，水面按 E 乘舟或下船。J 打开山海手记。司南的红色勺柄始终指南，数字是视线方位。山海图上北下南，蓝色箭头表示你在看哪边，金色菱形是上岸点。入水后跟着司南旁的金箭头找最近的灯渡，浮出水面，游或划到两盏红灯笼之间，沿木坡直走上岸。</p><h4>看看它们在做什么</h4><p>点一下团子跟拍，点下方名字能改名、装扮、分裂。按住团子拎起，轻放或甩出去。点击石桌开茶会，踩上莲花会弹起来。按 Esc 返回。</p><h4>去别处看看</h4><p>按 M 打开山海图，点地名观察或带同伴过去。拖动环视，滚轮或双指缩放。右键拖动平移，双击地面移到近处。WASD 飞行，空格上升，Shift 下降。「洞湖」会剖开上方庭院。</p><h4>化身</h4><p>化身时，戴桃花的墨团子会跟在你身边。第一人称下她会暂停跟随，切回跟随视角或俯视时再回来。平时你跳她跳，你飞她飞，遁影时化作粉色影子，瞬移后她会带着桃花出现在身旁。停下脚步，她会靠过来看你。</p><p>WASD / 摇杆移动，Shift 加速，空格跳跃。V 第一人称，T 选天赋，Q 施展，E 互动。</p><h4>遁影</h4><p>按住 Q 或底部技能化影，沿岸自动接桥，迎墙攀爬，空格蹬跳。按住 Shift 冲向对岸，会沿墨迹影渡，找不到落点就沿岸寻桥。手机可直接按住「影渡」配合摇杆。</p><p>化影时瞄准树干、墙、石柱或伙伴，出现紫环后左键影跃，可连续点选。对准团子按 R 附影，没对准时会选身边最近的伙伴。松开 Q 仍会跟随。前 10 秒可控制伙伴，用 Q、空格和 F 施展它的天赋。龙卷风、接伙伴或回墨改按 G。按 R 或点「跃出」随时脱离。到时恢复跟随，也可按空格跃出。</p><h4>缩地眼</h4><p>轻按 Q 短闪，可连续施展，没有冷却。长按 Q 或按住「缩地眼」，鼠标或方向键选点，用滚轮、加减键调到 1–12 倍。朱印亮起时松开瞬移，右键或 Esc 取消。8 秒内按 R 返回墨印。</p><h4>御水 · 踏莲</h4><p>水珠始终满格，按 Q 可在空中连续踏莲，次数不限。踏莲向上跳跃，空中可用方向键调整落点。按住 Q 落地连跳。</p><p>按 Shift 穿流，空中点按可射出水箭。踏水时 X 下潜，按住 Shift 和空格冲出水面。在水帘洞靠近瀑布，按空格逆游。</p><p>点伙伴套上水泡，走近推着玩，再点戳破。R 唤潮，按 Q 从浪尖跃出。附影时改用 G 唤潮。</p><h4>御风</h4><p>轻按 Q 放风爆，按住 Q 吹风，向脚下吹可弹起。按住右键或「吸风」把伙伴和绣球拉近。R 在前方放龙卷风，E 扔绣球。F 或长按空格起飞，空格升、X 降，Shift 加速，F 落下。</p><h4>御金</h4><p>空格或轻按 Q 起跳，空中再按，金属片会在脚下合拢借力。Shift 加速，长按 Q 瞄准，滚轮变焦，朱印亮起后松开跃进，右键取消。E 抛绣球。</p><p>点团子或绣球托起，再点放下或掷球。R 一次接上附近最多六只伙伴，再按放下。手机按住「瞄准」滑动，松开跃进。</p><p>到阁楼中心按 E 上楼，Shift + E 下楼。浮岛月门通向倒悬庭。跟拍时用左右箭头换一只。按 C 俯视，再按一次还原。观察时按上下箭头调高低，按 + / − 缩放。</p><h4>化身后按 Tab 切换镜头</h4><p>航向跟随时 W 前进，A / D 或移动鼠标转向，S 掉头。自由探索时鼠标固定，直接移动鼠标环视，按住 Alt 临时释放，Esc 解锁，点击画面重新锁定。两种模式下按住右键可回望。自由拖拽时光标始终可用。</p>';
+    body.innerHTML='<h4>画境与出海</h4><p>按 P 开启留墨，移动作画。造境可调笔墨、清墨和导出，H 净屏。入海后按空格上浮，X 下潜，水面按 E 乘舟或下船。J 打开山海手记。司南的红色勺柄始终指南，数字是视线方位。山海图上北下南，蓝色箭头表示你在看哪边，金色菱形是上岸点。入水后跟着司南旁的金箭头找最近的灯渡，浮出水面，游或划到两盏红灯笼之间，沿木坡直走上岸。</p><h4>看看它们在做什么</h4><p>点一下团子跟拍，点下方名字能改名、装扮、分裂。按住团子拎起，轻放或甩出去。点击石桌开茶会，踩上莲花会弹起来。按 Esc 返回。</p><h4>去别处看看</h4><p>按 M 打开山海图，点地名观察或带同伴过去。拖动环视，滚轮或双指缩放。右键拖动平移，双击地面移到近处。WASD 飞行，空格上升，Shift 下降。「洞湖」会剖开上方庭院。</p><h4>化身</h4><p>化身时，戴桃花的墨团子会跟在你身边。第一人称下她会暂停跟随，切回跟随视角或俯视时再回来。平时你跳她跳，你飞她飞，遁影时化作粉色影子，瞬移后她会带着桃花出现在身旁。停下脚步，她会靠过来看你。</p><p>WASD / 摇杆移动，Shift 加速，空格跳跃。V 第一人称，T 选天赋，Q 施展，E 互动。</p><h4>遁影</h4><p>按住 Q 或底部技能化影，沿岸自动接桥，迎墙攀爬，空格蹬跳。按住 Shift 冲向对岸，会沿墨迹影渡，找不到落点就沿岸寻桥。手机可直接按住「影渡」配合摇杆。</p><p>化影时瞄准树干、墙、石柱或伙伴，出现紫环后左键影跃，可连续点选。对准团子按 R 附影，没对准时会选身边最近的伙伴。松开 Q 仍会跟随。前 10 秒可控制伙伴，用 Q、空格和 F 施展它的天赋。龙卷风、接伙伴或回墨改按 G。按 R 或点「跃出」随时脱离。到时恢复跟随，也可按空格跃出。</p><h4>空间</h4><p>轻按 Q 定向短闪，连续使用距离衰减。长按 Q 瞄准，滚轮调距离，蓄满松开跨越。R 设置锚点，30 秒内再次按 R 可从 300 米内返回，长按清除。</p><h4>御水 · 踏莲</h4><p>水珠始终满格，按 Q 可在空中连续踏莲，次数不限。踏莲向上跳跃，空中可用方向键调整落点。按住 Q 落地连跳。</p><p>按 Shift 穿流，空中点按可射出水箭。踏水时 X 下潜，按住 Shift 和空格冲出水面。在水帘洞靠近瀑布，按空格逆游。</p><p>点伙伴套上水泡，走近推着玩，再点戳破。R 唤潮，按 Q 从浪尖跃出。附影时改用 G 唤潮。</p><h4>御风</h4><p>Q 释放定向风冲，按住吹风按钮吹风，向脚下吹可弹起。按住右键或「吸风」把伙伴和绣球拉近。R 在前方放龙卷风，E 扔绣球。F 或长按空格起飞，空格升、X 降，Shift 加速，F 落下。</p><h4>御金</h4><p>空格踏金，Q 弹射，长按蓄力。连续借力可以加速，空格中断弹射。E 抛绣球。</p><p>点团子或绣球托起，再点放下或掷球。R 一次接上附近最多六只伙伴，再按放下。手机按住「瞄准」滑动，松开跃进。</p><p>到阁楼中心按 E 上楼，Shift + E 下楼。浮岛月门通向倒悬庭。跟拍时用左右箭头换一只。按 C 俯视，再按一次还原。观察时按上下箭头调高低，按 + / − 缩放。</p><h4>化身后按 Tab 切换镜头</h4><p>航向跟随时 W 前进，A / D 或移动鼠标转向，S 掉头。自由探索时鼠标固定，直接移动鼠标环视，按住 Alt 临时释放，Esc 解锁，点击画面重新锁定。两种模式下按住右键可回望。自由拖拽时光标始终可用。</p>';
     return;
   }
   const slider=(id,label,min,max,step,val)=>'<div class="ctl"><label for="'+id+'" class="ctl-label">'+label+'<output>'+val+'</output></label><input id="'+id+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+val+'"></div>';
@@ -819,7 +857,7 @@ function bind(){
     if(match?.blockPointer(e))return;
     closePanel();$('#blob-card').hidden=true;
     if(aim&&e.button===2){finishAim(true);return}
-    if(windy()&&e.button===2){
+    if(!competitive()&&windy()&&e.button===2){
       if(!mouse.locked())canvas.setPointerCapture(e.pointerId);
       startWind('pull',e.pointerId);return;
     }
@@ -867,14 +905,14 @@ function bind(){
       setRay(e);const next=ray.ray.intersectPlane(g.plane,v());
       if(next){
         const dt=Math.max(.015,(performance.now()-g.at)/1000);g.at=performance.now();
-        next.y=clamp(next.y,-27,52);
+        next.y=clamp(next.y,-200,420);
         g.vel.lerp(next.clone().sub(g.b.p).divideScalar(dt),.54).clampLength(0,14);
         g.b.p.copy(next);g.b.squish=-.14;
       }
     }else if(g.pan&&!selected){
       const scale=view.r*.00135;
       view.target.addScaledVector(v(-Math.cos(view.yaw),0,Math.sin(view.yaw)),dx*scale);
-      view.target.y=clamp(view.target.y+dy*scale,-26,62);
+      view.target.y=clamp(view.target.y+dy*scale,-200,420);
     }else{
       g.orbit=true;turn(dx*.006,dy*.005);
       if(auto){auto=false;updateUI()}
@@ -932,6 +970,17 @@ function bind(){
   window.addEventListener('blur',clearKeys);document.addEventListener('visibilitychange',clearKeys);
   window.addEventListener('keyup',e=>{
     const k=match?match.key(e):e.key.toLowerCase(),was=keys.delete(k);
+    if(k==='r'&&anchorPress!==null){
+      const held=performance.now()-anchorPress;anchorPress=null;
+      if(blinking()&&!match?.frozen()){
+        if(held>=550){flock.seal.clearMark();hint('已清除锚点',900)}
+        else returnInk();
+      }
+    }
+    if(k==='q'&&metalPress!==null){
+      const held=performance.now()-metalPress;metalPress=null;
+      if(gilded()&&!match?.frozen()&&flock.metal.launch(player,inputDirection(true),held>=350))audio.whoosh();
+    }
     if(k==='q'&&shadeInput==='q'){if(player?.host)shadeInput=null;else shadeEnd()}
     if(k==='q'&&breath?.id==='q')stopWind();
     if(k==='q'&&aim?.pointerId===null)finishAim();
@@ -968,13 +1017,16 @@ function bind(){
     if(k==='c'){overhead(!high);return}
     if(player&&k==='tab'){e.preventDefault();cycle();return}
     if(player&&k==='alt'){e.preventDefault();mouse.unlock();glance=false}
-    if(!aim&&player&&!(retain&&high)&&!player.cling&&control==='heading'&&(k==='s'||k==='arrowdown')&&!keys.has('s')&&!keys.has('arrowdown'))steering.reverse();
+    if(!aim&&player&&!(retain&&high)&&!player.cling&&!bypassHeading()&&control==='heading'&&(k==='s'||k==='arrowdown')&&!keys.has('s')&&!keys.has('arrowdown'))steering.reverse();
     keys.add(k);
     if(player&&walkKeys.includes(k)&&!gesture)mouse.lock();
     if(!player&&selected&&['arrowleft','arrowright'].includes(k))next(k==='arrowright'?1:-1);
     if(k==='h')clean();
     if(!player)return;
-    if(k==='q'){if(gilded()||blinking())beginAim();else if(windy())startWind('push','q');else if(player.d.gift==='遁影')shadeStart('q');else ability()}
+    if(k==='r'&&blinking()&&!bond){anchorPress=performance.now();return}
+    if(k==='x'&&player.shading&&flipSurface(player))return;
+    if(k==='q'&&gilded()){metalPress=performance.now();return}
+    if(k==='q'){if(blinking())beginAim();else if(windy())startWind('push','q');else if(player.d.gift==='遁影')shadeStart('q');else ability()}
     if(k==='r'&&(bond||player.d.gift==='遁影')){hitchShadow();return}
     if(k===(bond?'g':'r')){if(watery())summonTide();else if(windy())summonWind();else if(blinking())returnInk();else if(gilded())crew()}
     if(k==='f'&&windy())rideWind();
@@ -989,7 +1041,8 @@ function drive(dt){
     takeControl();
   }
   scopeCamera();
-  if(aim?.active){
+  if(aim?.active)aim.elapsed+=dt;
+  if(aim?.active&&!blinking()){
     const x=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));
     const y=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'));
     if(x||y)turn(x*dt*1.7,y*dt*1.2);
@@ -1004,7 +1057,7 @@ function drive(dt){
   }
   const x=stick.x+Number(keys.has('d')||player&&keys.has('arrowright')||false)-Number(keys.has('a')||player&&keys.has('arrowleft')||false);
   const z=-stick.y+Number(keys.has('w')||!!player&&keys.has('arrowup'))-Number(keys.has('s')||!!player&&keys.has('arrowdown'));
-  const heading=player&&!(retain&&high)&&control==='heading';
+  const heading=player&&!bypassHeading()&&!(retain&&high)&&control==='heading';
   const throttle=heading&&!player.cling?steering.step(view,x,z,dt,reduced.matches):z;
   if(!player){
     const yaw=selected?0:Number(keys.has('arrowright'))-Number(keys.has('arrowleft'));
@@ -1036,19 +1089,25 @@ function drive(dt){
       const inward=b.glide.kind==='rim'&&Math.abs(x)>.1&&dir.dot(b.glide.deck.p.clone().sub(b.p))>.3*b.glide.deck.r;
       if(inward||z<-.5&&(!heading||!throttle))b.glide=b.shadowDir=null;
     }
-    const pace=b.shading&&heading&&!b.cling?speed*(1-.46*Math.min(1,Math.abs(x))):speed;
+    const pace=speed;
+    if(watery()&&!b.swim&&keys.has('x')&&!b.floor)b.vel.y=-22*b.sign;
+    if(watery()&&b.chainWater&&!b.swim&&!b.climbing&&!b.boat&&b.cool<=0)flock.cast(b,null,true);
+    if(b.windRush||b.launch)return;
     if(b.fly){
       const turn=Math.atan2(Math.sin(view.yaw+Math.PI-b.facing),Math.cos(view.yaw+Math.PI-b.facing));
       b.bank+=(-clamp(turn/dt*.14,-.44,.44)-b.bank)*(1-Math.exp(-dt*7));
-      dir.setY(up*b.sign).clampLength(0,1).multiplyScalar(speed);
+      const vertical=up>0?18:b.boosting?34:24;
+      const cap=up<0&&b.boosting?34:speed;
+      dir.setY(up*b.sign*vertical/(b.boosting?24:12)).clampLength(0,1).multiplyScalar(cap);
+      if(up&&!x&&!z)dir.y=up*b.sign*vertical;
       b.vel.lerp(dir,1-Math.exp(-dt*(dir.lengthSq()<1?18:9)));
-      b.vel.clampLength(0,speed);
+      b.vel.clampLength(0,up&&!x&&!z?vertical:cap);
       if(b.vel.lengthSq()<.0001)b.vel.set(0,0,0);
     }else if(!(b.kick>0)){b.vel.x=dir.x*pace;b.vel.z=dir.z*pace}
     if(heading||first)b.facing=view.yaw+Math.PI;
     else if(dir.lengthSq()>.001)b.facing=Math.atan2(dir.x*b.sign,dir.z);
   }else if(!selected&&(dir.lengthSq()||up)){
-    view.target.addScaledVector(dir,dt*9);view.target.y=clamp(view.target.y+up*dt*8,-26,62);
+    view.target.addScaledVector(dir,dt*9);view.target.y=clamp(view.target.y+up*dt*8,-200,420);
     view.target.x=clamp(view.target.x,-limitX,limitX);view.target.z=clamp(view.target.z,-limitZ,limitZ);
     $('#place').textContent='自由观察';place='';
   }
@@ -1089,7 +1148,7 @@ function cameraStep(dt){
     view.sign=b.sign;
     view.target.copy(b.p);view.target.y+=b.sign*(scope?1.55:first?.52:.64)+(b.lift||0);
     cut=b.sign>0&&b.p.y<-2.8&&Math.hypot(b.p.x,b.p.z)<10?-.72:0;
-    if(b.p.y<0&&Math.hypot(b.p.x-62,b.p.z+1)<17)cut=1;
+    if(b.p.y<0&&Math.hypot(b.p.x-248,b.p.z+4)<62)cut=1;
     if(b.sign>0&&Math.hypot(b.p.x+5,b.p.z+2.5)<2.65&&b.p.y>-.2&&b.p.y<8&&!b.fly)
       cut=Math.max(b.p.y+1.16,b.p.y<2.85?2.46:b.p.y<6.25?5.94:9.32);
     if(watchingWind){
@@ -1157,7 +1216,7 @@ function cameraStep(dt){
   }
   // Remove only structural sections between a followed actor and the eye.
   for(const item of flock.items)item.obj.visible=!scope||item.obj.position.distanceToSquared(view.center)>=22;
-  const extent=scope?260:quality==='low'?56:84;
+  const extent=scope?300:quality==='low'?160:245;
   for(const m of garden.parts){
     if(m.userData.dynamic){m.visible=true;continue}
     const sphere=m.geometry.boundingSphere;
@@ -1169,9 +1228,12 @@ function cameraStep(dt){
   }
   if(scope){
     ray.setFromCamera(pointer.set(0,0),camera);
-    const spot=aim.target=landing(ray.ray,player,cut);
-    $('#scope').classList.toggle('valid',!!spot);
-    const text=(bond?'附影 '+Math.ceil(borrowLeft())+' 秒 · ':'')+aim.zoom.toFixed(1)+'× · '+(spot?spot.name+(blinking()?' · 松开瞬移':' · 松开跃进'):'寻找落脚处');
+    const surface=landing(ray.ray,player,cut);
+    const spot=aim.target=blinking()?aimSpace(ray.ray,player,surface,aim.range):surface;
+    const distance=spot?player.p.distanceTo(spot.p):0;
+    const wait=Math.max(0,chargeTime(distance)-aim.elapsed);
+    $('#scope').classList.toggle('valid',!!spot&&(!blinking()||!wait));
+    const text=blinking()?(spot?spot.name+' · '+Math.round(distance)+' 米 · '+(wait?'建立中 '+wait.toFixed(1)+'s':'松开跨越'):'无有效落点'):(bond?'附影 '+Math.ceil(borrowLeft())+' 秒 · ':'')+aim.zoom.toFixed(1)+'× · '+(spot?spot.name+(blinking()?' · 松开瞬移':' · 松开跃进'):'寻找落脚处');
     if($('#scope output').textContent!==text)$('#scope output').textContent=text;
   }
   if(selected&&!eye){
@@ -1244,17 +1306,25 @@ export function gameBridge(events){
  match=events
  return {
   scene,camera,flock,view,keys,
+  get attached(){return !!bond},
+  status(){
+    if(!player)return '';
+    if(blinking())return '短闪 '+shortRange(player).toFixed(1)+'m · 跨越 '+Math.floor(longRange(player))+'m · R '+(flock.seal.remaining?'回锚 '+Math.ceil(flock.seal.remaining)+'s':'设锚');
+    if(windy())return player.windCd>0?'风冲 '+player.windCd.toFixed(1)+'s':'风冲就绪';
+    if(gilded())return player.launch?'弹射 '+player.launch.speed+'m/s':'空格踏金';
+    return '';
+  },
   get actor(){return player},get target(){return aim?.target?.p},get eye(){return first&&!high},
   quality(q){quality=q;resize()},
   night(on){garden.palette(on?"night":"mist",state.settings.fog??.5)},
   stop(){clearKeys();if(player)player.vel.set(0,0,0)},
   unlock(){mouse.unlock()},
-  home(){leave();view.center.set(-77,-2,19);view.target.copy(view.center);view.angle=.33;view.dist=view.r=24;view.yaw=.74},
+  home(){leave();view.center.set(-308,-2,76);view.target.copy(view.center);view.angle=.33;view.dist=view.r=46;view.yaw=.74},
   select(g,p){
    const b=flock.blobs.find(b=>!b.pet&&b.d.gift===g&&b.sign===1)||flock.blobs.find(b=>!b.pet&&b.d.gift===g)
    if(!b)return
-   endBorrow();follow(b,true);b.sign=1;b.fly=b.swim=b.boat=b.shading=false;b.vel.set(0,0,0);b.p.copy(p);view.center.copy(p);view.target.copy(p)
+   clearKeys();flock.seal.clearMark();endBorrow();follow(b,true);b.sign=1;b.fly=b.swim=b.boat=b.shading=false;b.vel.set(0,0,0);b.p.copy(p);view.center.copy(p);view.target.copy(p)
   },
-  warp(p){clearKeys();flock.metal.reset();player.sign=1;player.vel.set(0,0,0);player.p.copy(p);player.fly=player.boat=player.flowing=player.metalJump=false;player.waterJumps=player.jet=0;view.center.copy(p);view.target.copy(p)}
+  warp(p){clearKeys();flock.seal.clearMark();player.launch=player.windRush=null;player.chain=player.foldDebt=player.chainLeft=0;flock.metal.reset();player.sign=1;player.vel.set(0,0,0);player.p.copy(p);player.fly=player.boat=player.flowing=player.metalJump=false;player.waterJumps=player.jet=0;view.center.copy(p);view.target.copy(p)}
  }
 }

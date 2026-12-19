@@ -71,7 +71,7 @@ export function painting(renderer,scene,camera){
   };
 }
 
-const dyes={'普通':0x45504b,'御风':0x288675,'御金':0xd59023,'遁影':0x321844,'御水':0x167f9a,'缩地':0x9c3528};
+const dyes={'普通':0x45504b,'御风':0x288675,'御金':0xd59023,'遁影':0x321844,'御水':0x167f9a,'空间':0x9c3528};
 // Each stamp has a world transform and its own lifetime. The wet rim, broken
 // bristles and flecks are evaluated in stamp space, never in camera space.
 export function brushwork(scene){
@@ -144,7 +144,7 @@ export function brushwork(scene){
       if(!old)continue;
       const diff=p.clone().sub(old.p),d=diff.length(),speed=d/dt;
       const life=hero?fade:Math.min(1.4,fade*.62);
-      if(hero&&b.d.gift==='缩地'&&b.cast>0&&d>1.1){
+      if(hero&&b.d.gift==='空间'&&b.cast>0&&d>1.1){
         bloom(old.p,c,keep,life,true);bloom(p,c,keep,life,true);continue;
       }
       if(d>5||d>dt*66)continue;

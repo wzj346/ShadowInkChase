@@ -47,7 +47,7 @@ export function buildSea(scene){
           col=mix(col,texture2D(reflection,uv).rgb,.37+.25*fres);
         }
         col+=vec3(.7,.8,.77)*(.56*edge+ring*.83+.5*smoothstep(1.8,2.,ripple));
-        col=mix(col,vec3(.74,.8,.76),smoothstep(48.,148.,distance(cameraPosition,point)));
+        col=mix(col,vec3(.74,.8,.76),smoothstep(160.,365.,distance(cameraPosition,point)));
         gl_FragColor=vec4(col*mix(vec3(1.),vec3(.09,.18,.32),night),.68+.25*fres);
         #include <colorspace_fragment>
       }`
@@ -101,7 +101,7 @@ export function buildSea(scene){
   return {update(t,camera,player,target,low,night,inspect){
     const under=inspect||player?.p.y<sea-.85||camera.position.y<sea-.1;
     submerged=!!under;
-    const extent=low?113:157;
+    const extent=low?340:465;
     for(const {tile,x,z} of tiles){
       tile.visible=Math.hypot(x-target.x,z-target.z)<extent;
       if(tile.children[1])tile.children[1].visible=!under;

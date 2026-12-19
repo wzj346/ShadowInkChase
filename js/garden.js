@@ -3,7 +3,7 @@ import {outer} from './frontier.js';
 import {trunk} from './shadow.js';
 import {buildValleys} from './valleys.js';
 import * as T from 'three';
-import {v,bridges,docks,pillars,obstacle,spring,portals} from './terrain.js';
+import {registerRoof,v,bridges,docks,pillars,obstacle,spring,portals} from './terrain.js';
 const PI=Math.PI, TAU=PI*2, up=v(0,1,0);
 function texture(size,draw,h=size){
   const c=document.createElement('canvas');c.width=size;c.height=h;
@@ -270,8 +270,8 @@ export function buildGarden(scene) {
   }
   chunk('庭院');
   tree(1.35,0,-4.55,1,maple);chunk('古树');
-  isle(-14,4,-3,3.1,5.4,0xa2ab7b);
-  tree(-14.7,4,-4.1,.54,jade);lantern(-13,6.5,-3);
+  isle(-20,4,-3,3.1,5.4,0xa2ab7b);
+  tree(-20.7,4,-4.1,.54,jade);lantern(-19,6.5,-3);
   for(let i=0;i<7;i++)boulder(-15+rand()*2,4,-5+rand(),.68,1.5);
   chunk('松风台');
   // The reverse side of the moon island is a second, inverted garden.
@@ -313,6 +313,7 @@ export function buildGarden(scene) {
   }
   chunk('月门');
   function roof(x,y,z,r,h,sign=1){
+    if(sign>0)registerRoof(x,y,z,r,r,h);
     // Slightly swept eaves and radiating tile ribs.
     const p=(a,u,k)=>{
       const dx=[1,u,-1,-u][k],dz=[u,-1,-u,1][k];
@@ -338,6 +339,10 @@ export function buildGarden(scene) {
   function pavilion(x,y,z,r,h,sign=1){
     for(const dx of [-1,1])for(const dz of [-1,1]){
       const X=x+dx*r,Z=z+dz*r;
+      if(sign>0&&r>=4){
+        trunk(X,Z,.21,y,y+h);
+        obstacle(X,Z,.21,y,y+h);
+      }
       block(X,y+sign*h*.5,Z,.21,h,.21,red);
       block(X,y+sign*.17,Z,.38,.34,.38,0x625c50);
       block(X,y+sign*(h-.27),Z,.48,.17,.48,trim);
@@ -350,10 +355,10 @@ export function buildGarden(scene) {
     }
   }
   for(let j=0;j<3;j++){
-    const x=-5,y=j*3.4,z=-2.5,r=1.94-j*.15;
+    const x=-5,y=j*3.4,z=-2.5,r=4.5-j*.25;
     if(j>0){
-      disk(x,y,z,j===1?2.7:2.5,0xc08654);
-      pole(v(x,y-.19,z),v(x,y-.01,z),j===1?2.7:2.5,wood);
+      disk(x,y,z,j===1?7.5:7,0xc08654);
+      pole(v(x,y-.19,z),v(x,y-.01,z),j===1?7.5:7,wood);
     }
     pavilion(x,y,z,r,2.76);
     for(let i=-8;i<=8;i++)block(x+i*r/8,y+1.24,z-r,.06,2.5,.1,wood);
@@ -377,7 +382,7 @@ export function buildGarden(scene) {
   softShadow(-5,0,-2.5,4.5);
   pavilion(13.5,2.1,-4.35,1.25,2.46,-1);roof(13.5,-.36,-4.35,1.89,1.15,-1);
   chunk('倒阁');
-  for(const [x,y,z,r] of [[4,4,-3,2.35],[-11.5,-2.6,6,1.28]]){
+  for(const [x,y,z,r] of [[5.5,4,-3,2.35],[-11.5,-2.6,6,1.28]]){
     pole(v(x,y-.32,z),v(x,y-.015,z),r*.94,wood,r);
     disk(x,y,z,r,0xbf905d);
     for(let k=0;k<18;k++){
@@ -385,12 +390,12 @@ export function buildGarden(scene) {
       pole(v(x,y+.007,z),v(x+r*Math.cos(a),y+.007,z+r*Math.sin(a)),.014,wood);
     }
   }
-  pole(v(1.2,1,-4),v(4,3.8,-3),.44,wood,.31);
+  pole(v(1.2,1,-4),v(5.5,3.8,-3),.44,wood,.31);
   pole(v(-11.5,-2.85,6),v(-6.25,-5.9,4.4),.26,wood);
   chunk('木台');
   for(const {a,b,w,len,ux,uz,id,from,to} of bridges){
     if(outer.has(from.id)||outer.has(to.id)){
-      const n=v(-uz*1.5,0,ux*1.5);
+      const n=v(-uz*w/2,0,ux*w/2);
       const marine=Math.min(a.y,b.y)<-12;
       const tint=marine?0x90b5ac:Math.max(a.y,b.y)>12?0x9ea796:0xc99e74;
       const count=Math.ceil(len/2);
@@ -405,7 +410,7 @@ export function buildGarden(scene) {
       }
       const bridge=chunk('长道'+id);bridge.userData.outer=true;continue;
     }
-    const count=Math.ceil(len/(w===3?.44:.27)),yaw=-Math.atan2(uz,ux);
+    const count=Math.ceil(len/(w===6?1.25:.27)),yaw=-Math.atan2(uz,ux);
     function edge(k,s,h){
       return a.clone().lerp(b,k).add(v(-uz*s*w*.49,h,ux*s*w*.49));
     }
@@ -414,7 +419,7 @@ export function buildGarden(scene) {
       block(p.x,p.y-.05,p.z,len/count+.007,.24,w,pick([0xbe8655,0xb07c4a,0xc28d5d,0xb38057]),yaw);
     }
     for(const side of [-1,1]){
-      const n=Math.ceil(len/(w===3?2.5:1.55));
+      const n=Math.ceil(len/(w===6?5:1.55));
       pole(edge(0,side,-.15),edge(1,side,-.15),.092,wood);
       for(let j=0;j<=n;j++){
         const p=edge(j/n,side,.63);
@@ -531,7 +536,7 @@ export function buildGarden(scene) {
     night=name==='night';
     const line=name==='line';
     scene.background=new T.Color(night?0x182739:line?0xf8f8ef:0xe2e5d9);
-    scene.fog=new T.FogExp2(night?0x213550:line?0xf3f3eb:0xf0efe6,.004+fog*.011);
+    scene.fog=new T.FogExp2(night?0x213550:line?0xf3f3eb:0xf0efe6,.0016+fog*.004);
     sky.material.color.set(night?0x304365:line?0xfffbf8:0xffffff);
     sun.material.color.set(night?0xffefbc:0xbe5640);
     ambient.intensity=night?1.42:1.92;key.intensity=night?1.45:2.2;

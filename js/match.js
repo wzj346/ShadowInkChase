@@ -1,7 +1,7 @@
-import {regions,obstacles,v,pushOut,ground,nodes,route,nearest as nearNode} from './terrain.js'
-import {tierSpeed} from './speed.js'
+import {regions,crossesDeck,obstacles,v,pushOut,ground,nodes,route,nearest as nearNode} from './terrain.js'
+import {speedFor,pursuitBonus} from './speed.js'
 import {landY,sea} from './frontier.js'
-export const gifts=['御金','御风','御水','遁影','缩地']
+export const gifts=['御金','御风','御水','遁影','空间']
 export const colors=['#e7b346','#6adcb3','#56bef6','#bd87ee','#d88753']
 export const spots=regions.map(([id,x,y,z,r,name])=>{
   const a=v(x+3,y,z+3);pushOut(a,1)
@@ -19,9 +19,9 @@ export const exploring=s=>s?.phase==='探索'
 export const playing=s=>exploring(s)||['练习','常规','撤离'].includes(s.phase)
 export const instantTravel=s=>exploring(s)||s.phase==='练习'
 export const enemies=(s,p)=>s.ps.filter(q=>p.h!==q.h&&active(q))
-export function warp(p,a){Object.assign(p,pos(a));p.warp++;p.jump=null;p.fly=p.lotus=p.dashing=p.shade=false;p.aim=null}
+export function warp(p,a){Object.assign(p,pos(a));p.warp++;p.jump=null;p.fly=p.lotus=p.dashing=p.shade=p.windRush=p.attached=false;p.sample=null;p.aim=null}
 export function create(users,ai=1,hard=false){
- const ps=[...users,...Array.from({length:ai},(_,i)=>({id:'@ai'+i,name:'墨卫'+(i+1),ai:true,h:true}))].map((u,i)=>({...u,...pos(land.find(a=>a.id==='town')),h:!!u.h,x:-74+i*.55,g:i%5,warp:1,hits:0,cd:0,immune:0,lock:0,seal:0,exit:0,score:0,saves:0,assist:0,hunts:0,blocks:0,guard:0,chase:0,finalHits:0,temper:pick(['巡逻','追猎','拦截','侦察','伏击']),dir:{x:0,y:0,z:1}}))
+ const ps=[...users,...Array.from({length:ai},(_,i)=>({id:'@ai'+i,name:'墨卫'+(i+1),ai:true,h:true}))].map((u,i)=>({...u,...pos(land.find(a=>a.id==='town')),h:!!u.h,x:nodes.town.p.x+3+i*.55,g:i%5,warp:1,hits:0,cd:0,immune:0,lock:0,seal:0,exit:0,score:0,saves:0,assist:0,hunts:0,blocks:0,guard:0,chase:0,finalHits:0,temper:pick(['巡逻','追猎','拦截','侦察','伏击']),dir:{x:0,y:0,z:1}}))
  const n=ps.filter(p=>!p.h).length
  return {seed:Math.floor(Math.random()*10000),ps,n,hard,phase:'练习',left:120,t:0,clock:Math.random()*1200,limit:n===1?35:n*30,target:n*60,red:0,green:0,jobs:[],doors:[],marks:[],pause:0,bank:300,events:[],uid:0,loot:[],refills:[],pulse:0,noticeTime:0}
 }
@@ -86,11 +86,21 @@ function assign(s){
   }
  }
 }
+// Keep a match's objectives near each other, without restricting travel.
+export function activityZone(count){
+ const size=count<=3?500:count<=5?900:count<=8?1400:Infinity
+ const candidates=shuffle(land).map(c=>land.filter(a=>Math.max(Math.abs(a.x-c.x),Math.abs(a.z-c.z))<=size/2))
+ const pool=candidates.find(list=>list.length>=count+3)||candidates.sort((a,b)=>b.length-a.length)[0]
+ return pool.map(a=>a.id)
+}
+const zone=s=>s.zone?land.filter(a=>s.zone.includes(a.id)):land
 export function spawn(s,p,again=false){
  const count=s.ps.length,k=count<=3?0:count<=5?1:count<=8?2:3
  const opp=s.ps.filter(q=>q.h!==p.h&&!q.out&&(again||q.spawned))
  const mates=s.ps.filter(q=>q!==p&&q.h===p.h&&q.spawned&&!q.out)
- const options=shuffle(land).filter(a=>opp.every(q=>dist(a,q)>=(again?100:[200,150,120,100][k]))&&(again?dist(p,a)>=80:mates.every(q=>dist(a,q)>=[50,40,30,20][k])))
+ const valid=a=>opp.every(q=>dist(a,q)>=(again?100:[200,150,120,100][k]))&&(again?dist(p,a)>=80:mates.every(q=>dist(a,q)>=[50,40,30,20][k]))
+ const local=shuffle(zone(s)).filter(valid)
+ const options=local.length?local:shuffle(land).filter(valid)
  const near=options.filter(a=>[...mates,...s.jobs].some(q=>dist(a,q)<80))
  const a=pick(again&&near.length?near:options)
  if(!a){p.seal=.5;return false}
@@ -102,25 +112,30 @@ function job(s,at){
  const size=r<.6?1:r<.85?2:r<.95?3:4
  const kind=size>live||!s.jobs.some(j=>j.need===1)?1:size
  const special=!at&&Math.random()<(s.red/s.limit>s.green/s.target?.15:.06)
- const i=special?30+Math.floor(Math.random()*6):kind===1?Math.floor(Math.random()*18):kind===2?18+Math.floor(Math.random()*6):kind===3?24+Math.floor(Math.random()*5):29
+ const pool=zone(s)
+ let i=special?30+Math.floor(Math.random()*6):kind===1?Math.floor(Math.random()*18):kind===2?18+Math.floor(Math.random()*6):kind===3?24+Math.floor(Math.random()*5):29
  const need=kind===4?live:kind,d=Math.floor(Math.random()*3)
+ const fixed={1:'coral',2:'snow',30:'aurora',31:'palace'}
+ if(fixed[i]&&s.zone&&!s.zone.includes(fixed[i])&&s.ps.length<9)i=special?32:0
+ if(i===34&&!['snow','temple','sword'].every(id=>pool.some(a=>a.id===id)))i=33
+ let a=at||pick(pool)
+ if(fixed[i])a=spots.find(x=>x.id===fixed[i])
  const cargo=i>=12&&i<=17||i===31
- let a=at||pick(land)
- if([1,2,30,31].includes(i))a=spots.find(x=>x.id===({1:'coral',2:'snow',30:'aurora',31:'palace'})[i])
- const eligible=land.filter(b=>b.id!==a.id&&gates.every(g=>dist(g,b)>=[80,150,250][d]))
+ const eligible=pool.filter(b=>b.id!==a.id&&gates.every(g=>dist(g,b)>=[80,150,250][d]))
  const puzzle=i>=6&&i<12
  const j={...a,kind:i,uid:++s.uid,title:names[i],need,points:special?40+10*d:[[5,10,15],[15,20,30],[25,35,45],[35,50,65]][kind-1][d],cargo:cargo&&eligible.length>0,progress:0,origin:a,born:s.t,idle:0,special,seconds:2+d*2,code:puzzle?Array.from({length:d+3},()=>pick(['1','2','3'])).join(''):null}
  if(cargo&&!eligible.length)return job(s)
  if(j.cargo)j.to=pick(eligible)
  if([0,1,3,5,19,22,24,25,26,28,33,34].includes(i)){
   const count=i===33||i===34?3:2
-  j.route=Array.from({length:count},(_,k)=>i===34?land.find(a=>a.id===['snow','temple','sword'][k]):i===33?pick(land):{...a,x:a.x+Math.cos(k*3.14)*6,z:a.z-2})
+  j.route=Array.from({length:count},(_,k)=>i===34?land.find(a=>a.id===['snow','temple','sword'][k]):i===33?pick(pool):{...a,x:a.x+Math.cos(k*3.14)*6,z:a.z-2})
   j.stage=0;j.seconds=1.4
  }
  s.jobs.push(j)
 }
 export function start(s){
  const count=s.ps.length
+ s.zone=activityZone(count)
  phase(s,'常规',(count<=3?10:count<=5?15:count<=8?20:25)*60)
  s.events=[.43,...(Math.random()<.5?[.74]:[])].map((f,i)=>({t:s.left*f,title:i?'万墨归寂':pick(['灵阵共鸣','墨潮涌动'])}))
  for(const p of s.ps)Object.assign(p,{spawned:false,cd:0,lock:0,jump:null,ready:false,markCd:0,frozen:0,reveal:0})
@@ -129,11 +144,12 @@ export function start(s){
   if(shuffle(s.ps).every(p=>spawn(s,p)))break
  }
  const runners=s.ps.filter(p=>!p.h)
- for(const p of runners)job(s,land.slice().sort((a,b)=>dist(a,p)-dist(b,p))[0])
- const spare=shuffle(land.filter(a=>!s.jobs.some(j=>j.id===a.id))).sort((a,b)=>dist(a,runners[0])-dist(b,runners[0]))
+ for(const p of runners)job(s,zone(s).slice().sort((a,b)=>dist(a,p)-dist(b,p))[0])
+ const spare=shuffle(zone(s).filter(a=>!s.jobs.some(j=>j.id===a.id))).sort((a,b)=>dist(a,runners[0])-dist(b,runners[0]))
  job(s,spare[0]);job(s,spare[1]);scatter(s)
 }
 export function clearLine(a,b){
+ if(crossesDeck(a,b))return false
  for(let i=1;i<12;i++){
   const t=i/12,x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t+.55,z=a.z+(b.z-a.z)*t
   if(landY(x,z)>y||obstacles.some(o=>y>o.base&&y<o.top&&Math.hypot(o.x-x,o.z-z)<o.r))return false
@@ -147,14 +163,19 @@ export function airborne(p){
  return p.y-Math.max(sea,landY(p.x,p.z),support?.y??-Infinity)>(p.fly?.3:2.5)
 }
 export const GROUND_RADIUS=4,AIR_RADIUS=6
-export const radius=p=>airborne(p)?AIR_RADIUS:GROUND_RADIUS
-export const canCatch=p=>p.h&&active(p)&&!p.cd&&!p.lock&&!p.frozen&&!p.shade&&!p.dashing&&!p.jump
+export function radius(p){
+ if(p.shade||p.dashing)return 3
+ if(p.windRush)return 4
+ if(p.g===2&&p.y<sea-.85)return 5
+ return airborne(p)?AIR_RADIUS:GROUND_RADIUS
+}
+export const canCatch=p=>p.h&&active(p)&&!p.cd&&!p.lock&&!p.frozen&&!p.attached&&!p.jump
 // During a fast fly-by, check closest relative approach between samples.
 // Warp, immunity, cooldown and disabled states explicitly break the sweep.
 function contact(p,q,r){
  if(dist(p,q)<=r&&clearLine(p,q))return true
  const a=p.sample,b=q.sample
- if(!a?.can||!b?.valid||a.warp!==p.warp||b.warp!==q.warp||(!p.fly&&!q.fly&&!p.lotus&&!q.lotus&&!q.shade))return false
+ if(!a?.can||!b?.valid||a.warp!==p.warp||b.warp!==q.warp)return false
  const start=v().subVectors(a,b),delta=v().subVectors(p,q).sub(start)
  const t=-start.dot(delta)/delta.lengthSq()
  if(!(t>0&&t<1))return false
@@ -320,11 +341,12 @@ function bot(s,p,dt){
    const post=s.hard&&p.temper==='伏击'&&s.ps.find(x=>x.seal)
    const mark=s.marks.find(m=>m.h)
    const power=s.loot.find(x=>charms[x.type].hunterOwned===p.h&&dist(p,x)<45)
-   const a=post||mark||power||pick(goals)||pick(land)
+   const a=post||mark||power||pick(goals)||pick(zone(s))
    p.dest={...pos(a),x:a.x+Math.random()*14-7};p.until=s.t+32
   }
  }
- p.fast=!!p.seek||(!p.h&&!!nearest.length&&dist(nearest[0],p)<35)
+ p.fly=p.g===1;p.shade=p.g===3&&!!p.seek
+ p.fast=!!p.seek||!!(p.ai&&p.dest&&dist(p,p.dest)>50)||(!p.h&&!!nearest.length&&dist(nearest[0],p)<35)
  let a=p.seek||p.dest
  if(!a)return
  if(p.ai&&p.g!==1&&dist(a,p)>18){
@@ -337,10 +359,11 @@ function bot(s,p,dt){
  }
  const u=v().subVectors(a,p),d=u.length()
  if(d<1)return
- const b=v().copy(p).addScaledVector(u.normalize(),Math.min(d,dt*tierSpeed(p,p.fast,p.fly)))
+ const mode={p,d:{gift:gifts[p.g]},swim:p.y<sea-.1,shading:p.shade,fly:p.fly,pursuing:p.pursuing,bonus:p.bonus}
+ const b=v().copy(p).addScaledVector(u.normalize(),Math.min(d,dt*speedFor(mode,p.fast,sea)))
  const floor=ground(b,1,1.2)
  if(p.g!==1&&floor&&Math.abs(floor.y-p.y)<1.5)b.y=floor.y
- b.y=Math.max(landY(b.x,b.z),b.y,a.y<sea? -26:sea)
+ b.y=Math.max(landY(b.x,b.z),b.y,a.y<sea? -205:sea)
  pushOut(b,1)
  Object.assign(p,pos(b))
 }
@@ -401,7 +424,7 @@ export function tick(s,dt){
  if(!playing(s))return
  s.marks=s.marks.filter(m=>(m.life-=dt)>0)
  for(const p of s.ps){
-  p.pursuing=false
+  p.pursuing=false;p.bonus=0
   p.frozen=Math.max(0,(p.frozen||0)-dt)
   p.reveal=Math.max(0,(p.reveal||0)-dt)
  }
@@ -426,8 +449,8 @@ export function tick(s,dt){
   }
   if(p.frozen)continue
   if(p.h&&s.phase!=='练习'){
-   const near=enemies(s,p).find(q=>!q.immune&&dist(q,p)<20&&clearLine(p,q))
-   if(near){p.pursuing=true;p.chase+=dt;near.chase+=dt}
+   const near=enemies(s,p).filter(q=>!q.immune&&dist(q,p)<30&&clearLine(p,q)).sort((a,b)=>dist(a,p)-dist(b,p))[0]
+   if(near){p.pursuing=true;p.bonus=pursuitBonus(dist(near,p));p.chase+=dt;near.chase+=dt}
   }
   if(p.ai||p.away&&Date.now()-p.away>5000)bot(s,p,dt)
   if(!p.last||dist(p,p.last)>.25){p.last=pos(p);p.still=0}else p.still+=dt

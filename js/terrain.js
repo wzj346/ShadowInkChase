@@ -1,4 +1,4 @@
-import {frontier,routes,outer,heights,unit,cols,rows,landY,sea,limitX,limitZ} from './frontier.js';
+import {worldRegion,frontier,routes,outer,heights,unit,cols,rows,landY,sea,limitX,limitZ} from './frontier.js';
 // Positions are foot coordinates. A deck and a cave may share the same x,z.
 import {Vector3} from 'three';
 export const v = (x=0,y=0,z=0) => new Vector3(x,y,z);
@@ -14,13 +14,13 @@ function deck(id,x,y,z,r,name,sign=1) {
   decks.push({...n,r,name,sign});
 }
 deck('home',0,0,0,8.6,'栖墨庭');
-deck('hall',-5,3.4,-2.5,2.7,'听风阁 · 二层');
-deck('tower',-5,6.8,-2.5,2.5,'听风阁 · 三层');
-deck('tree',4,4,-3,2.35,'树上茶台');
+deck('hall',-5,3.4,-2.5,7.5,'听风阁 · 二层');
+deck('tower',-5,6.8,-2.5,7,'听风阁 · 三层');
+deck('tree',5.5,4,-3,2.35,'树上茶台');
 deck('gate',13.5,6,-3,3.85,'月门浮岛');
 deck('cave',0,-5.8,1.3,7.9,'伏泉洞');
 deck('turn',-11.5,-2.6,6,1.28,'临渊台');
-deck('west',-14,4,-3,3.1,'松风台');
+deck('west',-20,4,-3,3.1,'松风台');
 deck('under',13.5,2.1,-3,3.25,'倒悬庭',-1);
 node('step',5.4,0,3.7);
 node('north',-5,0,-2.5);
@@ -46,7 +46,7 @@ link('hall','tree',1.75);link('tree','step',2.15);link('tree','gate',1.95);
 link('west','tower',1.85);link('out','turn',2.1);link('turn','in',2.1);
 link('in','cave');link('in','well');link('well','cave');
 // Outer valleys and sky roads share the home graph. Lengths are world units.
-export const regions=[
+const valleys=[
   ['bamboo',-42,3,-14,12,'听竹谷','竹径穿过山腹，往北是雪线。'],
   ['ruin',-74,-2,-21,13,'石隐林','穿过古老的石阵，向南下到灯市。'],
   ['town',-77,-4,19,15,'枕河镇','沿着灯火和白墙，找小镇中央的长街。'],
@@ -67,8 +67,8 @@ export const regions=[
   ['reed',15,-6,30,10,'芦花洲','半岛向北有一条路，径直回到伏泉洞。'],
   ['lotusLake',-4,-9,60,15,'千叶莲湖','莲叶浮在水面上，走到花心试试。'],
   ['mirror',33,-3,64,13,'镜月湾','穿过山海相映的月环，回到高处的天宫。'],
-  ...frontier,
 ];
+export const regions=[...valleys.map(worldRegion),...frontier];
 for(const [id,x,y,z,r,name] of regions){
   deck(id,x,y,z,r,name);nodes[id].remote=true;
 }
@@ -80,7 +80,7 @@ export const roads=[
   ['reed','lotusLake'],['lotusLake','mirror'],['mirror','reef'],['ferry','lotusLake'],
   ...routes,
 ];
-for(const [a,b] of roads)link(a,b,3);
+for(const [a,b] of roads)link(a,b,6);
 export const springs=[spring,nodes.lotusLake.p,nodes.steps.p];
 export const portals=[
   {from:'gate',to:'under',sign:1},{from:'under',to:'gate',sign:-1},
@@ -116,11 +116,11 @@ for(const {a,b,w,len,ux,uz,from,to,deck} of [...bridges,...docks]){
       const x=i*unit-limitX-a.x,z=j*unit-limitZ-a.z,d=x*ux+z*uz;
       if(d< -pad||d>len+pad||Math.abs(x*uz-z*ux)>pad)continue;
       const q=j*cols+i;
-      heights[q]=Math.min(heights[q],a.y+(b.y-a.y)*d/len-.075);
+      heights[q]=Math.min(heights[q],a.y+(b.y-a.y)*d/len-(deck ? .95 : .075));
     }
 }
 export const pillars=[[-5.8,1.2,1.3],[-3,-3.4,1.45],[2,-3,1.55],[5.9,1.8,1.22]];
-export const trunks=[[1.35,-4.55,1.05],[-14.7,-4.1,.55],[15.8,-4.4,.45]];
+export const trunks=[[1.35,-4.55,1.05],[-20.7,-4.1,.55],[15.8,-4.4,.45]];
 export function obstacle(x,z,r,base,top){obstacles.push({x,z,r,base,top})}
 pillars.forEach(([x,z,r])=>obstacle(x,z,r,-5.8,0));
 trunks.forEach(([x,z,r],i)=>obstacle(x,z,r,[0,4,6][i],i?9:9.6));
@@ -133,6 +133,12 @@ export function pushOut(p,sign=1){
   }
 }
 export function heightAt(s,x,z,margin=0){
+  if(s.roof){
+    const dx=Math.abs(x-s.p.x)/s.w,dz=Math.abs(z-s.p.z)/s.d;
+    if(dx>1+margin/s.w||dz>1+margin/s.d)return null;
+    if(s.gable)return s.p.y+s.h*(1-dz);
+    return s.p.y+s.h*Math.abs(1-Math.max(dx,dz))**1.8+.49*Math.min(dx,dz)**3;
+  }
   if(s.r)return (x-s.p.x)**2+(z-s.p.z)**2 <= (s.r+margin)**2?s.p.y:null;
   const dx=x-s.a.x,dz=z-s.a.z,d=dx*s.ux+dz*s.uz;
   if(d<(s.dock?-.65:-.04)||d>s.len+.04||Math.abs(dx*s.uz-dz*s.ux)>s.w*.5+margin)return null;
@@ -141,13 +147,39 @@ export function heightAt(s,x,z,margin=0){
 export const floors=[...decks,...bridges,...docks];
 // A bridge and everything above/below it share a horizontal bucket.
 const buckets=new Map(),cell=x=>Math.floor(x/10),key=(x,z)=>x*1024+z;
-for(const s of floors){
-  const a=s.p||s.a,b=s.p||s.b,r=(s.r||s.w)+.3;
+function indexFloor(s){
+  const a=s.p||s.a,b=s.p||s.b,r=(s.roof?Math.max(s.w,s.d):s.r||s.w)+.3;
   for(let x=cell(Math.min(a.x,b.x)-r);x<=cell(Math.max(a.x,b.x)+r);x++)
     for(let z=cell(Math.min(a.z,b.z)-r);z<=cell(Math.max(a.z,b.z)+r);z++){
       const k=key(x,z);if(!buckets.has(k))buckets.set(k,[]);
       buckets.get(k).push(s);
     }
+}
+floors.forEach(indexFloor);
+export const rooftops=[];
+export function registerRoof(x,y,z,w,d,h,gable=false){
+  const s={roof:true,wild:true,gable,p:v(x,y,z),w,d,h,sign:1,name:'屋顶'};
+  rooftops.push(s);indexFloor(s);
+}
+export function overheadAt(p){
+  return (buckets.get(key(cell(p.x),cell(p.z)))||[]).find(s=>{
+    if(!s.roof&&(!s.from||s.lift))return false;
+    const y=heightAt(s,p.x,p.z);
+    return y!==null&&Math.abs(y-p.y)<.4;
+  });
+}
+export function crossesDeck(a,b){
+  const dy=b.y-a.y;
+  if(Math.abs(dy)<.05)return false;
+  const x=(a.x+b.x)/2,z=(a.z+b.z)/2;
+  for(const s of buckets.get(key(cell(x),cell(z)))||[]){
+    if(!s.roof&&!s.from)continue;
+    const y=heightAt(s,x,z);
+    if(y===null)continue;
+    const ya=heightAt(s,a.x,a.z)??y,yb=heightAt(s,b.x,b.z)??y;
+    if((a.y+.55-ya)*(b.y+.55-yb)<0)return true;
+  }
+  return false;
 }
 const coast={wild:true,name:'山野'},deep={wild:true,name:'海床'};
 export function ground(p,sign=1,reach=.26){
@@ -161,7 +193,7 @@ export function ground(p,sign=1,reach=.26){
     // The coast extends into the inner sea. Keep its dry slopes walkable
     // across the tile boundary without filling the void below sky islands.
     const y=landY(p.x,p.z);
-    if(y<=p.y+reach&&(y>=sea-.38||Math.abs(p.x)>94||Math.abs(p.z)>78))
+    if(y<=p.y+reach&&(y>=sea-.38||Math.abs(p.x)>376||Math.abs(p.z)>312))
       return {s:y<sea?deep:coast,y};
   }
   return best;
