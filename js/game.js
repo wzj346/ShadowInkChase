@@ -1,7 +1,7 @@
 import {season} from './season.js'
 import {result as rankings,radar as chart} from './score.js'
 import * as T from 'three'
-import {NORMAL_SPEED,FAST_SPEED} from './speed.js'
+import {NORMAL_SPEED,FAST_SPEED,PURSUIT_RATE} from './speed.js'
 import {guided,OPEN_SECONDS,EXIT_SECONDS,gifts,colors,spots,gates,openGate,active,playing,newPractice,exploring,exploreRoom,instantTravel,markLabels,act,tick,dist,radius,canCatch,GROUND_RADIUS,AIR_RADIUS} from './match.js'
 import {limitX,limitZ} from './frontier.js'
 import {giftGuide} from './flock.js'
@@ -55,7 +55,7 @@ export function launch(scene){
    if(!b.actor)return
    if(p.warp!==warp){b.warp(p);warp=p.warp}
    const a=b.actor
-   a.pursuing=!!p.pursuing;a.bonus=p.bonus;a.paused=!!s.pause;a.free=p.free
+   a.pursuing=!!p.pursuing;a.paused=!!s.pause;a.free=p.free
    if(!movable())a.p.copy(p)
    if(p.free)a.cool=0
    if((p.frozen||p.seal)&&!held){b.stop();b.flock.metal.reset();held=true}
@@ -206,7 +206,7 @@ export function launch(scene){
   ${gifts.map(x=>'<p><b>'+x+'</b>　'+giftGuide[x]+'</p>').join('')}${btn('back','返回')}`)
   show(`<h2>山海行旅指南</h2><p>W 前进，A / D 转向，S 掉头，Tab 切换操控方式。空格上升，C 下降或下潜。${speedHelp}。Z 切换视角，X 俯瞰。Alt 释放鼠标。</p>
  <p>逃跑者靠近青色任务光圈，按住 E，符文题按 1～3。做任务和携宝时都可以使用天赋。红色箭头指向抓捕者。抓捕者自动抓取球内最近一人，地面半径 ${GROUND_RADIUS} 米，腾空后 ${AIR_RADIUS} 米。成功后冷却 5 秒。三次被捕即淘汰。</p>
- <p>碰到己方道具自动使用，碰到敌方道具自动摧毁。地图上「毁」代表敌方道具。抓捕方的金色「眼」显露逃跑者 6 秒，紫色「逃」定住逃跑方 2 秒。逃跑方的碧色「猎」定住抓捕方 2 秒。</p><p>M 世界图，N 切换小地图和司南，G 标记，T 技能说明，Esc 菜单。抓捕者在 30 / 20 / 10 米内追逐无遮挡、无保护的目标时，持续移动分别加速 1 / 2 / 3 米每秒。化影与弹射抓捕半径 3 米，风冲 4 米，御水深潜 5 米。最终阶段在金色撤离区开启灵门 3 秒，提前离开保留 70% 进度。金光接引后可离开，躲过追捕 2 秒即可撤离。</p>
+ <p>碰到己方道具自动使用，碰到敌方道具自动摧毁。地图上「毁」代表敌方道具。抓捕方的金色「眼」显露逃跑者 6 秒，紫色「逃」定住逃跑方 2 秒。逃跑方的碧色「猎」定住抓捕方 2 秒。</p><p>M 世界图，N 切换小地图和司南，G 标记，T 技能说明，Esc 菜单。抓捕者在 30 米内追逐无遮挡、无保护的目标时，移速乘 ${PURSUIT_RATE}。化影与弹射抓捕半径 3 米，风冲 4 米，御水深潜 5 米。最终阶段在金色撤离区开启灵门 3 秒，提前离开保留 70% 进度。金光接引后可离开，躲过追捕 2 秒即可撤离。</p>
  ${gifts.map(x=>'<p><b>'+x+'</b>　'+giftGuide[x]+'</p>').join('')}${btn('back','返回')}`)}
  function close(){dialog=bind='';if(!s)home();else{show('');last='';refresh()}}
  function menu(){
@@ -312,7 +312,7 @@ export function launch(scene){
     p?.out||!p?'观战 · '+esc(q.name)+' '+btn('watch','下一位'):`
     ${prep?'<div>'+gifts.map((g,i)=>btn('gift:'+i,g,i===p.g)).join('')+btn('rolePractice',team(p)+' ⇄')+btn('free','冷却 '+(p.free?'关':'开'))+btn('town','回村')+btn('finish',p.ready?'已准备':'练习完毕',true)+'</div>':''}
     ${closest?.code&&!p.h?'依次按 '+closest.code.split('').join(' · ')+'　已完成 '+Math.round(closest.code.length*closest.progress):''}
-    ${p.pursuing?'追逐 +'+p.bonus+' m/s　':''}${p.h?'自动抓捕 · '+radius(p)+' m　'+(p.cd?Math.ceil(p.cd)+'s':canCatch(p)?'就绪':'暂停'):'红标 · 抓捕者'}　Q ${gifts[q.g]} ${b.status()}　E 交互　G 标记　Esc 菜单
+    ${p.pursuing?'追逐 ×'+PURSUIT_RATE+'　':''}${p.h?'自动抓捕 · '+radius(p)+' m　'+(p.cd?Math.ceil(p.cd)+'s':canCatch(p)?'就绪':'暂停'):'红标 · 抓捕者'}　Q ${gifts[q.g]} ${b.status()}　E 交互　G 标记　Esc 菜单
     ${gates.some(g=>dist(p,g)<6)?btn('map',p.gateCd?'传送冷却 '+Math.ceil(p.gateCd):'传送阵'):''}`}</div>`
    const t=document.createElement('template');t.innerHTML=markup
    for(const el of t.content.children){

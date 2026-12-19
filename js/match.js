@@ -1,5 +1,5 @@
 import {regions,crossesDeck,obstacles,v,pushOut,ground,nodes,route,nearest as nearNode} from './terrain.js'
-import {speedFor,pursuitBonus} from './speed.js'
+import {speedFor} from './speed.js'
 import {landY,sea} from './frontier.js'
 export const gifts=['御金','御风','御水','遁影','空间']
 export const colors=['#e7b346','#6adcb3','#56bef6','#bd87ee','#d88753']
@@ -359,7 +359,7 @@ function bot(s,p,dt){
  }
  const u=v().subVectors(a,p),d=u.length()
  if(d<1)return
- const mode={p,d:{gift:gifts[p.g]},swim:p.y<sea-.1,shading:p.shade,fly:p.fly,pursuing:p.pursuing,bonus:p.bonus}
+ const mode={p,d:{gift:gifts[p.g]},swim:p.y<sea-.1,shading:p.shade,fly:p.fly,pursuing:p.pursuing}
  const b=v().copy(p).addScaledVector(u.normalize(),Math.min(d,dt*speedFor(mode,p.fast,sea)))
  const floor=ground(b,1,1.2)
  if(p.g!==1&&floor&&Math.abs(floor.y-p.y)<1.5)b.y=floor.y
@@ -424,7 +424,7 @@ export function tick(s,dt){
  if(!playing(s))return
  s.marks=s.marks.filter(m=>(m.life-=dt)>0)
  for(const p of s.ps){
-  p.pursuing=false;p.bonus=0
+  p.pursuing=false
   p.frozen=Math.max(0,(p.frozen||0)-dt)
   p.reveal=Math.max(0,(p.reveal||0)-dt)
  }
@@ -450,7 +450,7 @@ export function tick(s,dt){
   if(p.frozen)continue
   if(p.h&&s.phase!=='练习'){
    const near=enemies(s,p).filter(q=>!q.immune&&dist(q,p)<30&&clearLine(p,q)).sort((a,b)=>dist(a,p)-dist(b,p))[0]
-   if(near){p.pursuing=true;p.bonus=pursuitBonus(dist(near,p));p.chase+=dt;near.chase+=dt}
+   if(near){p.pursuing=true;p.chase+=dt;near.chase+=dt}
   }
   if(p.ai||p.away&&Date.now()-p.away>5000)bot(s,p,dt)
   if(!p.last||dist(p,p.last)>.25){p.last=pos(p);p.still=0}else p.still+=dt
