@@ -152,9 +152,9 @@ skills.cast(water,null,true);
 tick(water,15);
 const upSpeed=water.vel.y;
 skills.cast(water,null,true);
-assert.equal(water.vel.y,upSpeed,'only one extra jump in midair');
-assert.equal(water.waterJumps,2);
-tick(water,80);
+assert.ok(water.vel.y>upSpeed,'repeated lotus leaps restore upward speed');
+assert.equal(water.waterJumps,3);
+tick(water,110);
 assert.ok(water.floor&&water.cool<=0&&!water.waterJumps);
 water.chainWater=true;
 skills.cast(water,null,true);
@@ -175,7 +175,7 @@ const shade=avatar('遁影');
 assert.equal(travelSpeed(shade,false),4.25);
 skills.cast(shade,null,true);
 assert.equal(travelSpeed(shade,false),14);
-assert.equal(travelSpeed(shade,true),32);
+assert.equal(travelSpeed(shade,true),100);
 tick(shade,100);assert.equal(travelSpeed(shade,false),14);endShadow(shade);assert.equal(travelSpeed(shade,false),4.25);
 const flash=avatar('缩地');
 // No intervening tick, including after the former two-blink limit.
@@ -251,7 +251,12 @@ const spot=landing(rayTo(far),pilot);
 assert.equal(spot.name,'云上天宫');
 assert.ok(spot.p.distanceTo(far)<.01);
 assert.equal(landing(new Ray(pilot.p.clone(),v(0,1,0)),pilot),null);
-assert.ok(rig.dash(pilot,spot));assert.ok(!rig.dash(pilot,spot));advance(40);
+assert.ok(rig.dash(pilot,spot));assert.ok(!rig.dash(pilot,spot));
+for(let i=0;i<170&&rig.moving;i++){
+  const prev=pilot.p.clone()
+  advance(1)
+  assert(Math.hypot(pilot.p.x-prev.x,pilot.p.z-prev.z)<=100*.025+1e-6)
+}
 assert.ok(!rig.moving&&pilot.p.distanceTo(far)<.65);
 assert.equal(rig.count,6);assert.ok(buddy.riding&&buddy.p.distanceTo(pilot.p)<3);
 rig.unload();advance(40);
@@ -281,7 +286,10 @@ for(const bridge of bridges){
       const dir=z.clone().sub(a).setY(0).normalize();
       const pace=travelSpeed(runner,sprint);
       for(let d=0;d<bridge.len;d+=pace*.025){
-        runner.vel.copy(dir).multiplyScalar(pace);run(runner,1);
+        // Stop at the bridge end. A full sprint frame can overshoot by 2.5 m
+        // and deliberately climb a nearby tree on the far bank.
+        const distance=Math.min(pace*.025,bridge.len-d);
+        runner.vel.copy(dir).multiplyScalar(distance/.025);run(runner,1);
         assert.ok(runner.floor&&!runner.cling,bridge.id+' missed a step');
         const along=a.clone().lerp(z,Math.min(1,(d+pace*.025)/bridge.len));
         assert.ok(Math.abs(runner.p.y-along.y)<=.31,bridge.id+' went beneath stairs');
@@ -396,7 +404,7 @@ for(let i=0;i<15;i++)stepInk(null,false);
 assert.equal(stamps.count,0);
 console.log('留墨、关闭伙伴拖尾、清墨和短笔迹消散通过');
 
-// The water store belongs to an actor, not a location or a recycled model.
+// Water stays full on land, underwater and across repeated skill use.
 const waters=createFlock(scene,null),aqua=waters.blobs.find(b=>b.d.gift==='御水');
 const wave=waters.water,drops=()=>wave.count(aqua);
 function setWater(p){
@@ -405,22 +413,22 @@ function setWater(p){
 }
 function wetFrames(n){for(let i=0;i<n;i++)waters.update(.025,clock+=.025,aqua,1,aqua.p)}
 setWater(v(137,sea,13));wetFrames(40);
-assert.equal(drops(),2);assert.ok(aqua.p.y>sea&&aqua.swim);
-setWater(v(137,sea-4,13));wetFrames(40);assert.equal(drops(),6);
+assert.equal(drops(),12);assert.ok(aqua.p.y>sea&&aqua.swim);
+setWater(v(137,sea-4,13));wetFrames(40);assert.equal(drops(),12);
 wetFrames(80);assert.equal(drops(),12);
 setWater(nodes.tea.p);
-for(let i=1;i<=14;i++){
+for(let i=1;i<=32;i++){
   waters.cast(aqua,null,true);
   assert.equal(aqua.waterJumps,i);
-  assert.equal(drops(),Math.min(12,14-i));
+  assert.equal(drops(),12);
   wetFrames(14);
 }
-assert.ok(waters.cast(aqua,null,true).dry);assert.ok(!wave.wave(aqua,v(1,0,0)));
-setWater(nodes.lotusLake.p.clone().add(v(4,0,0)));wetFrames(80);assert.equal(drops(),2);
-wave.flow(aqua,v(1,0,0),true,.025);assert.equal(drops(),1);assert.ok(aqua.flowing);
+assert.equal(drops(),12);
+setWater(nodes.lotusLake.p.clone().add(v(4,0,0)));wetFrames(80);assert.equal(drops(),12);
+wave.flow(aqua,v(1,0,0),true,.025);assert.equal(drops(),12);assert.ok(aqua.flowing);
 wave.flow(aqua,v(),false,.025);
 waters.cast(aqua,null,true);wetFrames(4);
-wave.flow(aqua,v(0,0,1),true,.025);assert.equal(drops(),0);assert.ok(aqua.jet>0);
+wave.flow(aqua,v(0,0,1),true,.025);assert.equal(drops(),12);assert.ok(aqua.jet>0);
 setWater(v(62,-11,10));assert.ok(wave.climb(aqua));wetFrames(85);
 assert.equal(aqua.p.y,6);assert.ok(aqua.floor&&!aqua.climbing);
 setWater(v(137,sea-3,13));wetFrames(120);assert.equal(drops(),12);
@@ -433,14 +441,14 @@ assert.equal(wave.bubble(aqua,pal),'wrap');wetFrames(25);
 assert.ok(pal.p.y>.5&&pal.mode==='bubble');assert.equal(wave.bubble(aqua,pal),'pop');
 assert.equal(pal.mode,'air');pal.p.set(.51,0,3.7);
 waters.toy(v(.45,.4,4.5));const orb=waters.items.at(-1);
-assert.ok(wave.wave(aqua,v(0,0,1)));assert.equal(drops(),6);
+assert.ok(wave.wave(aqua,v(0,0,1)));assert.equal(drops(),12);
 assert.ok(!wave.wave(aqua,v(0,0,1)));wetFrames(6);
 assert.ok(pal.vel.z>7&&orb.vel.z>7&&aqua.p.z>4);
 wetFrames(88);assert.equal(wave.tide,null);
 setWater(v(137,sea,13));assert.ok(wave.wave(aqua,v(0,0,1)));assert.ok(wave.tide.marine);
 wetFrames(15);waters.cast(aqua,null,true);assert.ok(!wave.tide.riding);
 waters.dispose();assert.equal(scene.children.length,0);
-console.log('海面、深海、湖泊蓄水，十四连跳，穿流、出水、逆瀑、水泡和海陆唤潮通过');
+console.log('水珠恒满，踏莲连续 32 跳，穿流、出水、逆瀑、水泡和海陆唤潮通过');
 
 // The travelling companion shares her leader's moves instead of lagging behind.
 const {createCompanion}=await import('./js/companion.js');
@@ -498,3 +506,23 @@ leadStep(shadowGuide,1);
 assert.ok(!peach.pet.distant&&peach.pet.p.distanceTo(shadowGuide.p)<2.5);
 company.dispose();assert.equal(scene.children.length,0);
 console.log('桃花伴侣跟随行走、同步跳跃、飞行、瞬移、化影和围圈蹦通过');
+const {MAX_AIM,leapDuration}=await import('./js/metal.js')
+const flyingWind={d:{gift:'御风'},fly:true}
+assert.equal(travelSpeed(flyingWind,false),9)
+assert.equal(travelSpeed(flyingWind,true),100)
+flyingWind.gust=.14
+assert.equal(travelSpeed(flyingWind,true),MAX_AIM*1.5/leapDuration(MAX_AIM))
+for(const d of [1,10,50,100,200,270])assert.ok(d*1.5/leapDuration(d)<=100+1e-8)
+console.log('御风巡航、加速和最大跃进峰值通过')
+const lotus={d:{gift:'御水'},waterJumps:1}
+assert.equal(travelSpeed(lotus,false),6)
+assert.equal(travelSpeed(lotus,true),9)
+assert.equal(travelSpeed({...lotus,waterJumps:32},false),6)
+assert.equal(travelSpeed({...lotus,flowing:true},true),22)
+assert.equal(travelSpeed({...lotus,waterJumps:0},false),4.25)
+for(const b of [flyingWind,lotus,{d:{gift:'遁影'},shading:true},{d:{gift:'御金'}},{d:{gift:'缩地'}}]){
+  const normal=travelSpeed(b,true)
+  assert(normal<=100)
+  assert.equal(travelSpeed({...b,pursuing:true},true),normal*1.2)
+}
+console.log('踏莲正常空中移动、无限连跳不加速、穿流和落地步速通过')

@@ -870,3 +870,8 @@ input[type=range]::-moz-range-thumb{width:15px;height:15px;border-radius:50%;bac
 #inkGame .hudbox{max-width:96vw}
 #inkGame .hudbox h3{color:#f3daad}
 #inkGame #screen .reveal h1,#inkGame .countdown h1{color:white}
+#inkRadar{width:clamp(138px,16vw,194px);background:radial-gradient(circle,#faf4e4fa,#d5ddcbea);box-shadow:0 3px 17px #14373544}
+#party{top:calc(clamp(138px,16vw,194px) + 18px)}
+#inkGame #party{max-height:calc(100vh - clamp(138px,16vw,194px) - 146px)}
+#inkGame .travelMate{border-top:1px solid #d7c29455;margin-top:6px;padding-top:6px}
+#inkGame .tourTip{max-width:min(490px,82vw);margin:0 auto 6px;white-space:normal;color:#efcf89}

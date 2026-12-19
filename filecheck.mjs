@@ -108,7 +108,7 @@ try{
         return [(1+p.x)*innerWidth/2,(1-p.y)*innerHeight/2];
       };
       window.waterStatus=()=>({bubbles:flock.water.art.shells.filter(s=>s.visible).length,jumps:player.waterJumps,
-        drops:flock.water.count(player),wave:!!flock.water.tide,jet:player.jet,flowing:player.flowing});
+        vertical:player.vel.y,speed:Math.hypot(player.vel.x,player.vel.z),drops:flock.water.count(player),wave:!!flock.water.tide,jet:player.jet,flowing:player.flowing});
       window.tickScene(1);
     `;
     const code=await build({stdin:{contents:test,resolveDir:process.cwd()+'/js'},bundle:true,write:false});
@@ -156,11 +156,14 @@ try{
       await page.mouse.click(...await page.evaluate(()=>window.bubblePoint(false)));await frame(1);
       assert.equal((await status()).bubbles,0);
       await page.keyboard.press('r');await frame(8);
-      assert.equal((await status()).drops,6);await snap('surf');
+      assert.equal((await status()).drops,12);await snap('surf');
       await page.keyboard.press('q');await frame(5);await snap('lotus');
-      assert.equal((await status()).jumps,1);
+      const firstJump=await status();
+      assert.equal(firstJump.jumps,1);
+      assert.ok(firstJump.vertical>0);
+      assert.equal(firstJump.speed,0);
       await page.keyboard.down('Shift');await frame(2);await page.keyboard.up('Shift');
-      assert.ok((await status()).jet>0);assert.equal((await status()).drops,5);
+      assert.ok((await status()).jet>0);assert.equal((await status()).drops,12);
       await page.setViewport({width:390,height:844});await page.evaluate(()=>window.testResize());
       await page.evaluate(()=>window.tickScene(1));await snap('water-phone');
       await click('#map-btn');await snap('pin-phone');assert.equal(await txt('#atlas-pin text'),'我');
@@ -177,6 +180,15 @@ try{
       assert.equal(await page.$eval('#atlas-pin .direction',el=>el.getAttribute('transform')),'rotate(90)');
       await page.select('#atlas-find','home');await snap('central-docks');
       await click('#atlas-close');assert.deepEqual(errors,[]);
+      await frame(2);
+      await page.keyboard.down('w');await page.keyboard.press('q');await frame(1);
+      const secondJump=await status();
+      assert.ok(secondJump.vertical>0&&secondJump.jumps===2);
+      assert.ok(Math.abs(secondJump.speed-6)<1e-5);
+      assert.equal(secondJump.drops,12);
+      await page.keyboard.up('w');await frame(1);
+      assert.equal((await status()).speed,0);
+      console.log('Q 原地向上跳，W + Q 连跳水平速度 6 米/秒，松开方向键停止');
     }else{
     await page.keyboard.down('q');await page.keyboard.down('Shift');await page.keyboard.down('w');
     assert.equal((await frame(3)).crossing,'gate');
@@ -461,7 +473,7 @@ try{
       await page.keyboard.down('q');await snap('water');await page.keyboard.up('q');
       await page.waitForFunction(()=>document.querySelector('#cast').textContent==='空中再跳');
       await click('#cast');
-      await page.waitForFunction(()=>['落地再跳','踏莲再跳'].includes(document.querySelector('#cast').textContent));
+      await page.waitForFunction(()=>document.querySelector('#cast').textContent.includes('踏莲再跳'));
     }else{
       await page.keyboard.press('q');
       if(gift==='御金')assert.equal(await txt('#cast'),'踏金连跳');

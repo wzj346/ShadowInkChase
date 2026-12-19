@@ -4,6 +4,7 @@ import {shadowStep,inkTrail,phantom,crossStep,followShadow} from './shadow.js';
 import {createInkSeal} from './sight.js';
 import {createWind} from './wind.js';
 import {createMetal} from './metal.js';
+import {MAX_SPEED,speedFactor} from './speed.js';
 import * as T from 'three';
 import {nodes,decks,regions,spring,springs,crossings,route,nearest,ground,pushOut,clamp,v} from './terrain.js';
 import {state,commit,uid} from './store.js';
@@ -15,14 +16,17 @@ const colors={'御金':0xffb845,'御风':0x75dfac,'御水':0x4ecde8,'遁影':0xc
 const start=['tea','tea','home','tea','out','step','tree','home','hall','tower','cave','well','gate','gate','under','west','step','tea','home','out','north','tree','cave','under'];
 export const powerKeys={'御金':'踏金连跳','御水':'水球连跳','遁影':'化影疾行','御风':'风爆 / 吹风','缩地':'向前瞬移','普通':'呼朋引伴'};
 export const giftGuide={
-  御金:'空格或轻按 Q 踏金连跳，Shift 冲刺。长按 Q 瞄准跃进，左键御物，R 带伙伴。',
-  御水:'Q 踏莲，前两跳免费，之后每跳一珠。Shift 穿流，左键点伙伴套泡或戳破，R 唤潮。海面每秒蓄两珠，深海四珠，最多十二珠。靠近瀑布按空格逆游。',
-  遁影:'按住 Q 化影，Shift 冲出岛沿影渡，点树干、墙或伙伴影跃。R 附影借用天赋 10 秒，再按脱离。',
-  御风:'轻按 Q 风爆，长按吹风。右键吸风，R 放龙卷风，F 起降。',
-  缩地:'轻按 Q 短闪，可连续施展，长按开缩地眼。滚轮变焦，松开瞬移，8 秒内按 R 回到墨印。',
+  御金:'空格或轻按 Q 踏金连跳，Shift 冲刺。长按 Q 瞄准跃进，跃进无冷却。左键御物，R 带伙伴。',
+  御水:'Q 踏莲向上跳跃，可在空中无限连跳，方向键控制落点。水珠始终满格。Shift 穿流，左键套泡或戳破，R 唤潮，瀑布旁按空格逆游。',
+  遁影:'按住 Q 化影，Shift 极速遁行，冲出岛沿影渡，点树干、墙或伙伴影跃。R 附影借用天赋 10 秒，再按脱离。',
+  御风:'轻按 Q 风爆，长按吹风。右键吸风，R 放龙卷风，F 起降，按住 Shift 加速至每秒 100 米，双击并按住可立即提速。',
+  缩地:'轻按 Q 短闪，长按开缩地眼。滚轮变焦，松开瞬移。短闪和远距瞬移均无冷却，8 秒内按 R 回到墨印。',
   普通:'在空地上招呼附近的伙伴。它们会围成一圈，接着蹦起来。'
 };
 export function travelSpeed(b,sprint){
+  return Math.min(MAX_SPEED,baseSpeed(b,sprint))*speedFactor(b);
+}
+function baseSpeed(b,sprint){
   if(b.flowing)return b.swim?29:b.floor?16:22;
   if(b.swim&&!b.fly){
     if(b.boat)return sprint?25:15;
@@ -31,8 +35,8 @@ export function travelSpeed(b,sprint){
   }
   if(b.d.gift==='御水'&&b.waterJumps)return sprint?9:6;
   if(b.d.gift==='御金'&&sprint)return 17;
-  if(b.fly&&b.d.gift==='御风')return sprint?18:9;
-  return b.shading?(sprint?32:14):(sprint?7.6:4.25);
+  if(b.fly&&b.d.gift==='御风')return sprint?MAX_SPEED:9;
+  return b.shading?(sprint?MAX_SPEED:14):(sprint?7.6:4.25);
 }
 const sphere=new T.SphereGeometry(1,20,14),eyeGeo=new T.SphereGeometry(1,10,8);
 const plate=new T.BoxGeometry(1,1,1),ring=new T.TorusGeometry(1,.027,6,36);
@@ -212,9 +216,9 @@ function animate(b,t,dt,selected){
 function stop(b){
   b.path.length=0;b.goal=null;b.watch=null;b.pair=null;b.hop=null;b.vel.set(0,0,0);b.fly=false;
   b.swim=b.boat=false;b.dive=0;
-  b.flowHeld=b.flowing=false;b.jet=b.rushLeft=b.fillRate=0;b.climbing=null;
+  b.flowHeld=b.flowing=false;b.jet=0;b.climbing=null;
   b.body.position.set(0,0,0);b.brace=b.bank=0;b.body.rotation.x=b.body.rotation.z=0;
-  b.waterJumps=0;b.chainWater=false;b.trail=0;
+  b.waterJumps=0;b.chainWater=false;b.trail=0;b.pursuing=false;
   b.host=b.crossing=null;b.surge=false;b.shading=false;b.cling=null;b.kick=0;b.glide=b.shadowDir=null;
   b.aiming=false;b.cast=0;b.delay=.35;b.mode='idle';b.task='张望';
 }
@@ -469,7 +473,7 @@ export function createFlock(scene,map){
   function cast(b,dir,player=false){
     const gift=b.d.gift;
     if(b.cool>0)return;
-    if(player&&gift==='御水'&&!water.leap(b))return {dry:true};
+    if(player&&gift==='御水'&&!water.leap(b))return {blocked:true};
     const dest=gift==='缩地'?blinkTarget(b,dir,player?6.5:4):null;
     if(gift==='缩地'&&!dest)return {blocked:true};
     b.cast=1.9;b.cool=2.6;
@@ -722,7 +726,7 @@ export function createFlock(scene,map){
     const level=sea+(b.boat?.27:spirit?.11:-.26);
     const vertical=b.boat?0:b.dive||0;
     const climb=b.d.gift==='御水'?13:7;
-    b.vel.y=vertical*climb;
+    b.vel.y=vertical*climb*speedFactor(b);
     b.p.addScaledVector(b.vel,dt);
     if(b.boat)b.p.y=level;
     else if(!vertical&&b.p.y>sea-.75)b.p.y+=(level-b.p.y)*(1-Math.exp(-dt*8));
@@ -730,7 +734,7 @@ export function createFlock(scene,map){
     b.p.x=clamp(b.p.x,2-limitX,limitX-2);b.p.z=clamp(b.p.z,2-limitZ,limitZ-2);
     const terrain=landY(b.p.x,b.p.z);
     if(spirit&&vertical>0&&b.flowing&&old.y<sea-.12&&b.p.y>=sea-.12){
-      b.swim=false;b.p.y=Math.max(sea+.14,terrain);b.vel.y=13;b.cast=1.2;b.waterJumps=1;
+      b.swim=false;b.p.y=Math.max(sea+.14,terrain);b.vel.y=13;b.cast=1.2;b.waterJumps=0;
       b.jet=.42;b.jetDir=b.vel.clone().setY(0).normalize();burst(b.p,0x99f3fd,14);return;
     }
     // Measure the reachable lip from the waterline so ordinary swimmers
@@ -768,7 +772,7 @@ export function createFlock(scene,map){
     // Split only the rider's fast ground movement, not the whole flock's AI.
     // On steep beaches keep each rise within the walking step height.
     const stride=b.floor&&b.p.y<sea+5?.08:.18;
-    const steps=steers&&(b.shading||b.floor&&!b.fly)?
+    const steps=steers&&(b.shading||b.floor&&!b.fly||(b.fly||b.waterJumps)&&b.vel.lengthSq()>400)?
       Math.max(1,Math.ceil(Math.hypot(b.vel.x,b.vel.z)*dt/stride)):1;
     for(let i=0;i<steps;i++){
       if(b.shading&&shadowStep(b,dt/steps,!b.pet)){
@@ -785,6 +789,10 @@ export function createFlock(scene,map){
     if(!b.fly)b.vel.y-=dt*sign*(water?(b.mode==='player'?11.5:3.3):19);
     if(b.kick>0)b.kick-=dt;
     b.p.addScaledVector(b.vel,dt);
+    if((b.fly||b.waterJumps)&&b.mode==='player'){
+      b.p.x=clamp(b.p.x,-limitX+1.1,limitX-1.1);
+      b.p.z=clamp(b.p.z,-limitZ+1.1,limitZ-1.1);
+    }
     b.p.y=clamp(b.p.y,-32,b.d.gift==='御水'?105:52);pushOut(b.p,sign);
     // The step limit is for platforms we can pass underneath. The height
     // field is solid even if a jump or a sprint crosses a steep triangle.
@@ -793,6 +801,7 @@ export function createFlock(scene,map){
     const g=ground(b.p,sign,Math.max(b.floor?.31:.14,(was-b.p.y)*sign+.08));
     if(traveller&&!b.fly&&(!b.floor||g?.s.wild)&&b.p.y<=sea-.1&&(!g||g.y<sea-.38)&&b.vel.y<=0){
       b.swim=true;b.floor=false;b.vel.y=0;b.waterJumps=0;
+      b.vel.x=b.vel.z=0;
       if(was>sea-.1){burst(b.p,0xa6efe8,9);audio.splash()}
       return;
     }
@@ -931,7 +940,7 @@ export function createFlock(scene,map){
   function update(dt,t,selected,speed,target,low=false){
     localGames(t,target,selected,low);
     seal.tick(selected,dt);wind.update(dt,selected);
-    water.update(dt,t,selected,state.settings.universe==='rain');
+    water.update(dt,t,selected);
     if(t>tripTime){outing();tripTime=t+36+rand()*24}
     for(const b of blobs){
       if(b.distant)continue;

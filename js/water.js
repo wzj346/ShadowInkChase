@@ -1,8 +1,8 @@
-import {v,ground,clamp,nodes,pushOut} from './terrain.js';
+import {v,ground,clamp,pushOut} from './terrain.js';
 import {sea,limitX,limitZ,landY} from './frontier.js';
+import {speedFactor} from './speed.js';
 import {waterArt} from './water-art.js';
 
-const pools=['pool','lotusLake','mirror','spa','oasis','mirrorSky'];
 export const capacity=12;
 const falls=[
   {x:62,z:10,width:3.8,base:-11.8,top:6,exit:8.2},
@@ -15,27 +15,12 @@ export function cascadeAt(b){
   const {x,y,z}=b.p;
   return falls.find(f=>Math.abs(x-f.x)<f.width&&Math.abs(z-f.z)<1.9&&y>=f.base-1.2&&y<f.top-.38);
 }
-function recharge(b,rain){
-  if(b.swim&&!b.boat)return b.p.y<sea-2?4:2;
-  if(b.climbing||cascadeAt(b))return 1;
-  const {x,y,z}=b.p;
-  for(const id of pools){
-    const p=nodes[id].p;
-    if(Math.abs(y-p.y)<1.5&&Math.hypot(x-p.x,z-p.z)<(id==='spa'||id==='oasis'?6:15))return 1;
-  }
-  return rain?.25:0;
-}
 export function createWater(scene,blobs,items,release,burst){
-  const art=waterArt(scene),bubbles=new Map(),reservoir=new WeakMap();
+  const art=waterArt(scene),bubbles=new Map();
   let tide=null,owner=null;
-  const count=b=>Math.floor((reservoir.get(b.d)||0)+1e-7);
-  function spend(b,n){
-    if(count(b)<n)return false;
-    reservoir.set(b.d,Math.max(0,reservoir.get(b.d)-n));return true;
-  }
+  const count=()=>capacity;
   function leap(b){
     if(b.climbing||b.boat||b.swim&&b.p.y<sea-.85)return false;
-    if(b.waterJumps>=capacity+2||b.waterJumps>=2&&!spend(b,1))return false;
     if(tide)tide.riding=false;
     b.swim=false;b.jet=0;b.flowing=false;
     art.lotus(b);return true;
@@ -58,11 +43,9 @@ export function createWater(scene,blobs,items,release,burst){
     }
     if(b.floor){
       b.jet=0;
-      if(held&&dir.lengthSq()&&b.rushLeft<=0&&spend(b,1))b.rushLeft=1.2;
-      b.flowing=held&&dir.lengthSq()>0&&b.rushLeft>0;
-      if(b.flowing)b.rushLeft=Math.max(0,b.rushLeft-dt);
+      b.flowing=held&&dir.lengthSq()>0;
     }else{
-      if(start&&!b.jet&&spend(b,1)){
+      if(start&&!b.jet){
         b.jet=.48;b.jetDir=dir.lengthSq()?dir.clone().normalize():v(Math.sin(b.facing)*b.sign,0,Math.cos(b.facing));
         b.vel.y=4.55*b.sign;b.cast=0;burst(b.p,0x87e7ea,6);
       }
@@ -71,7 +54,7 @@ export function createWater(scene,blobs,items,release,burst){
     }
   }
   function wave(b,dir){
-    if(tide||b.boat||b.climbing||!spend(b,6))return false;
+    if(tide||b.boat||b.climbing)return false;
     const marine=!!b.swim;
     tide={b,dir:dir.clone().normalize(),p:b.p.clone(),marine,age:0,duration:marine?3:2.2,
       width:marine?6.4:4.1,height:marine?2.6:1.56,riding:true,wet:0};
@@ -121,7 +104,7 @@ export function createWater(scene,blobs,items,release,burst){
   function advance(dt){
     const w=tide,{b,p,dir}=w;
     w.age+=dt;
-    p.addScaledVector(dir,dt*(w.marine?13:9));
+    p.addScaledVector(dir,dt*(w.marine?13:9)*speedFactor(b));
     p.x=clamp(p.x,2-limitX,limitX-2);p.z=clamp(p.z,2-limitZ,limitZ-2);
     const g=ground(p,b.sign,1.1);
     const level=b.sign>0?Math.max(sea,g?.y??landY(p.x,p.z)):g?.y??p.y;
@@ -158,7 +141,7 @@ export function createWater(scene,blobs,items,release,burst){
       const f=b.climbing;
       b.p.x+=(f.x-b.p.x)*(1-Math.exp(-dt*5));
       b.p.z+=(f.z+.42-b.p.z)*(1-Math.exp(-dt*6));
-      b.p.y+=dt*8.4;
+      b.p.y+=dt*8.4*speedFactor(b);
       if(b.p.y>=f.top){
         b.p.set(f.x,f.top,f.exit);b.floor=true;b.climbing=null;
         b.squish=.35;burst(b.p,0x72dded,14);
@@ -173,14 +156,11 @@ export function createWater(scene,blobs,items,release,burst){
     for(const x of bubbles.keys())pop(x,false);
     owner=null;
   }
-  function update(dt,t,b,rain){
+  function update(dt,t,b){
     const current=b?.mode==='player'&&b.d.gift==='御水'?b:null;
     if(owner&&owner!==current)reset();
     owner=current;
     if(owner){
-      const rate=recharge(b,rain);
-      if(rate)reservoir.set(b.d,Math.min(capacity,(reservoir.get(b.d)||0)+dt*rate));
-      b.fillRate=rate;
       if(tide)advance(dt);
       drift(b,dt,t);
     }

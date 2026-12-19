@@ -1,15 +1,16 @@
-export function connect(id,code,create,update,receive,error){
+export function connect(id,code,create,update,receive,error,explore=false){
  const ws=new WebSocket(location.origin.replace(/^http/,'ws')+'/room/'+code)
  const peers=new Map()
  let ids=[],closed=false
- ws.onopen=()=>ws.send(JSON.stringify({id,create}))
+ ws.onopen=()=>ws.send(JSON.stringify({id,create,explore}))
  ws.onclose=()=>{if(!closed)error('房间连接中断，请重新进入')}
  ws.onmessage=async e=>{
+  if(closed)return
   const m=JSON.parse(e.data)
   if(m.error)return error(m.error)
   try{
    if(m.ids){
-    ids=m.ids
+    ids=m.ids;explore=!!m.explore
     for(const [x,p] of peers)if(!ids.includes(x)){peers.delete(x);p.pc.close()}
     for(const x of ids)if(x!==id&&!peers.has(x)){
      const pc=new RTCPeerConnection({iceServers:location.hostname==='127.0.0.1'?[]:[{urls:'stun:stun.cloudflare.com:3478'}]})
@@ -18,9 +19,9 @@ export function connect(id,code,create,update,receive,error){
      pc.onicecandidate=e=>{if(e.candidate)send({ice:e.candidate})}
      const bind=ch=>{
       p.ch=ch
-      ch.onopen=()=>update(ids)
+      ch.onopen=()=>!closed&&update(ids,explore)
       ch.onmessage=e=>{try{receive(x,JSON.parse(e.data))}catch(err){console.warn(err)}}
-      ch.onclose=()=>update(ids)
+      ch.onclose=()=>!closed&&update(ids,explore)
      }
      pc.ondatachannel=e=>bind(e.channel)
      if(ids.indexOf(id)<ids.indexOf(x)){
@@ -28,7 +29,7 @@ export function connect(id,code,create,update,receive,error){
       pc.createOffer().then(d=>pc.setLocalDescription(d)).then(()=>send({desc:pc.localDescription})).catch(console.warn)
      }
     }
-    update(ids)
+    !closed&&update(ids,explore)
    }else{
     const p=peers.get(m.from)
     if(!p)return

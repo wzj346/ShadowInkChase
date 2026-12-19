@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {speedFactor} from './speed.js';
 import {v,clamp,ground,pushOut,bridges,trunks,pillars,decks} from './terrain.js';
 
 const up=v(0,1,0);
@@ -44,7 +45,7 @@ function wallAt(b,next){
 }
 function climb(b,dt){
   const {s,n}=b.cling;
-  const along=clamp(-b.vel.dot(n)*b.sign,-13,13);
+  const along=clamp(-b.vel.dot(n)*b.sign,-13*speedFactor(b),13*speedFactor(b));
   const side=clamp(-n.z*b.vel.x+n.x*b.vel.z,-5,5);
   b.p.y=clamp(b.p.y+along*dt,s.base,s.top);
   const {x,z,r}=profile(s,b.p.y);
@@ -173,7 +174,7 @@ function traceCrossing(p,c,t){
 }
 export function crossStep(b,dt){
   const c=b.crossing;
-  c.t=Math.min(1,c.t+dt/c.duration);
+  c.t=Math.min(1,c.t+dt*speedFactor(b)/c.duration);
   traceCrossing(b.p,c,c.t);
   b.floor=false;b.vel.y=0;
   if(c.t>=1){

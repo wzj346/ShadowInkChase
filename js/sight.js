@@ -1,3 +1,4 @@
+import {MAX_AIM} from './metal.js';
 import * as T from 'three';
 import {v,clamp,floors,ground,heightAt,pushOut} from './terrain.js';
 
@@ -20,7 +21,7 @@ export function landing(ray,actor,cut=0){
     }
     if(Math.abs(d.y-slope)<1e-6)continue;
     const distance=(height-o.y)/(d.y-slope);
-    if(distance<=0||distance>270||best&&distance>=best.distance)continue;
+    if(distance<=0||distance>MAX_AIM||best&&distance>=best.distance)continue;
     const p=ray.at(distance,v());
     if(cut&&p.y>cut||heightAt(s,p.x,p.z,-.18)===null||p.distanceTo(actor.p)<1.2)continue;
     if(!clear(p,actor.sign))continue;

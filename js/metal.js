@@ -1,10 +1,15 @@
 import * as T from 'three';
 import {landY} from './frontier.js';
-import {v,clamp,ground,pushOut} from './terrain.js';
+import {MAX_SPEED,speedFactor} from './speed.js';
+import {v,ground,pushOut} from './terrain.js';
 function clear(p,sign){
   const test=p.clone();pushOut(test,sign);
   return test.distanceToSquared(p)<.0001;
 }
+export const MAX_AIM=270;
+// Smoothstep peaks at 1.5 times average speed. A fixed time ceiling would
+// let long leaps exceed the same limit used by flight and lotus movement.
+export const leapDuration=distance=>Math.max(.32,1.5*distance/MAX_SPEED);
 export function createMetal(scene,blobs,items,stop,release,burst){
   const passengers=[],parts=new T.Group();
   scene.add(parts);
@@ -83,7 +88,7 @@ export function createMetal(scene,blobs,items,stop,release,burst){
     if(!target||leap)return false;
     const to=target.p.clone();to.y+=b.sign*.035;
     brace(b);
-    leap={actor:b,from:b.p.clone(),to,t:0,duration:clamp(b.p.distanceTo(to)/105,.32,.86)};
+    leap={actor:b,from:b.p.clone(),to,t:0,duration:leapDuration(b.p.distanceTo(to))};
     b.vel.set(0,0,0);b.floor=false;burst(b.p,0xffce70,15);
     return true;
   }
@@ -91,9 +96,9 @@ export function createMetal(scene,blobs,items,stop,release,burst){
     const f=leap;
     if(!f||f.actor!==b)return false;
     const prev=b.p.clone();
-    f.t=Math.min(1,f.t+dt/f.duration);
+    f.t=Math.min(1,f.t+dt*speedFactor(b)/f.duration);
     const k=f.t*f.t*(3-2*f.t);
-    b.p.lerpVectors(f.from,f.to,k);b.p.y+=4*k*(1-k)*b.sign*(1.3+f.duration*2);
+    b.p.lerpVectors(f.from,f.to,k);b.p.y+=4*k*(1-k)*b.sign*(1.3+Math.min(f.duration,.86)*2);
     if(b.sign>0)b.p.y=Math.max(b.p.y,landY(b.p.x,b.p.z));
     for(let j=0;j<3;j++)spark(prev.clone().lerp(b.p,j/3));
     b.vel.set(0,0,0);

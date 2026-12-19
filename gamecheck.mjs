@@ -1,7 +1,11 @@
+import assert from 'node:assert/strict'
 import puppeteer from 'puppeteer'
 import {pathToFileURL} from 'node:url'
 import {spawn} from 'node:child_process'
-const local=process.argv.includes('--multi')?spawn(process.execPath,['serve.mjs'],{env:{...process.env,PORT:18476}}):null
+const tour=process.argv.includes('--tour')
+const port=tour?18477:18476
+const local=tour||process.argv.includes('--multi')?spawn(process.execPath,['serve.mjs'],{env:{...process.env,PORT:port}}):null
+if(local)await new Promise((resolve,reject)=>{local.stdout.once("data",resolve);local.once("exit",()=>reject(new Error("Room server failed to start")));local.stderr.pipe(process.stderr)})
 const browser=await puppeteer.launch({headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--disable-background-timer-throttling','--disable-renderer-backgrounding']})
 const errors=[]
 const wait=ms=>new Promise(r=>setTimeout(r,ms))
@@ -11,27 +15,84 @@ async function page(){
  p.on('pageerror',err=>{if(!errors.includes(err.message))console.log(err.stack);errors.push(err.message)})
  await p.setRequestInterception(true)
  p.on('request',r=>r.url().startsWith('https:')?r.abort():r.continue())
- await p.goto(process.argv.includes('--multi')?'http://127.0.0.1:18476':pathToFileURL(process.cwd()+'/index.html').href)
+ await p.goto(local?'http://127.0.0.1:'+port:pathToFileURL(process.cwd()+'/index.html').href)
  p.go=async a=>{await p.waitForSelector('[data-do="'+a+'"]');await p.evaluate(a=>document.querySelector('[data-do="'+a+'"]').click(),a);console.log(a)}
  return p
 }
 try{
  const p=await page()
  await p.screenshot({path:'/tmp/ink-start.png'})
+ if(tour){
+  await p.go('explore');await p.type('#nick','alpha');await p.go('tourCreate')
+  await p.waitForSelector('#bar')
+  const code=await p.$eval('#bar',el=>el.innerText.match(/\d{6}/)[0])
+  assert(!await p.$('#quests'))
+  await p.go('gift:1')
+  await p.waitForFunction(()=>document.querySelector('#party')?.innerText.includes('御风'))
+  const q=await page()
+  await q.go('explore');await q.$eval('#nick',el=>el.value='');await q.type('#nick','bravo')
+  await q.type('#roomNumber',code);await q.go('tourJoin')
+  await q.waitForSelector('[data-do="visit:alpha"]')
+  await p.waitForSelector('[data-do="visit:bravo"]')
+  assert(!await q.$('[data-do="rolePractice"]'))
+  await q.go('gift:2')
+  await p.waitForFunction(()=>document.querySelector('.travelMate')?.innerText.includes('御水'),{polling:200})
+  await q.go('map');await q.waitForSelector('#landMap')
+  await q.$eval('#landMap',el=>el.dispatchEvent(new MouseEvent('click',{clientX:el.getBoundingClientRect().left+10,clientY:el.getBoundingClientRect().top+10})))
+  await p.waitForFunction(()=>parseInt(document.querySelector('.travelMate')?.innerText.split('\n')[1])>60,{polling:200})
+  await q.go('visit:alpha')
+  await p.waitForFunction(()=>parseInt(document.querySelector('.travelMate')?.innerText.split('\n')[1])<5,{polling:200})
+  await q.keyboard.press('g')
+  await p.waitForFunction(()=>document.querySelector('#callout')?.innerText.includes('bravo'),{polling:200})
+  await q.screenshot({path:'/tmp/ink-tour.png'})
+  await p.close()
+  await q.waitForFunction(()=>document.querySelector('#bar')?.innerText.includes('1/9'))
+  await q.go('gift:4')
+  await q.waitForFunction(()=>document.querySelector('#party')?.innerText.includes('缩地'))
+  await q.go('menu');await q.go('guide');await q.go('back')
+  assert(!/抓捕|逃跑|任务|练习/.test(await q.$eval('#board',el=>el.innerText)))
+  console.log('free exploration join, gifts, map, visit, mark and host departure PASS')
+ }else{
  if(process.argv.includes('--multi')){
   const q=await page();await q.$eval('#screen',()=>localStorage.removeItem('inkNick'))
   await p.go('create');await p.type('#nick','alpha');await p.go('gocreate')
   await p.waitForSelector('#machine')
   const code=await p.$eval('#screen small',e=>e.innerText.match(/\d{6}/)[0])
-  await q.go('join');await q.type('#nick','bravo');await q.type('#roomNumber',code);await q.go('gojoin')
+  await q.go('join');await q.$eval('#nick',el=>el.value='');await q.type('#nick','bravo');await q.type('#roomNumber',code);await q.go('gojoin')
   await q.waitForFunction(()=>document.querySelectorAll('.seat').length===2&&!document.querySelector('#screen').innerText.includes('连接中'))
   await q.go('prepare');await p.waitForFunction(()=>document.querySelector('#screen').innerText.includes('已准备'))
-  await p.go('start');await q.go('finish');await p.go('finish');await q.waitForSelector('.inkCards');await q.go('gift:1')
- }else{await p.go('solo');await p.go('start');await p.go('rolePractice');await p.go('finish')}
+  await p.go('start')
+  await q.waitForSelector('[data-do="rolePractice"]')
+  await q.go('rolePractice')
+  await q.waitForFunction(()=>document.querySelector('#actionsInk')?.innerText.includes('自动抓捕'))
+  await q.waitForFunction(()=>document.querySelector('#callout')?.innerText.includes('抓到'),{polling:100})
+  console.log('automatic multiplayer capture PASS')
+  await q.go('finish');await p.go('finish');await q.waitForSelector('.inkCards');await q.go('gift:1')
+ }else{
+ await p.evaluate(()=>localStorage.inkOptions=JSON.stringify({bindings:{v:'y',b:'l'}}))
+ await p.reload()
+ assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.inkOptions).bindings),{b:'l'})
+ await p.go('settings')
+ assert(!await p.$('[data-do="bind:v"]'))
+ await p.go('bind:b');await p.keyboard.press('v')
+ assert.equal(await p.evaluate(()=>JSON.parse(localStorage.inkOptions).bindings.b),'v')
+ await p.go('back')
+ await p.go('solo');await p.go('start');await p.go('rolePractice')
+ await p.waitForFunction(()=>document.querySelector('#actionsInk')?.innerText.includes('自动抓捕'))
+ await p.waitForFunction(()=>document.querySelector('#actionsInk')?.innerText.includes('自动抓捕 · 4 m'))
+ await p.go('gift:1');await p.waitForFunction(()=>!document.querySelector('#wind-tools').hidden)
+ await p.keyboard.press('f');await p.keyboard.down('Space')
+ await p.waitForFunction(()=>document.querySelector('#actionsInk')?.innerText.includes('自动抓捕 · 6 m'))
+ await p.keyboard.up('Space')
+ await p.go('finish')}
  await p.bringToFront();await p.waitForSelector('.inkCards');await p.go('gift:2');await wait(8500);console.log(await p.$eval('#inkGame',el=>el.innerText.slice(0,150)));await p.waitForFunction(()=>document.querySelector('#bar')?.innerText.includes('常规'))
- await wait(900);console.log(await p.$eval('#board',el=>el.innerText))
+ await p.waitForFunction(()=>!document.querySelector('#inkRadar').hidden&&document.querySelector('#inkRadar').getContext('2d').getImageData(0,0,360,360).data.some((a,i,d)=>i%4===0&&a===197&&d[i+1]===56&&d[i+2]===37),{polling:300})
+ await p.keyboard.press('n');await p.waitForFunction(()=>document.querySelector('#inkRadar').hidden)
+ await p.keyboard.press('n');await p.waitForFunction(()=>!document.querySelector('#inkRadar').hidden)
+ assert(!(await p.$eval('#board',el=>el.innerText)).includes('伪装'))
  await p.screenshot({path:'/tmp/ink-match.png'})
  await p.keyboard.press('m');await p.waitForSelector('#landMap')
+ }
  if(errors.length)throw new Error(errors[0])
  console.log('PASS')
 }finally{local?.kill();await browser.close()}
