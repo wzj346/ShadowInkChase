@@ -1,6 +1,6 @@
 import {v,ground,clamp,pushOut} from './terrain.js';
 import {sea,limitX,limitZ,landY} from './frontier.js';
-import {speedFactor} from './speed.js';
+import {tierSpeed} from './speed.js';
 import {waterArt} from './water-art.js';
 
 export const capacity=12;
@@ -104,7 +104,7 @@ export function createWater(scene,blobs,items,release,burst){
   function advance(dt){
     const w=tide,{b,p,dir}=w;
     w.age+=dt;
-    p.addScaledVector(dir,dt*(w.marine?13:9)*speedFactor(b));
+    p.addScaledVector(dir,dt*tierSpeed(b,true));
     p.x=clamp(p.x,2-limitX,limitX-2);p.z=clamp(p.z,2-limitZ,limitZ-2);
     const g=ground(p,b.sign,1.1);
     const level=b.sign>0?Math.max(sea,g?.y??landY(p.x,p.z)):g?.y??p.y;
@@ -141,7 +141,7 @@ export function createWater(scene,blobs,items,release,burst){
       const f=b.climbing;
       b.p.x+=(f.x-b.p.x)*(1-Math.exp(-dt*5));
       b.p.z+=(f.z+.42-b.p.z)*(1-Math.exp(-dt*6));
-      b.p.y+=dt*8.4*speedFactor(b);
+      b.p.y+=dt*tierSpeed(b,true);
       if(b.p.y>=f.top){
         b.p.set(f.x,f.top,f.exit);b.floor=true;b.climbing=null;
         b.squish=.35;burst(b.p,0x72dded,14);

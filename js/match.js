@@ -1,5 +1,5 @@
 import {regions,obstacles,v,pushOut,ground,nodes,route,nearest as nearNode} from './terrain.js'
-import {speedFactor} from './speed.js'
+import {tierSpeed} from './speed.js'
 import {landY,sea} from './frontier.js'
 export const gifts=['御金','御风','御水','遁影','缩地']
 export const colors=['#e7b346','#6adcb3','#56bef6','#bd87ee','#d88753']
@@ -324,6 +324,7 @@ function bot(s,p,dt){
    p.dest={...pos(a),x:a.x+Math.random()*14-7};p.until=s.t+32
   }
  }
+ p.fast=!!p.seek||(!p.h&&!!nearest.length&&dist(nearest[0],p)<35)
  let a=p.seek||p.dest
  if(!a)return
  if(p.ai&&p.g!==1&&dist(a,p)>18){
@@ -336,7 +337,7 @@ function bot(s,p,dt){
  }
  const u=v().subVectors(a,p),d=u.length()
  if(d<1)return
- const b=v().copy(p).addScaledVector(u.normalize(),Math.min(d,dt*(s.hard?10:7)*speedFactor(p)))
+ const b=v().copy(p).addScaledVector(u.normalize(),Math.min(d,dt*tierSpeed(p,p.fast,p.fly)))
  const floor=ground(b,1,1.2)
  if(p.g!==1&&floor&&Math.abs(floor.y-p.y)<1.5)b.y=floor.y
  b.y=Math.max(landY(b.x,b.z),b.y,a.y<sea? -26:sea)

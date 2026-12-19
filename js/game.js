@@ -1,7 +1,7 @@
 import {season} from './season.js'
 import {result as rankings,radar as chart} from './score.js'
 import * as T from 'three'
-import {PURSUIT_MULTIPLIER} from './speed.js'
+import {NORMAL_SPEED,FAST_SPEED,SKILL_SPEED,PURSUIT_MULTIPLIER} from './speed.js'
 import {guided,OPEN_SECONDS,EXIT_SECONDS,gifts,colors,spots,gates,openGate,active,playing,newPractice,exploring,exploreRoom,instantTravel,markLabels,act,tick,dist,radius,canCatch,GROUND_RADIUS,AIR_RADIUS} from './match.js'
 import {giftGuide} from './flock.js'
 import {connect} from './link.js'
@@ -65,7 +65,7 @@ export function launch(scene){
    if(!movable())b.actor.p.copy(p)
    if(p===me()&&movable()&&!dialog&&p.warp===warp){
     const a=b.actor,dir=b.camera.getWorldDirection(new T.Vector3())
-    const data={...point(a.p),dir:point(dir),fly:!!a.fly,lotus:!!a.waterJumps,dashing:!!b.flock.metal.moving,shade:!!a.shading,aim:b.target?point(b.target):null,fast:!!(a.fly||a.flowing||b.keys.has('shift')),warp}
+    const data={...point(a.p),dir:point(dir),fly:!!a.fly,lotus:!!a.waterJumps,dashing:!!b.flock.metal.moving,shade:!!a.shading,aim:b.target?point(b.target):null,fast:!!(a.flowing||b.flock.metal.moving||a.crossing||b.keys.has('shift')),warp}
     if(host===id)move(p,data)
     else if(performance.now()-stamp>42){link?.send({move:data},host);stamp=performance.now()}
 
@@ -193,10 +193,11 @@ export function launch(scene){
  }
  function guide(){
   dialog='guide'
-  if(exploring(s))return show(`<h2>同游指南</h2><p>W 前进，A / D 转向，S 掉头，空格上升，C 下潜，Shift 加速。Z 切换视角，X 俯瞰，Alt 释放鼠标。</p>
+  const speedHelp=`普通移动每秒 ${NORMAL_SPEED} 米，按住 Shift 加速至每秒 ${FAST_SPEED} 米，飞行、踏金连跳和踏莲时可达每秒 ${SKILL_SPEED} 米`
+  if(exploring(s))return show(`<h2>同游指南</h2><p>W 前进，A / D 转向，S 掉头，空格上升，C 下降或下潜。${speedHelp}。Z 切换视角，X 俯瞰，Alt 释放鼠标。</p>
   <p>按 M 打开山海图，点击地点直接前往。点同伴旁的「会合」可传送到对方身边。按 G 报点，长按选择标记。N 切换司南，Esc 打开菜单。</p>
   ${gifts.map(x=>'<p><b>'+x+'</b>　'+giftGuide[x]+'</p>').join('')}${btn('back','返回')}`)
-  show(`<h2>山海行旅指南</h2><p>W 前进，A / D 转向，S 掉头，Tab 切换操控方式。空格上升，C 下潜，Shift 加速，Z 切换视角，X 俯瞰。Alt 释放鼠标。</p>
+  show(`<h2>山海行旅指南</h2><p>W 前进，A / D 转向，S 掉头，Tab 切换操控方式。空格上升，C 下降或下潜。${speedHelp}。Z 切换视角，X 俯瞰。Alt 释放鼠标。</p>
  <p>逃跑者靠近青色任务光圈，按住 E，符文题按 1～3。做任务和携宝时都可以使用天赋。红色箭头指向抓捕者。抓捕者自动抓取球内最近一人，地面半径 ${GROUND_RADIUS} 米，腾空后 ${AIR_RADIUS} 米。成功后冷却 5 秒。三次被捕即淘汰。</p>
  <p>碰到己方道具自动使用，碰到敌方道具自动摧毁。地图上「毁」代表敌方道具。抓捕方的金色「眼」显露逃跑者 6 秒，紫色「逃」定住逃跑方 2 秒。逃跑方的碧色「猎」定住抓捕方 2 秒。</p><p>M 世界图，N 切换小地图和司南，G 标记，T 技能说明，Esc 菜单。抓捕者追到 20 米内且视线无遮挡时，对无保护的目标触发 1.2 倍移速。最终阶段在金色撤离区开启灵门 3 秒，提前离开保留 70% 进度。金光接引后可离开，躲过追捕 2 秒即可撤离。</p>
  ${gifts.map(x=>'<p><b>'+x+'</b>　'+giftGuide[x]+'</p>').join('')}${btn('back','返回')}`)}

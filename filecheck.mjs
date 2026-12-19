@@ -89,6 +89,16 @@ try{
       window.testCompass=()=>{
         view.yaw=-Math.PI/2;window.tickScene(1);
       };
+      window.setupWind=()=>{
+        const b=flock.blobs.find(b=>!b.local&&b.d.gift==='御风');
+        follow(b,true);b.sign=1;b.p.set(137,24,13);
+        b.fly=false;b.floor=false;view.yaw=0;view.center.copy(b.p);
+      };
+      window.sampleSpeed=(n,pursuing=false)=>{
+        player.pursuing=pursuing;
+        while(n-->0)drive(.025);
+        return player.vel.length();
+      };
       window.setupWater=(place)=>{
         const b=flock.blobs.find(b=>!b.local&&b.d.gift==='御水');
         follow(b,true);b.sign=1;view.yaw=0;view.angle=.37;
@@ -164,6 +174,7 @@ try{
       assert.equal(firstJump.speed,0);
       await page.keyboard.down('Shift');await frame(2);await page.keyboard.up('Shift');
       assert.ok((await status()).jet>0);assert.equal((await status()).drops,12);
+      assert.ok(Math.abs((await status()).speed-35)<1e-5);
       await page.setViewport({width:390,height:844});await page.evaluate(()=>window.testResize());
       await page.evaluate(()=>window.tickScene(1));await snap('water-phone');
       await click('#map-btn');await snap('pin-phone');assert.equal(await txt('#atlas-pin text'),'我');
@@ -188,7 +199,25 @@ try{
       assert.equal(secondJump.drops,12);
       await page.keyboard.up('w');await frame(1);
       assert.equal((await status()).speed,0);
-      console.log('Q 原地向上跳，W + Q 连跳水平速度 6 米/秒，松开方向键停止');
+      console.log('Q 原地向上跳，W + Q 连跳水平速度 6 米/秒，穿流 35 米/秒，松开方向键停止');
+      await page.evaluate(()=>window.setupWind());
+      const speed=(n=1,hunter=false)=>page.evaluate((k,h)=>window.sampleSpeed(k,h),n,hunter);
+      await page.keyboard.down('w');assert.equal(await speed(),6);
+      await page.keyboard.down('Shift');assert.equal(await speed(),25);
+      await page.keyboard.up('Shift');assert.equal(await speed(),6);
+      await page.keyboard.press('f');await page.keyboard.down('Shift');
+      const single=await speed();
+      assert.ok(single>6&&single<15);
+      await page.keyboard.up('Shift');await speed();
+      await page.keyboard.press('Shift');await page.keyboard.down('Shift');
+      assert.ok(Math.abs(await speed()-single)<1e-6,'double Shift should keep normal acceleration');
+      assert.ok(Math.abs(await speed(60)-35)<.001);
+      await page.keyboard.down('Space');
+      assert.ok(Math.abs(await speed(60)-35)<.001,'diagonal flight');
+      assert.ok(Math.abs(await speed(60,true)-42)<.001);
+      await page.keyboard.up('Shift');assert.ok(Math.abs(await speed()-6)<.001);
+      await page.keyboard.up('Space');await page.keyboard.up('w');
+      console.log('地面加速、连续按 Shift、斜向飞行、追逐和松开恢复通过');
     }else{
     await page.keyboard.down('q');await page.keyboard.down('Shift');await page.keyboard.down('w');
     assert.equal((await frame(3)).crossing,'gate');

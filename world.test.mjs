@@ -66,7 +66,7 @@ assert.ok(b.p.y<sea-3);
 b.dive=1;
 for(let i=0;i<28;i++)flock.update(.025,i*.025,b,1);
 b.dive=0;b.boat=true;b.vel.x=travelSpeed(b,false);
-for(let i=0;i<10;i++)flock.update(.025,i*.025,b,1);
+for(let i=0;i<25;i++)flock.update(.025,i*.025,b,1);
 assert.ok(b.boat&&b.p.y>sea&&b.p.x>136);
 console.log('海面入水、下潜、浮出和行舟通过');
 flock.stop(b);b.mode='player';b.p.copy(spring);b.floor=true;b.springTime=0;
@@ -172,11 +172,11 @@ skills.cast(water,null,true);tick(water,15);
 assert.ok(water.p.y<2.1&&water.vel.y<0);
 tick(water,60);assert.ok(water.floor&&water.cool<=0);
 const shade=avatar('遁影');
-assert.equal(travelSpeed(shade,false),4.25);
+assert.equal(travelSpeed(shade,false),6);
 skills.cast(shade,null,true);
-assert.equal(travelSpeed(shade,false),14);
-assert.equal(travelSpeed(shade,true),100);
-tick(shade,100);assert.equal(travelSpeed(shade,false),14);endShadow(shade);assert.equal(travelSpeed(shade,false),4.25);
+assert.equal(travelSpeed(shade,false),6);
+assert.equal(travelSpeed(shade,true),25);
+tick(shade,100);assert.equal(travelSpeed(shade,false),6);endShadow(shade);assert.equal(travelSpeed(shade,false),6);
 const flash=avatar('缩地');
 // No intervening tick, including after the former two-blink limit.
 for(let i=0;i<10;i++){
@@ -229,13 +229,13 @@ rig.jump(pilot);advance(6);
 assert.ok(pilot.p.y>.6);
 rig.jump(pilot);assert.equal(pilot.vel.y,11);
 advance(10);rig.jump(pilot);assert.equal(pilot.vel.y,11);
-assert.equal(travelSpeed(pilot,true),17);
+assert.equal(travelSpeed(pilot,true),35);
 tour.cast(pilot,v(),true);
-assert.equal(travelSpeed(pilot,true),17);
+assert.equal(travelSpeed(pilot,true),35);
 assert.ok(!pilot.fly&&pilot.vel.y===11);
 advance(3);
 assert.ok(pilot.magic.children.every(m=>m.position.y<.08&&Math.abs(m.rotation.x)<.01));
-advance(57);assert.ok(pilot.floor&&!pilot.fly);
+advance(57);assert.ok(pilot.floor&&!pilot.fly);assert.equal(travelSpeed(pilot,true),25);
 assert.ok(pilot.magic.children.some(m=>m.position.y>.33));
 pilot.p.copy(nodes.bamboo.p).add(v(0,1,0));advance(3);
 const bamboo=tour.towns.find(x=>x.group.id==='bamboo');
@@ -252,10 +252,10 @@ assert.equal(spot.name,'云上天宫');
 assert.ok(spot.p.distanceTo(far)<.01);
 assert.equal(landing(new Ray(pilot.p.clone(),v(0,1,0)),pilot),null);
 assert.ok(rig.dash(pilot,spot));assert.ok(!rig.dash(pilot,spot));
-for(let i=0;i<170&&rig.moving;i++){
+for(let i=0;i<320&&rig.moving;i++){
   const prev=pilot.p.clone()
   advance(1)
-  assert(Math.hypot(pilot.p.x-prev.x,pilot.p.z-prev.z)<=100*.025+1e-6)
+  assert(Math.hypot(pilot.p.x-prev.x,pilot.p.z-prev.z)<=35*.025+1e-6)
 }
 assert.ok(!rig.moving&&pilot.p.distanceTo(far)<.65);
 assert.equal(rig.count,6);assert.ok(buddy.riding&&buddy.p.distanceTo(pilot.p)<3);
@@ -269,7 +269,7 @@ pilot.sign=-1;pilot.p.copy(nodes.under.p).add(v(0,-2,0));
 assert.equal(landing(rayTo(nodes.under.p),pilot).name,'倒悬庭');
 assert.equal(landing(rayTo(nodes.gate.p),pilot).name,'倒悬庭');
 rig.reset();tour.dispose();assert.equal(scene.children.length,0);
-console.log('御金踏空、冲刺、瞄准、定点跃进、跨区接送六只伙伴和御球通过');
+console.log('御金踏空、加速、瞄准、定点跃进、跨区接送六只伙伴和御球通过');
 
 const play=createFlock(scene,null);
 const runner=play.blobs.find(x=>x.d.gift==='遁影');
@@ -286,7 +286,7 @@ for(const bridge of bridges){
       const dir=z.clone().sub(a).setY(0).normalize();
       const pace=travelSpeed(runner,sprint);
       for(let d=0;d<bridge.len;d+=pace*.025){
-        // Stop at the bridge end. A full sprint frame can overshoot by 2.5 m
+        // Stop at the bridge end. A full fast frame can overshoot
         // and deliberately climb a nearby tree on the far bank.
         const distance=Math.min(pace*.025,bridge.len-d);
         runner.vel.copy(dir).multiplyScalar(distance/.025);run(runner,1);
@@ -507,22 +507,24 @@ assert.ok(!peach.pet.distant&&peach.pet.p.distanceTo(shadowGuide.p)<2.5);
 company.dispose();assert.equal(scene.children.length,0);
 console.log('桃花伴侣跟随行走、同步跳跃、飞行、瞬移、化影和围圈蹦通过');
 const {MAX_AIM,leapDuration}=await import('./js/metal.js')
-const flyingWind={d:{gift:'御风'},fly:true}
-assert.equal(travelSpeed(flyingWind,false),9)
-assert.equal(travelSpeed(flyingWind,true),100)
-flyingWind.gust=.14
-assert.equal(travelSpeed(flyingWind,true),MAX_AIM*1.5/leapDuration(MAX_AIM))
-for(const d of [1,10,50,100,200,270])assert.ok(d*1.5/leapDuration(d)<=100+1e-8)
-console.log('御风巡航、加速和最大跃进峰值通过')
-const lotus={d:{gift:'御水'},waterJumps:1}
-assert.equal(travelSpeed(lotus,false),6)
-assert.equal(travelSpeed(lotus,true),9)
-assert.equal(travelSpeed({...lotus,waterJumps:32},false),6)
-assert.equal(travelSpeed({...lotus,flowing:true},true),22)
-assert.equal(travelSpeed({...lotus,waterJumps:0},false),4.25)
-for(const b of [flyingWind,lotus,{d:{gift:'遁影'},shading:true},{d:{gift:'御金'}},{d:{gift:'缩地'}}]){
-  const normal=travelSpeed(b,true)
-  assert(normal<=100)
-  assert.equal(travelSpeed({...b,pursuing:true},true),normal*1.2)
+for(const gift of ['御金','御风','御水','遁影','缩地']){
+  for(const mode of [{floor:true},{floor:false},{swim:true},{swim:true,boat:true}]){
+    const actor={d:{gift},...mode}
+    assert.equal(travelSpeed(actor,false),6)
+    assert.equal(travelSpeed(actor,true),25)
+    actor.pursuing=true
+    assert.ok(Math.abs(travelSpeed(actor,false)-7.2)<1e-8)
+    assert.equal(travelSpeed(actor,true),30)
+  }
 }
-console.log('踏莲正常空中移动、无限连跳不加速、穿流和落地步速通过')
+for(const actor of [{fly:true},{metalJump:true},{waterJumps:1},{waterJumps:32}]){
+  assert.equal(travelSpeed(actor,false),6)
+  assert.equal(travelSpeed(actor,true),35)
+  assert.equal(travelSpeed({...actor,pursuing:true},true),42)
+}
+assert.equal(travelSpeed({flowing:true,swim:true},true),25)
+assert.equal(travelSpeed({flowing:true,floor:true},true),25)
+assert.equal(travelSpeed({flowing:true,waterJumps:1},true),35)
+assert.equal(MAX_AIM/leapDuration(MAX_AIM),35)
+for(const d of [1,10,50,100,200,270])assert.ok(d/leapDuration(d)<=35+1e-8)
+console.log('全角色移动 6、加速 25、空中技能 35 米/秒，追逐加成和御金跃进速度通过')

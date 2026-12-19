@@ -4,7 +4,7 @@ import {shadowStep,inkTrail,phantom,crossStep,followShadow} from './shadow.js';
 import {createInkSeal} from './sight.js';
 import {createWind} from './wind.js';
 import {createMetal} from './metal.js';
-import {MAX_SPEED,speedFactor} from './speed.js';
+import {tierSpeed} from './speed.js';
 import * as T from 'three';
 import {nodes,decks,regions,spring,springs,crossings,route,nearest,ground,pushOut,clamp,v} from './terrain.js';
 import {state,commit,uid} from './store.js';
@@ -16,27 +16,16 @@ const colors={'御金':0xffb845,'御风':0x75dfac,'御水':0x4ecde8,'遁影':0xc
 const start=['tea','tea','home','tea','out','step','tree','home','hall','tower','cave','well','gate','gate','under','west','step','tea','home','out','north','tree','cave','under'];
 export const powerKeys={'御金':'踏金连跳','御水':'水球连跳','遁影':'化影疾行','御风':'风爆 / 吹风','缩地':'向前瞬移','普通':'呼朋引伴'};
 export const giftGuide={
-  御金:'空格或轻按 Q 踏金连跳，Shift 冲刺。长按 Q 瞄准跃进，跃进无冷却。左键御物，R 带伙伴。',
+  御金:'空格或轻按 Q 踏金连跳，Shift 加速。长按 Q 瞄准跃进，跃进无冷却。左键御物，R 带伙伴。',
   御水:'Q 踏莲向上跳跃，可在空中无限连跳，方向键控制落点。水珠始终满格。Shift 穿流，左键套泡或戳破，R 唤潮，瀑布旁按空格逆游。',
-  遁影:'按住 Q 化影，Shift 极速遁行，冲出岛沿影渡，点树干、墙或伙伴影跃。R 附影借用天赋 10 秒，再按脱离。',
-  御风:'轻按 Q 风爆，长按吹风。右键吸风，R 放龙卷风，F 起降，按住 Shift 加速至每秒 100 米，双击并按住可立即提速。',
+  遁影:'按住 Q 化影，Shift 加速遁行，冲出岛沿影渡，点树干、墙或伙伴影跃。R 附影借用天赋 10 秒，再按脱离。',
+  御风:'轻按 Q 风爆，长按吹风。右键吸风，R 放龙卷风，F 起降，按住 Shift 加速飞行。',
   缩地:'轻按 Q 短闪，长按开缩地眼。滚轮变焦，松开瞬移。短闪和远距瞬移均无冷却，8 秒内按 R 回到墨印。',
   普通:'在空地上招呼附近的伙伴。它们会围成一圈，接着蹦起来。'
 };
-export function travelSpeed(b,sprint){
-  return Math.min(MAX_SPEED,baseSpeed(b,sprint))*speedFactor(b);
-}
-function baseSpeed(b,sprint){
-  if(b.flowing)return b.swim?29:b.floor?16:22;
-  if(b.swim&&!b.fly){
-    if(b.boat)return sprint?25:15;
-    if(b.d.gift==='御水')return sprint?27:16;
-    return sprint?12:6;
-  }
-  if(b.d.gift==='御水'&&b.waterJumps)return sprint?9:6;
-  if(b.d.gift==='御金'&&sprint)return 17;
-  if(b.fly&&b.d.gift==='御风')return sprint?MAX_SPEED:9;
-  return b.shading?(sprint?MAX_SPEED:14):(sprint?7.6:4.25);
+export function travelSpeed(b,fast){
+  const aerial=b.fly||b.waterJumps||b.metalJump||b.flowing&&!b.swim&&!b.floor;
+  return tierSpeed(b,fast||b.flowing,aerial);
 }
 const sphere=new T.SphereGeometry(1,20,14),eyeGeo=new T.SphereGeometry(1,10,8);
 const plate=new T.BoxGeometry(1,1,1),ring=new T.TorusGeometry(1,.027,6,36);
@@ -216,7 +205,7 @@ function animate(b,t,dt,selected){
 function stop(b){
   b.path.length=0;b.goal=null;b.watch=null;b.pair=null;b.hop=null;b.vel.set(0,0,0);b.fly=false;
   b.swim=b.boat=false;b.dive=0;
-  b.flowHeld=b.flowing=false;b.jet=0;b.climbing=null;
+  b.boosting=b.metalJump=b.flowHeld=b.flowing=false;b.jet=0;b.climbing=null;
   b.body.position.set(0,0,0);b.brace=b.bank=0;b.body.rotation.x=b.body.rotation.z=0;
   b.waterJumps=0;b.chainWater=false;b.trail=0;b.pursuing=false;
   b.host=b.crossing=null;b.surge=false;b.shading=false;b.cling=null;b.kick=0;b.glide=b.shadowDir=null;
@@ -724,16 +713,13 @@ export function createFlock(scene,map){
     const old=b.p.clone();
     const spirit=b.d.gift==='御水'&&!b.boat;
     const level=sea+(b.boat?.27:spirit?.11:-.26);
-    const vertical=b.boat?0:b.dive||0;
-    const climb=b.d.gift==='御水'?13:7;
-    b.vel.y=vertical*climb*speedFactor(b);
     b.p.addScaledVector(b.vel,dt);
     if(b.boat)b.p.y=level;
-    else if(!vertical&&b.p.y>sea-.75)b.p.y+=(level-b.p.y)*(1-Math.exp(-dt*8));
+    else if(!b.dive&&b.p.y>sea-.75)b.p.y+=(level-b.p.y)*(1-Math.exp(-dt*8));
     b.p.y=Math.min(level,b.p.y);
     b.p.x=clamp(b.p.x,2-limitX,limitX-2);b.p.z=clamp(b.p.z,2-limitZ,limitZ-2);
     const terrain=landY(b.p.x,b.p.z);
-    if(spirit&&vertical>0&&b.flowing&&old.y<sea-.12&&b.p.y>=sea-.12){
+    if(spirit&&b.dive>0&&b.flowing&&old.y<sea-.12&&b.p.y>=sea-.12){
       b.swim=false;b.p.y=Math.max(sea+.14,terrain);b.vel.y=13;b.cast=1.2;b.waterJumps=0;
       b.jet=.42;b.jetDir=b.vel.clone().setY(0).normalize();burst(b.p,0x99f3fd,14);return;
     }
@@ -763,6 +749,9 @@ export function createFlock(scene,map){
     if(b.swim&&(b.fly||b.p.y>sea+.5||b.floor&&b.p.y>sea-.38))b.swim=b.boat=false;
     const steers=b.mode==='player'||b.mode==='follow';
     if(steers&&b.swim&&b.sign>0&&!b.fly&&!(b.vel.y>7&&b.d.gift==='御水'&&b.waterJumps)){
+      const speed=travelSpeed(b,b.boosting);
+      b.vel.y=b.boat?0:(b.dive||0)*speed;
+      if(b.vel.y)b.vel.clampLength(0,speed);
       // Sample the waterline even when a boat or a dash covers it in one frame.
       const n=Math.max(1,Math.ceil(Math.hypot(b.vel.x,b.vel.z)*dt/.35));
       for(let i=0;i<n&&b.swim;i++)paddle(b,dt/n);
@@ -800,14 +789,14 @@ export function createFlock(scene,map){
     if(traveller)b.p.y=Math.max(b.p.y,landY(b.p.x,b.p.z));
     const g=ground(b.p,sign,Math.max(b.floor?.31:.14,(was-b.p.y)*sign+.08));
     if(traveller&&!b.fly&&(!b.floor||g?.s.wild)&&b.p.y<=sea-.1&&(!g||g.y<sea-.38)&&b.vel.y<=0){
-      b.swim=true;b.floor=false;b.vel.y=0;b.waterJumps=0;
+      b.swim=true;b.floor=false;b.vel.y=0;b.waterJumps=0;b.metalJump=false;
       b.vel.x=b.vel.z=0;
       if(was>sea-.1){burst(b.p,0xa6efe8,9);audio.splash()}
       return;
     }
     const landed=g&&(b.p.y-g.y)*sign<=(b.floor?.31:.115)&&b.vel.y*sign<=0;
     if(landed){
-      b.p.y=g.y;b.jet=0;
+      b.p.y=g.y;b.jet=0;b.metalJump=false;
       if(sign>0&&g.s.r)b.safe=g.s.p;
       if(!b.floor&&b.vel.y*sign<-3)b.squish=.52;
       b.vel.y=0;b.floor=true;
@@ -819,7 +808,7 @@ export function createFlock(scene,map){
     }else b.floor=false;
     if(b.p.y< -29||sign<0&&b.p.y>7||Math.abs(b.p.x)>limitX-1||Math.abs(b.p.z)>limitZ-1){
       b.sign=b.local?.sign||1;b.p.copy(b.local?.center||b.safe||nodes.tea.p);b.vel.set(0,0,0);b.fly=false;b.cast=0;
-      b.shading=false;b.cling=b.glide=b.shadowDir=null;b.waterJumps=0;burst(b.p);b.floor=true;
+      b.shading=false;b.cling=b.glide=b.shadowDir=null;b.waterJumps=0;b.metalJump=false;burst(b.p);b.floor=true;
     }
   }
   function springStep(b){

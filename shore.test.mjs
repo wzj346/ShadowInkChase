@@ -77,7 +77,8 @@ for(const dt of [1/60,1/40,1/48]){
     approach(55);
     swimmer.boat=mode==='舟';swimmer.fly=mode==='飞';
     let jumped=false;
-    for(let i=0;i<3/dt;i++){
+    // Stop at the summit so faster riders do not leave via the far shore.
+    for(let i=0;i<Math.ceil(55/travelSpeed(swimmer,true)/dt);i++){
       if(mode==='跳'&&swimmer.floor&&!jumped){flock.jump(swimmer);jumped=true}
       stepHill(dt,uphill,travelSpeed(swimmer,true));
     }

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {speedFactor} from './speed.js';
+import {SKILL_SPEED,speedFactor} from './speed.js';
 import {v,clamp,ground,pushOut,bridges,trunks,pillars,decks} from './terrain.js';
 
 const up=v(0,1,0);
@@ -159,16 +159,15 @@ function crossing(b,source){
     if(to.distanceTo(deck.p)>deck.r-.4)continue;
     score=cost;
     const length=b.p.distanceTo(to);
-    best={deck,to,from:b.p.clone(),t:0,duration:clamp(Math.max(length/39,Math.abs(height)/18),.25,1.12)};
+    best={deck,to,from:b.p.clone(),t:0,duration:Math.max(.25,length/SKILL_SPEED)};
   }
   return best;
 }
 function traceCrossing(p,c,t){
   // Gain height before crossing a cliff lip, clear the edge before diving.
   const rise=c.to.y-c.from.y,bend=clamp(Math.abs(rise)/5,0,1);
-  const along=t+(rise>0?-1:1)*t*(1-t)*bend;
   const lift=rise>0?1-(1-t)**3:t**3;
-  p.lerpVectors(c.from,c.to,along);
+  p.lerpVectors(c.from,c.to,t);
   p.y=c.from.y+rise*(t+(lift-t)*bend)+Math.sin(Math.PI*t)*c.duration*3.4*c.deck.sign;
   return p;
 }
