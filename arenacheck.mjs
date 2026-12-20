@@ -27,7 +27,22 @@ const key=k=>page.keyboard.press(k)
 const shot=name=>page.screenshot({path:join(dir,name+'.png')})
 const slot=i=>'.talentBar .castSlot:nth-child('+i+')'
 const ready=i=>contains(slot(i),'就绪')
-
+async function selectPin(selector){
+ const before=await read('#quests .jobNumber')
+ const point=await page.$eval(selector,c=>{
+  const {width:w,height:h}=c,box=c.getBoundingClientRect()
+  const data=c.getContext('2d').getImageData(0,0,w,h).data
+  // Click an unselected teal badge, using CSS pixels at the actual HUD scale.
+  for(let i=0;i<data.length;i+=4)if(data[i]===7&&data[i+1]===89&&data[i+2]===79){
+   return {x:box.left+c.clientLeft+(i/4%w+.5)*c.clientWidth/w,
+    y:box.top+c.clientTop+(Math.floor(i/4/w)+.5)*c.clientHeight/h}
+  }
+ })
+ assert.ok(point,'missing numbered task markers')
+ await page.mouse.click(point.x,point.y)
+ await page.waitForFunction(n=>document.querySelector('#quests .jobNumber')?.innerText!==n,{},before)
+ assert.equal(await read('#quests .jobNumber'),await read('#quests .jobList .chosen b'))
+}
 async function choose(hunt,g){
  await page.goto(pathToFileURL(resolve('index.html')).href)
  await click('solo')
@@ -61,6 +76,18 @@ try{
  await page.setRequestInterception(true)
  page.on('request',r=>/^https?:/.test(r.url())?r.abort():r.continue())
  await choose(true,2)
+ await contains('#quests','全图任务')
+ await click('more')
+ await visible('#quests .jobList b')
+ assert.equal(await page.$$eval('#quests .jobList b',a=>a.length),3)
+ await selectPin('#inkRadar')
+ await shot('hunt-map')
+ await key('m')
+ await visible('#landMap')
+ await shot('hunt-atlas')
+ await selectPin('#landMap')
+ await click('more')
+ console.log('PASS hunter all objectives from start, radar and world map click tracking')
  await contains('#actionsInk','自动抓捕')
  await contains(slot(1),'穿流')
  await key('t');await contains('#quests','回潮');await key('t')
@@ -71,6 +98,7 @@ try{
  await ready(1)
  await ready(2)
  await choose(false,3)
+ await contains('#quests','团队共享')
  await contains(slot(1),'疾影')
  await key('r')
  await contains('.talentHint','本体')

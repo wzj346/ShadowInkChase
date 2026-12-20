@@ -59,13 +59,19 @@ try{
  for(const p of [a,b,c])await p.go('finish')
  for(const [i,p] of [a,b,c].entries()){await p.waitForSelector('.inkCards');await p.go('gift:'+i)}
  await Promise.all([a,b,c].map(p=>isPhase(p,'常规')))
- const mark='[data-do="track:1"].chosen'
- await a.go('more')
- await a.go('track:1')
- await a.waitForSelector(mark)
- await b.go('more')
- await b.go('track:2')
- await b.waitForSelector('[data-do="track:2"].chosen')
+ // A route can reserve another player's spawn. Pick actual shared sites
+ // instead of assuming the first two generated jobs are in range.
+ const list=async p=>{
+  await p.go('more')
+  await p.waitForSelector('#quests [data-do^="track:"]')
+  return p.$$eval('#quests [data-do^="track:"]',buttons=>buttons.map(el=>el.dataset.do))
+ }
+ const [choices,hostChoices]=await Promise.all([list(a),list(b)])
+ assert.deepEqual(choices,hostChoices)
+ const first=choices[0],second=choices[1]??first
+ const mark=id=>'[data-do="'+id+'"].chosen'
+ await Promise.all([a.go(first),b.go(second)])
+ await Promise.all([a.waitForSelector(mark(first)),b.waitForSelector(mark(second))])
  await wait(2000)
  console.log('Pre loss',await hud(a),await hud(c))
  const time=Date.now()
@@ -84,9 +90,9 @@ try{
  await isPhase(d,'常规')
  await Promise.all([a,c].map(p=>p.waitForFunction(()=>!document.querySelector('#party')?.innerText.includes('离线'),{timeout:12000})))
  console.log('Rejoined',await hud(d),await hud(a),await hud(c))
- await a.waitForSelector(mark,{timeout:5000})
+ await a.waitForSelector(mark(first),{timeout:5000})
  await d.go('more')
- await d.waitForSelector('[data-do="track:2"].chosen',{timeout:6000})
+ await d.waitForSelector(mark(second),{timeout:6000})
  console.log('PASS selected jobs survived host migration and same-name rejoin')
  const info=await d.$eval('#actionsInk',el=>el.innerText)
  assert(!info.includes('观战'))

@@ -5,7 +5,8 @@ import {helpSeconds,runeOpen} from './rescue.js'
 import {FAST_SPEED} from './speed.js'
 import {PAD_RADIUS,blockedByGate} from './exit-wall.js'
 import {arenaVision,knownEnemies,sees} from './vision.js'
-import {ground} from './terrain.js'
+import {ground,nodes} from './terrain.js'
+import {visibleJobs,searchBearing,JOB_REACH} from './balance-intel.js'
 import {lotusTarget,validProp,nearbyPath,nearbyTrap} from './talents.js'
 
 const squads=new WeakMap()
@@ -19,7 +20,7 @@ function stop(p,b){
  p.fast=p.fly=p.shade=p.windRush=p.dashing=p.lotus=false
  if(b.motion)b.motion.burst=null
 }
-function perception(s,p,b,hunters,{dist,clearLine}){
+function perception(s,p,b,hunters,jobs,{dist,clearLine}){
  const shared=arenaVision(s)
  const seen=shared?knownEnemies(s,p).sort((a,b)=>dist(a,p)-dist(b,p))[0]:
   hunters.find(q=>dist(p,q)<(s.hard?64:48)&&clearLine(p,q))
@@ -41,7 +42,7 @@ function perception(s,p,b,hunters,{dist,clearLine}){
  if(d<(s.hard?35:26)&&!b.avoid)b.fleeUntil=s.t+1.1
  // Remember a guarded site so that, after breaking contact, a runner
  // doesn't immediately make a U-turn into the same hunter.
- const goals=s.phase==='撤离'?s.doors:s.jobs
+ const goals=s.phase==='撤离'?s.doors:jobs
  for(const site of goals){
   if(s.arena&&site.pads){
    // A hunter at one seal cannot cover the other through the screen.
@@ -50,14 +51,34 @@ function perception(s,p,b,hunters,{dist,clearLine}){
  }
 }
 
+// Scout public landmarks, never the coordinates of unseen jobs. Keep a
+// destination along a winding bridge, even when the compass sector changes.
+const landmarks=Object.values(nodes).filter(n=>n.remote).map(n=>n.p)
+const horizontal=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z)
+function scout(s,p,b,reserved){
+ const seen=b.visited??=new Map()
+ for(const point of landmarks)if(horizontal(p,point)<JOB_REACH-8)seen.set(point,s.t+45)
+ if(b.scout&&(seen.get(b.scout)||0)<=s.t&&!reserved.has(b.scout))return b.scout
+ const bearing=searchBearing(s,p)
+ let target,best=Infinity
+ for(const point of landmarks){
+  if(reserved.has(point)||seen.get(point)>s.t)continue
+  const dx=point.x-p.x,dz=point.z-p.z,d=Math.hypot(dx,dz)
+  const alignment=bearing?(dx*bearing.x+dz*bearing.z)/d:0
+  const cost=d+(1-alignment)*4*JOB_REACH
+  if(cost<best){best=cost;target=point}
+ }
+ return b.scout=target
+}
+
 // Keep carriers and a single rescuer committed, then reserve entire groups
 // for multi-person work. Never book part of a team that cannot start a job.
-function planWork(s,team,brains,{dist,interactionTarget}){
+function planWork(s,team,brains,visible,{dist,interactionTarget}){
  const available=new Set(team.filter(p=>free(p)&&!p.body&&!p.disguise))
  const goals=new Map()
  function book(p,g){available.delete(p);goals.set(p,g)}
  for(const p of available){
-  const cargo=s.jobs.find(j=>j.owner===p.id)
+  const cargo=visible.find(j=>j.owner===p.id)
   if(cargo)book(p,cargo)
  }
  const assists=[]
@@ -84,7 +105,14 @@ function planWork(s,team,brains,{dist,interactionTarget}){
   if(!available.has(p)||covered.has(q))continue
   book(p,q);covered.add(q)
  }
- const jobs=s.jobs.filter(j=>!j.owner)
+ // Going around a cliff may briefly lose a beacon. Finish the leg to its
+ // last known island instead of reversing direction at the visibility edge.
+ for(const p of available){
+  const last=brains.get(p).lastSite
+  if(last&&last.until>s.t&&horizontal(p,last.point)>JOB_REACH-8&&!visible.some(j=>j.uid===last.uid))
+   book(p,last.point)
+ }
+ const jobs=visible.filter(j=>!j.owner)
  while(available.size&&jobs.length){
   let choice,crew,best=Infinity
   for(const j of jobs){
@@ -95,15 +123,29 @@ function planWork(s,team,brains,{dist,interactionTarget}){
     const stay=b.goal===j?Math.min(100,36+64*j.progress):0
     return {p,cost:Math.max(0,routeDistance(p,j,b.avoid,s.arena)-stay)+risk}
    }).sort((a,b)=>a.cost-b.cost).slice(0,j.need)
-   const tail=j.to?routeDistance(j,j.to):0
-   const price=(group.at(-1).cost+tail+16*(j.seconds+(j.route?.length||0)*1.5))*j.need/j.points
+   // Budget a 15-second trip for a delivery without peeking at later stages.
+   const work=j.seconds+(j.cargo?15:0)
+   const price=(group.at(-1).cost+FAST_SPEED*work)*j.need/j.points
    if(price<best){choice=j;crew=group;best=price}
   }
   if(!choice)break
   for(const {p} of crew)book(p,choice)
   jobs.splice(jobs.indexOf(choice),1)
  }
- for(const p of team)brains.get(p).goal=goals.get(p)
+ const reserved=new Set()
+ for(const p of team){
+  const b=brains.get(p)
+  if(s.arena&&available.has(p)){
+   b.goal=scout(s,p,b,reserved)
+   reserved.add(b.goal)
+  }else{
+   b.scout=null
+   b.goal=goals.get(p)
+  }
+  if(s.arena&&b.goal!==b.lastSite?.point){
+   b.lastSite=b.goal?.uid?{uid:b.goal.uid,point:position(b.goal),until:s.t+18}:null
+  }
+ }
 }
 
 function planExits(s,team,brains,{guided,dist}){
@@ -152,7 +194,7 @@ function escapeTarget(s,p,b,{dist,guided}){
 
 // Use the same actions and cooldowns as a human. The abandoned body never
 // starts a task, opens a door, or reports a hunter's position.
-function tactic(s,p,b,dt,{act,dist,guided}){
+function tactic(s,p,b,dt,jobs,{act,dist,guided}){
  if(p.body){
   if(!b.lure||p.skillTime<3||dist(p,p.body)>41||dist(p,b.lure)<2)act(s,p,'talent')
   else moveRunner(p,b,b.lure,dt,{state:s,hard:s.hard})
@@ -174,7 +216,7 @@ function tactic(s,p,b,dt,{act,dist,guided}){
  }else if(p.g===2&&b.goal?.seal&&gap>24){
   const aid=lotusTarget(s,p)
   if(!aid?.amount||aid.target!==b.goal||dist(p,b.goal)<rescueReach)return
- }else if((p.g===0||p.g===3)&&!b.inSight&&gap>12&&gap<41&&!s.jobs.some(j=>j.owner===p.id)){
+ }else if((p.g===0||p.g===3)&&!b.inSight&&gap>12&&gap<41&&!jobs.some(j=>j.owner===p.id)){
   if(p.g===0&&!validProp(s,p))return
   if(p.g===3)b.lure=position(b.threat)
  }else return
@@ -231,7 +273,7 @@ function drive(s,p,b,dt,rules){
   return
  }
  stop(p,b)
- if(door||p.body)return
+ if(door||p.body||!goal.uid&&!goal.seal)return
  if(goal.uid&&p.tracked!==goal.uid)act(s,p,'track',goal.uid)
  const actual=interactionTarget(s,p)
  // A rescue takes precedence over a nearby job in the interaction picker.
@@ -276,22 +318,23 @@ export function stepRunners(s,dt,rules){
     rules.act(s,p,'rune',{id:p.runeId,key:p.rune})
   }
  }
- const roster=team.map(p=>free(p)?p.warp:'-').join('/')+'|'+s.jobs.map(j=>j.uid+'-'+j.id+'-'+j.owner+'-'+j.need).join('/')
+ const jobs=team.length?visibleJobs(s,team[0]):[]
+ const roster=team.map(p=>free(p)?p.warp:'-').join('/')+'|'+jobs.map(j=>j.uid+'-'+j.id+'-'+j.owner+'-'+j.need).join('/')
  if(state.roster!==roster){state.roster=roster;state.plan=state.sense=0}
  if(s.t>=state.sense){
   const hunters=arenaVision(s)?[]:s.ps.filter(p=>p.h&&!p.out)
-  for(const p of team)if(free(p))perception(s,p,brains.get(p),hunters,rules)
+  for(const p of team)if(free(p))perception(s,p,brains.get(p),hunters,jobs,rules)
   state.sense=s.t+(s.hard?.15:.32)
  }
  if(s.t>=state.plan){
-  if(s.phase==='常规')planWork(s,team,brains,rules)
+  if(s.phase==='常规')planWork(s,team,brains,jobs,rules)
   else planExits(s,team,brains,rules)
   state.plan=s.t+(s.hard?.65:1)
  }
  for(const p of team){
   const b=brains.get(p)
   if(!free(p)||committed(p)||b.warp!==p.warp)continue
-  if(s.arena&&tactic(s,p,b,dt,rules))continue
+  if(s.arena&&tactic(s,p,b,dt,jobs,rules))continue
   drive(s,p,b,dt,rules)
   if(s.arena){
    accelerate(s,p,b,rules)

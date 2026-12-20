@@ -2,6 +2,7 @@ import {act,create,dist,tick,warp,EXIT_SECONDS,OPEN_SECONDS} from './match.js'
 import {bridges,nodes} from './terrain.js'
 import {sea} from './frontier.js'
 import {drills} from './tutorial-drills.js'
+import {JOB_REACH} from './balance-intel.js'
 
 const town=nodes.town.p
 const lane=(x,z=19,y=-4)=>({x:town.x+(x+77),y:town.y+(y+4),z:town.z+(z-19)})
@@ -21,10 +22,10 @@ export const chapters=['初入山河','御风突围','寻墨归源','危机四�
 export const recaps=[
  '过桥了！接下来用御风越过障碍，再试试拦住墨卫。',
  'Q 管位移，R 看阵营。同样选御风，逃方能打断追击，抓方能听辨脚步。',
- '青圈里按住 E，墨纹按数字。正式局可点任务栏「全部」换追踪目标。',
+ '正式局点地图编号追踪任务。逃方共享每人周围 '+JOB_REACH+' 米的任务，金弧提示探索方向。',
  '红点消失后，空心环只代表上次看见的位置。听见心跳时先找掩护。',
  '多人局首封自救最快 18 秒，一位队友贴身施救只需 10 秒。封印倒计时归零也会解封。',
- '抓完要等 5 秒。趁冷却去下一个任务点拦人，贴近后自动抓捕。',
+ '抓方能看全图任务点。抓完有 5 秒冷却，趁机去下一个点拦人。',
  '常规阶段任一方达标或时间到，就去门前选一枚印。过半逃出就赢，恰好一半看常规领先方。'
 ]
 function ink(i,from,to){

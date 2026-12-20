@@ -1,6 +1,7 @@
 import {regions,crossesDeck,obstacles,v,pushOut,ground,nodes,route,nearest as nearNode} from './terrain.js'
 import {speedFor,isNight} from './speed.js'
 import {stepRunners} from './runner-ai.js'
+import {patrol,walkPatrol} from './hunter-ai.js'
 import {beginSeal,clearSeal,answerRune,advanceSeal,rescueFraction} from './rescue.js'
 import {visibleJobs,visibleDoors} from './balance-intel.js'
 import {arenaVision as arena,sees,knownEnemies,updateVision,skillView} from './vision.js'
@@ -146,7 +147,7 @@ const jobKinds=[
 const fixedSites={1:'coral',2:'snow',30:'aurora',31:'palace'}
 const ascent=['snow','temple','sword'].map(id=>land.find(a=>a.id===id))
 const delivery=i=>i>=12&&i<=17||i===31
-function job(s,at){
+function job(s,at,slot=s.jobs.length+1){
  const live=s.ps.filter(p=>!p.h&&!p.out).length,r=random(s)
  const size=r<.6?1:r<.85?2:r<.95?3:4
  const kind=size>live||!s.jobs.some(j=>j.need===1)?1:size
@@ -176,6 +177,9 @@ function job(s,at){
  else if(i===33)j.route=shuffle(s,free.filter(b=>b!==a)).slice(0,3)
  else if([0,1,3,5,19,22,24,25,26,28].includes(i))j.route=[6,-6].map(dx=>({...a,x:a.x+dx,z:a.z-2}))
  if(j.route){j.stage=0;j.seconds=1.4}
+ // Keep map numbers stable when another objective is replaced. Commands
+ // still use the unique uid, so a stale click cannot select its successor.
+ j.slot=slot
  s.jobs.push(j)
 }
 const duration=count=>(count<=3?10:count<=5?15:count<=8?20:25)*60
@@ -360,7 +364,7 @@ export function act(s,p,cmd,arg){
   if(p.disguise&&['use','glyph','jump'].includes(cmd))endTalent(s,p)
   if(cmd==='use'&&!p.jump&&interactSkill(s,p))return
  }
- if(cmd==='track'&&!p.h&&Number.isInteger(arg)&&s.jobs.some(j=>j.uid===arg))p.tracked=arg
+ if(cmd==='track'&&!p.h&&Number.isInteger(arg)&&visibleJobs(s,p).some(j=>j.uid===arg))p.tracked=arg
  if(cmd==='use'&&!p.use){
   p.useTarget=targetKey(interactionTarget(s,p))
   p.use=true
@@ -457,6 +461,7 @@ export const guardsNearestExit=(hunters,runners,hard)=>hunters===1&&(runners===3
 const localDefence=(s,p)=>p.ai&&guardsNearestExit(s.ps.length-s.n,s.n,s.hard)
 function bot(s,p,dt,guard){
  if(p.burst||p.pull||p.cast||p.disguise)return
+ const patrolJobs=s.arena&&p.ai&&p.h&&s.phase==='常规'
  const nearest=(arena(s)?knownEnemies(s,p):enemies(s,p)).sort((a,b)=>dist(a,p)-dist(b,p))
  if(!p.h){
   const a=nearest[0]
@@ -464,6 +469,9 @@ function bot(s,p,dt,guard){
  }else{
   const target=nearest.filter(a=>!a.immune&&(arena(s)||a.reveal||dist(a,p)<(s.hard?135:85)&&clearLine(p,a))).sort((a,b)=>s.hard?b.hits-a.hits:0)[0]
   if(target){
+   // On normal, react to the sighting immediately but give the runner a
+   // moment to sidestep before casting a combat skill.
+   if(patrolJobs&&!p.seek&&!s.hard)p.think=.65
    // A sighting shared by a teammate contains a point, never a heading.
    const lead=p.temper==='拦截'&&target.fast&&target.dir?2:0
    p.seek={...pos(target),life:arena(s)?2:s.hard?15:5}
@@ -484,7 +492,8 @@ function bot(s,p,dt,guard){
    // Replan only once the signal is public. A live chase still takes priority.
    p.dest=null;p.path=null;p.seenDoors=true
   }
-  if(!p.dest||dist(p,p.dest)<5||p.until<s.t){
+  if(patrolJobs)patrol(s,p)
+  else if(!p.dest||dist(p,p.dest)<5||p.until<s.t){
    const goals=doors||visibleJobs(s,p)
    const post=s.hard&&p.temper==='伏击'&&s.ps.find(x=>x.seal&&(!arena(s)||sees(s,p,x)))
    const mark=s.marks.find(m=>m.h)
@@ -498,11 +507,14 @@ function bot(s,p,dt,guard){
    if(p.cast||p.burst)return
   }
  }
+ if(patrolJobs&&!p.seek&&p.dest)return walkPatrol(s,p,dt)
  p.fly=!arena(s)&&p.g===1;p.shade=!arena(s)&&p.g===3&&!!p.seek
  p.fast=!!p.seek||!!(p.ai&&p.dest&&dist(p,p.dest)>50)||(!p.h&&!!nearest.length&&dist(nearest[0],p)<35)
  let a=p.seek||p.dest
  if(!a)return
- if(p.ai&&(arena(s)||p.g!==1)&&dist(a,p)>18){
+ // A nearby sighting replaces any cached route on the very first step.
+ if(p.ai&&arena(s)&&p.seek&&dist(a,p)<=40)p.path=null
+ else if(p.ai&&(arena(s)||p.g!==1)&&dist(a,p)>18){
   if(!p.path||!p.path.length||p.planAt<s.t){
    const from=nearNode(v().copy(p)),to=nearNode(v().copy(a))
    p.path=route(from,to).map(n=>n.id);p.planAt=s.t+5
@@ -705,7 +717,7 @@ export function tick(s,dt,guard=localDefence){
      s.green+=j.points
      group.forEach(p=>{p.score+=j.points/group.length;if(j.need>1)p.assist++;release(p)})
     }
-    s.jobs.splice(s.jobs.indexOf(j),1);job(s)
+    s.jobs.splice(s.jobs.indexOf(j),1);job(s,undefined,j.slot)
    }
   }
   if(!s.ps.some(p=>!p.h&&!p.out))finish(s,'抓捕方')
