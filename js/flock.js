@@ -22,7 +22,7 @@ export const giftGuide={
   御水:'Q 踏莲，长按连续跳。Shift 穿流，C 下坠或下潜，水下按 Shift + 空格冲出水面，靠近瀑布按空格逆游。',
   遁影:'按住 Q 化影，Shift 疾影，迎墙攀爬，桥面或亭顶按 C 翻至下方，左键影跃，空格脱离。R 附影借用伙伴天赋 10 秒，再按脱离。',
   御风:'F 起降，空格升、C 降，Shift 高速飞行，向下加速俯冲。Q 定向风冲，3 秒恢复。',
-  空间:'轻按 Q 定向短闪，连续使用距离递减。长按瞄准，滚轮调距离，蓄满松开跨越，右键取消。R 设锚，再按返回，长按清除。锚点持续 30 秒，有效范围 300 米。',
+  空间:'轻按 Q 定向短闪，连续使用距离递减。长按瞄准，滚轮调距离，蓄满松开跨越，右键取消。R 设锚，再按返回，长按清除。锚点持续 30 秒，有效范围 400 米，缩地术蓄满 2 秒最远 400 米。',
   普通:'在空地上招呼附近的伙伴。它们会围成一圈，接着蹦起来。'
 };
 export function travelSpeed(b,fast){
@@ -208,7 +208,7 @@ function animate(b,t,dt,selected,kit,low){
 }
 function stop(b){
   clearInkPose(b);
-  b.chain=b.foldDebt=b.windCd=b.metalChain=b.chainLeft=0;b.windRush=b.launch=null;
+  b.chain=b.windCd=b.metalChain=b.chainLeft=0;b.windRush=b.launch=null;
   b.path.length=0;b.goal=null;b.watch=null;b.pair=null;b.hop=null;b.vel.set(0,0,0);b.fly=false;
   b.swim=b.boat=false;b.dive=0;
   b.boosting=b.metalJump=b.flowHeld=b.flowing=false;b.jet=0;b.climbing=null;

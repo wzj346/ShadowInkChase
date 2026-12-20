@@ -14,7 +14,7 @@ const Q=(s,p)=>act(s,p,'dash')
 const near=(a,b)=>assert(Math.abs(a-b)<1e-6,a+' ≠ '+b)
 function setup(g=0,hg=0){
  const s=create([{id:'a'},{id:'b'},{id:'h',h:true}],0)
- Object.assign(s,{arena:true,phase:'常规',left:300})
+ Object.assign(s,{arena:true,phase:'常规',left:300,clock:320})
  const [a,b,h]=s.ps
  for(const [p,v,t] of [[a,0,g],[b,-50,3],[h,70,hg]])Object.assign(p,at(v),{g:t,dir:face,frozen:0})
  setupTalents(s)
@@ -26,9 +26,9 @@ assert(!validCommand('talent',4)&&!validCommand('talent',{})&&!validCommand('das
 for(let i=0;i<5;i++){
  const {s,a}=setup(i)
  Q(s,a);step(s,1.25)
- near(a.x-at().x,[10.4,24,10.56,21,8][i])
- assert(a.moveCd>0&&!a.burst)
- const x=a.x;Q(s,a);step(s,.1);near(a.x,x)
+ near(a.x-at().x,[10.4,24,10.56,21,15][i])
+ assert(a.moveSerial===1&&!a.burst)
+ const x=a.x;Q(s,a);step(s,.1);assert(a.x>x,'位移结束即可再用')
  act(s,a,'blink');act(s,a,'skill');assert(!a.power&&!a.lock)
 }
 {
@@ -37,8 +37,8 @@ for(let i=0;i<5;i++){
  warp(h,at(8))
  assert(a.disguise&&!sees(s,h,a))
  step(s,.1);assert(!h.pursuing)
- a.z+=1;step(s,.025);assert(!a.disguise&&a.skillCd>33)
- a.skillCd=0;R(s,a);step(s,.7);assert(a.disguise)
+ a.z+=1;step(s,.025);assert(!a.disguise&&!a.skillCd)
+ R(s,a);step(s,.7);assert(a.disguise)
  warp(h,at(2,1));step(s,.025);assert(a.seal&&!a.disguise)
 }
 {
@@ -48,7 +48,7 @@ for(let i=0;i<5;i++){
  assert(!a.use&&!s.marks.length&&!a.burst)
  step(s,.025)
  near(a.x,at().x);assert(!a.body&&!a.hits&&!h.hunts&&!h.cd&&h.lock===.4)
- a.skillCd=0;R(s,a);a.z+=15;warp(h,at(1));step(s,.45)
+ R(s,a);a.z+=15;warp(h,at(1));step(s,.45)
  assert(a.seal&&a.hits===1&&!a.body&&h.hunts===1)
 }
 {
@@ -61,7 +61,7 @@ for(let i=0;i<5;i++){
  const {s,a,h}=setup(1,3)
  warp(h,at(11));R(s,h);R(s,a);step(s,.35)
  near(h.frozen,.8);assert(!h.cast&&!h.veil&&h.resist>6)
- step(s,1);a.skillCd=0;R(s,a);step(s,.35);assert(!h.frozen)
+ step(s,1);R(s,a);step(s,.35);assert(!h.frozen)
  h.skillCd=0;R(s,h);step(s,.6);assert(h.veil&&h.fake)
  warp(h,at(1));step(s,.1);assert(!a.seal)
  R(s,h);step(s,.55);assert(!a.seal);step(s,.1);assert(a.seal)
@@ -69,16 +69,16 @@ for(let i=0;i<5;i++){
 for(const [hits,n] of [[1,4],[2,6]]){
  const {s,a,b}=setup(2)
  warp(b,at(14));b.hits=hits;beginSeal(s,b,()=>2);R(s,a);step(s,1.5)
- near(rescueFraction(b),n/(hits===1?12:20));assert(b.seal&&a.skillCd)
+ near(rescueFraction(b),n/(hits===1?12:20));assert(b.seal&&!a.skillCd)
  b.rescue=.2;near(rescueFraction(b),b.lotusHelp)
- a.skillCd=0;R(s,a);assert(!a.cast&&!a.skillCd)
+ R(s,a);assert(!a.cast&&!a.skillCd)
 }
 {
  const {s,a,b}=setup(2)
  R(s,a);step(s,.1);assert(a.noTrail&&s.effects[0].kind==='水路')
- warp(b,at(10));a.skillCd=0;b.hits=1;beginSeal(s,b,()=>2)
+ warp(b,at(10));b.hits=1;beginSeal(s,b,()=>2)
  R(s,a);a.z+=1;step(s,.1);assert(!a.cast&&!b.lotusHelp&&a.skillCd<2)
- a.skillCd=0;b.runes=10;R(s,a);step(s,1.5);near(rescueFraction(b),11/12);assert(b.seal)
+ b.runes=10;R(s,a);step(s,1.5);near(rescueFraction(b),11/12);assert(b.seal)
 }
 {
  const {s,a,h}=setup(0,2)
@@ -95,7 +95,7 @@ for(const [hits,n] of [[1,4],[2,6]]){
 for(const mode of ['trip','cut','clone']){
  const {s,a,h}=setup(3)
  warp(h,at(18));R(s,h);step(s,1.2)
- assert(s.traps.length===1&&s.traps[0].arm&&!h.charges)
+ assert(s.traps.length===1&&s.traps[0].arm&&!h.skillCd)
  const t=s.traps[0];warp(h,at(37));step(s,1)
  if(mode==='cut'){
   warp(a,{...t.from,x:t.x-2});act(s,a,'use',true);step(s,.6);near(a.disarm,.5)
@@ -123,7 +123,7 @@ for(const mode of ['trip','cut','clone']){
  assert(validSnapshot(projectState(restored,'a')))
  step(restored,2.2)
  const q=restored.ps[2]
- near(dist(q,gates[0]),0);near(q.lock,1);near(q.gateCd,10);near(q.skillCd,65)
+ near(dist(q,gates[0]),0);near(q.lock,1);near(q.gateCd,10);near(q.skillCd,25)
 }
 {
  const {s,a,h}=setup(4,4)
@@ -138,7 +138,7 @@ for(const mode of ['trip','cut','clone']){
  const pos=(u,w)=>gatePoint(door,u,w)
  warp(a,pos(-8,-1));warp(h,pos(-8,1));step(s,.1)
  assert(!a.hits&&!a.exit&&!h.pursuing)
- a.dir={x:door.nx,y:0,z:door.nz};Q(s,a);assert(!a.moveCd)
+ a.dir={x:door.nx,y:0,z:door.nz};Q(s,a);assert(!a.moveSerial)
  warp(h,at(-80));warp(a,door.pads[0]);step(s,1)
  near(a.exit,1);assert.equal(s.effects.filter(e=>e.kind==='门铃').length,1)
  a.frozen=.5;step(s,.25);near(a.exit,1)
@@ -183,17 +183,17 @@ for(let g=0;g<5;g++){
  pick(s,p,g);p.dir=face
  const before={...p}
  Q(s,p);step(s,1.3)
- assert(dist(before,p)>=8&&p.moveCd>0)
+ assert(dist(before,p)>=8&&p.moveSerial===1)
  act(s,p,'free')
- assert(p.free&&!p.moveCd)
+ assert(p.free&&!p.skillCd)
  Q(s,p);step(s,1.3)
- assert(!p.moveCd&&!p.burst)
+ assert(p.moveSerial===2&&!p.burst)
  act(s,p,'free')
  assert(!p.free)
  act(s,p,'jump',town)
  R(s,p);step(s,.7)
  if(g===0)assert(p.disguise)
- if(g===1)assert(p.skillCd>0)
+ if(g===1)assert(!p.skillCd&&!p.cast)
  if(g===2)assert(s.effects.some(e=>e.kind==='水路'))
  if(g===3){
   assert(p.body)
@@ -209,12 +209,12 @@ for(let g=0;g<5;g++){
  R(s,p,0)
  assert.equal(p.cast?.kind,['铃索','听岚','回潮','藏锋','移阵'][g])
  step(s,p.cast.duration)
- if(g===0)assert(s.traps.length===1&&!p.charges)
- if(g===1||g===2)assert(p.skillCd>0)
+ if(g===0)assert(s.traps.length===1&&!p.skillCd)
+ if(g===1||g===2)assert(!p.skillCd&&!p.cast)
  if(g===3)assert(p.veil>0&&p.fake)
- if(g===4){near(dist(p,gates[0]),0);assert(p.lock>0&&p.skillCd===65)}
+ if(g===4){near(dist(p,gates[0]),0);assert(p.lock>0&&p.skillCd===25)}
  act(s,p,'free')
- assert(!p.skillCd&&(!p.h||p.g!==0||p.charges===2))
+ assert(!p.skillCd)
  if(g===4)assert(p.lock>0)
  toggle(s,p)
  assert(!s.traps.length&&!p.veil&&!p.fake&&!p.lock&&!p.h)

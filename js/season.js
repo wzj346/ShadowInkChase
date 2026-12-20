@@ -1,5 +1,6 @@
 import * as T from 'three'
 import * as audio from './audio.js'
+import {isNight} from './speed.js'
 import {dangerNear} from './vision.js'
 const poems=['星河倾落，万点流光。','天幕流锦，夜染青霓。','银汉无声，星海入梦。','金乌暂隐，天地失辉。','赤月临空，万山沉影。','云生千嶂，山隐浮烟。','雨霁初晴，长虹卧水。','万盏浮灯，寄愿长空。','白鹤衔云，振羽千山。','海上生明月，天涯共此时。']
 export function season(b,tell,settings=()=>({})){
@@ -14,7 +15,7 @@ export function season(b,tell,settings=()=>({})){
   if(!s){sky.visible=false;b.night(false);night=null;last=-1;audio.clearSound();return}
   if(s.pause){audio.pauseSound(true);return}
   const {q,reduceMotion}=settings()
-  const n=s.clock>=700
+  const n=isNight(s.clock)
   if(night!==n){night=n;b.night(n)}
   const age=s.clock%90,a=Math.floor(s.clock/90)+s.seed,t=reduceMotion?12:age
   const k=(n?[0,1,2,2,7,7,9,4]:[5,6,8,8,5,6,8,3])[a%8]

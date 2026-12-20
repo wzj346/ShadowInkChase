@@ -1,7 +1,7 @@
 // Local runner pilots. Keep plans off the replicated actor, especially aim/jump.
 import {clamp,crossings,ground,nearest,nodes,obstacles,v,pushOut} from './terrain.js'
 import {landY,limitX,limitZ,sea} from './frontier.js'
-import {speedFor} from './speed.js'
+import {speedFor,isNight} from './speed.js'
 import {blinkPoint,recover} from './space.js'
 import {gateWaypoint,resolveGateMove} from './exit-wall.js'
 
@@ -269,7 +269,7 @@ export function moveRunner(p,brain,goal,dt,{evade=false,hard=false,state}={}){
  const burst=m.burst
  p.dashing=!!burst&&p.g===0
  p.windRush=!!burst&&p.fly
- const mode={p,d:{gift:p.g===2?'御水':''},swim:p.y<sea-.1,flowing:!m.arena&&p.g===2,fly:p.fly,shading:p.shade}
+ const mode={p,d:{gift:p.g===2?'御水':p.g===3?'遁影':''},swim:p.y<sea-.1,night:isNight(state?.clock),flowing:!m.arena&&p.g===2,fly:p.fly,shading:p.shade}
  const speed=speedFor(mode,true,sea)
  if(burst){
   u.copy(burst.direction)

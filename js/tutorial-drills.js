@@ -37,13 +37,13 @@ function dash(g,title,range,description){
   demo:'点「回到起点」，不动鼠标，原地轻点一次 [q]。',
   feedback({p}){
    if(p.burst)return [1-p.burst.left/p.burst.duration,title+'中 · 距落点 '+Math.ceil(dist(p,target))+' 米']
-   if(p.moveCd)return [0,'偏离金圈 · 点「回到起点」重试']
+   if(p.moveSerial)return [0,'偏离金圈 · 点「回到起点」重试']
    return [0,'[q] '+title+' · '+description]
   },
   check({p,s,memory}){
    if(p.burst)memory.moving=true
-   const landed=p.moveCd>0&&!memory.cooling
-   memory.cooling=p.moveCd>0
+   const landed=p.moveSerial>(memory.landed||0)
+   memory.landed=p.moveSerial
    if(!landed)return false
    const used=g===4?signal(s,'短闪'):memory.moving
    memory.moving=false
@@ -66,7 +66,7 @@ const metal=[
   check({p,memory,pressed}){
    const hidden=memory.hidden
    memory.hidden=!!p.disguise
-   return !!hidden&&!p.disguise&&p.skillCd>0&&pressed.has('r')
+   return !!hidden&&!p.disguise&&pressed.has('r')
   }
  },
  {
@@ -171,7 +171,7 @@ const shade=[
    if(p.body&&dist(p,target)<=target.radius&&dist(p,p.body)>=3)memory.explored=p.body
    const origin=memory.explored
    if(!p.body)memory.explored=null
-   return !!origin&&!p.body&&pressed.has('r')&&p.skillCd>0&&dist(p,origin)<.5
+   return !!origin&&!p.body&&pressed.has('r')&&dist(p,origin)<.5
   }
  },
  {
@@ -194,7 +194,7 @@ const shade=[
 ]
 
 const space=[
- dash(4,'短闪',8,'沿视线向前闪现 8 米'),
+ dash(4,'短闪',15,'沿视线向前闪现 15 米'),
  {
   ...lane,title:'逃 · 折径',keys:['r','e'],target:ring(28),
   text:'朝远处金圈按 [r] 打开折径，留在入口按 [e] 确认通过。',

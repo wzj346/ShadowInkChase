@@ -189,7 +189,7 @@ export function runView(c){
    info:'追踪 '+(chosen===1?'西市':'长街')+'　·　'+(progress?'拾墨 '+pct(progress):threat),hint:chosen===1?'按 [2] 转向长街，别冲进抓圈。':tip}
  }
  if(name==='chase')return {title:'赶去接应青砚',pace:score,ratio:.5,summary,
-  text:'墨卫沿街追了过来。朝前按 [q] 穿流赶路，接近绿圈后停下。',info:threat+'　·　'+(p.burst?'穿流中':p.moveCd?'穿流冷却中':'穿流可用'),hint:'沿长街前进，等青砚的救援信号。'}
+  text:'墨卫沿街追了过来。朝前按 [q] 穿流赶路，接近绿圈后停下。',info:threat+'　·　'+(p.burst?'穿流中':'穿流可用'),hint:'沿长街前进，等青砚的救援信号。'}
  if(name==='help'){
   const close=dist(p,q)<4
   return {title:'救出双人任务的搭档',pace:score,ratio:rescueFraction(q),summary,

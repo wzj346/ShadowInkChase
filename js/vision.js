@@ -8,7 +8,7 @@ const eye=.55
 const point=a=>({x:a.x,y:a.y,z:a.z})
 const distance2=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2+(a.z-b.z)**2
 export const arenaVision=s=>s?.arena===true&&(s.phase==='练习'||s.phase==='倒数'||s.phase==='常规'||s.phase==='撤离')
-export const sightRadius=p=>p.body?24:40
+export const sightRadius=p=>p.body?24:p.focused?64:40
 export const observer=p=>!!p&&!p.hidden&&!p.seal&&!p.out&&!p.away
 
 // A minimap and an ink cloud cast hundreds of short rays from the same eye.
@@ -98,7 +98,7 @@ function walls(a,b,zone){
  return false
 }
 function direct(s,a,b){
- const zone=nearby(a)
+ const zone=distance2(a,b)<=1600?nearby(a):ground
  return !blockedByGate(s,a,b)&&!walls(a,b,zone)&&!blockedFloor(a,b,zone)
 }
 export function visibleAt(s,p,pos){
@@ -208,7 +208,7 @@ export function updateVision(s){
 // Reuse the shared visibility calculation until any sight source changes.
 const lastView=new WeakMap()
 const signature=s=>[s.effect,s.doors.length,obstacles.length,rooftops.length,
- ...s.ps.map(q=>[q.id,q.h,q.x,q.y,q.z,q.seal,q.out,q.away,q.disguise,q.body?.x,q.body?.y,q.body?.z])].join('|')
+ ...s.ps.map(q=>[q.id,q.h,q.x,q.y,q.z,q.seal,q.out,q.away,q.focused,q.disguise,q.body?.x,q.body?.y,q.body?.z])].join('|')
 export function visionMap(s,p){
  if(!arenaVision(s))return []
  if(s.vision)return s.vision.map
@@ -236,9 +236,9 @@ export function skillView(s,p,shared=false){
    const hears=q=>observer(q)&&distance2(q,e.to)<=30**2
    return p.out?s.ps.some(q=>q.h===p.h&&hears(q)):hears(p)
   }
-  return ['移阵','移阵预警','折径','听岚','铃响','照影'].includes(e.kind)||seenLine(e,lit)
+  return ['移阵','移阵预警','缩地预警','折径','听岚','铃响','照影'].includes(e.kind)||seenLine(e,lit)
  })
- return {...s,traps,effects}
+ return {...s,traps,effects:effects.map(({owner,...e})=>e)}
 }
 
 const handles=new WeakMap()

@@ -77,12 +77,11 @@ export function createInkSeal(scene,burst){
     if(b.d.gift!=='空间'||!spot||!validPoint(spot.p,b.sign))return false;
     const d=b.p.distanceTo(spot.p);
     if(d>longRange(b)+.001)return false;
-    b.foldDebt=(b.foldDebt||0)+d;
     teleport(b,spot.p);
     return true;
   }
   function back(b){
-    if(!mark||mark.b!==b||b.p.distanceTo(mark.p)>300||!validPoint(mark.p,mark.sign))return false;
+    if(!mark||mark.b!==b||b.p.distanceTo(mark.p)>400||!validPoint(mark.p,mark.sign))return false;
     b.sign=mark.sign;teleport(b,mark.p);clearMark();return true;
   }
   function tick(b,dt){

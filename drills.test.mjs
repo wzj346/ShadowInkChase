@@ -46,20 +46,20 @@ for(const [g,course] of drills.entries()){
  c.p.dir.z=1
  press(c,'q')
  assert.ok(!run(c,1.4),'背向目标位移不应完成')
- assert.ok(c.p.moveCd>0)
+ assert.ok(c.p.moveSerial===1)
  Object.assign(c.p,{x:c.target.x,z:c.target.z})
  assert.ok(!run(c,.1),'位移落空后再走到目标不应完成')
  c=enter(g,0)
  press(c,'q')
  pass(c,1.4)
- assert.ok(c.p.moveCd>0&&dist(c.p,c.target)<.1)
+ assert.ok(c.p.moveSerial===1&&dist(c.p,c.target)<.1)
 }
 
 let c=enter(0,1)
 press(c,'r');assert.ok(!run(c,1)&&c.p.disguise)
 c.p.x+=.4
 assert.ok(!run(c,.2)&&!c.p.disguise,'自行现形不能算主动收回')
-press(c,'r');assert.ok(!run(c,.2),'冷却中再按一次不能补记主动收回')
+press(c,'r');assert.ok(!run(c,.2),'再施放时不能补记主动收回')
 c=enter(0,1)
 press(c,'r');assert.ok(!run(c,1)&&c.p.disguise)
 press(c,'r');pass(c,.1)

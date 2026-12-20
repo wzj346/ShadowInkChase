@@ -1,5 +1,5 @@
 import {regions,crossesDeck,obstacles,v,pushOut,ground,nodes,route,nearest as nearNode} from './terrain.js'
-import {speedFor} from './speed.js'
+import {speedFor,isNight} from './speed.js'
 import {stepRunners} from './runner-ai.js'
 import {beginSeal,clearSeal,answerRune,advanceSeal,rescueFraction} from './rescue.js'
 import {visibleJobs,visibleDoors} from './balance-intel.js'
@@ -48,7 +48,7 @@ export const exploring=s=>s?.phase==='探索'
 export const playing=s=>exploring(s)||['练习','常规','撤离'].includes(s.phase)
 export const instantTravel=s=>exploring(s)||s.phase==='练习'
 export const enemies=(s,p)=>s.ps.filter(q=>p.h!==q.h&&active(q))
-export function warp(p,a){Object.assign(p,pos(a));p.warp++;p.jump=null;p.fly=p.lotus=p.dashing=p.shade=p.windRush=p.attached=false;p.sample=null;p.aim=null}
+export function warp(p,a){Object.assign(p,pos(a));p.warp++;p.jump=null;p.fold=null;p.focused=false;p.fly=p.lotus=p.dashing=p.shade=p.windRush=p.attached=false;p.sample=null;p.aim=null}
 export function create(users,ai=1,hard=false,practiceSeed=0){
  const s=practiceSeed?{practiceSeed,randomState:practiceSeed}:{}
  const ps=[...users,...Array.from({length:ai},(_,i)=>({id:'@ai'+i,name:'墨卫'+(i+1),ai:true,h:true}))].map((u,i)=>({...u,...pos(land.find(a=>a.id==='town')),h:!!u.h,x:nodes.town.p.x+3+i*.55,g:i%5,warp:1,hits:0,cd:0,immune:0,lock:0,seal:0,exit:0,score:0,saves:0,assist:0,hunts:0,blocks:0,guard:0,chase:0,finalHits:0,temper:pick(s,['巡逻','追猎','拦截','侦察','伏击']),dir:{x:0,y:0,z:1}}))
@@ -301,6 +301,8 @@ function facing(p,j){
 }
 export function act(s,p,cmd,arg){
  // Key-up and window blur can arrive while paused.
+ if(p&&cmd==='foldCancel'){p.fold=null;return}
+ if(p&&cmd==='focus'&&!arg){p.focused=false;return}
  if(p&&cmd==='use'&&!arg){release(p);return}
  if(!p||p.out||s.pause)return
  if(s.phase==='选角'&&cmd==='choose'&&gifts[arg]&&!p.ready){p.g=arg;p.ready=true;return}
@@ -349,12 +351,12 @@ export function act(s,p,cmd,arg){
  if(p.away||p.frozen)return
  if(arena(s)){
   if(cmd==='blink'||cmd==='skill')return
-  if(cmd==='dash'||cmd==='talent'){
+  if(['dash','talent','foldStart','foldRelease','foldCancel','focus','anchor'].includes(cmd)){
    talent(s,p,cmd,arg)
    if(s.phase==='练习')practiceCooldowns(p)
    return
   }
-  if(p.body||p.cast||p.burst||p.pull)return
+  if(p.body||p.cast||p.burst||p.pull||p.fold)return
   if(p.disguise&&['use','glyph','jump'].includes(cmd))endTalent(s,p)
   if(cmd==='use'&&!p.jump&&interactSkill(s,p))return
  }
@@ -511,7 +513,7 @@ function bot(s,p,dt,guard){
  if(arena(s))for(const door of visibleDoors(s,p))a=gateWaypoint(door,p,a)
  const u=v().subVectors(a,p),d=u.length()
  if(d<1)return
- const mode={p,d:{gift:gifts[p.g]},swim:p.y<sea-.1,shading:p.shade,fly:p.fly,pursuing:p.pursuing}
+ const mode={p,d:{gift:gifts[p.g]},swim:p.y<sea-.1,shading:p.shade,fly:p.fly,pursuing:p.pursuing,night:isNight(s.clock)}
  const b=v().copy(p).addScaledVector(u.normalize(),Math.min(d,dt*(p.veil?6:speedFor(mode,p.fast,sea))))
  if(arena(s)&&!p.seek)p.dir=pos(u)
  const floor=ground(b,1,1.2)
@@ -610,7 +612,6 @@ export function tick(s,dt,guard=localDefence){
  if(!playing(s))return
  s.marks=s.marks.filter(m=>(m.life-=dt)>0)
  for(const p of s.ps){
-  p.pursuing=false
   // Expire all protection before any player chooses a pursuit target.
   for(const k of ['frozen','reveal','alert','cd','immune','lock','gateCd','power','markCd']){
    if(p[k])p[k]=remaining(p[k],dt)
@@ -655,6 +656,7 @@ export function tick(s,dt,guard=localDefence){
  }
  // All transfers and releases are resolved before either side moves.
  for(const p of s.ps){
+  p.pursuing=false
   if(!active(p)||p.frozen)continue
   if(p.h&&(s.phase!=='练习'||arena(s))){
    const near=(arena(s)?knownEnemies(s,p).filter(q=>sees(s,p,q)):enemies(s,p)).filter(q=>!q.immune&&dist(q,p)<30&&clearLine(p,q)).sort((a,b)=>dist(a,p)-dist(b,p))[0]
@@ -745,8 +747,7 @@ function practiceCharm(s){
 }
 function practiceCooldowns(p){
  if(!p.free)return
- p.cd=p.gateCd=p.moveCd=p.skillCd=0
- if(p.h&&p.g===0){p.charges=2;p.supply=26}
+ p.cd=p.gateCd=p.skillCd=0
 }
 function resetPracticeExit(p){
  p.exit=0;p.exitDoor=p.exitPad=null;p.practiceDone=false

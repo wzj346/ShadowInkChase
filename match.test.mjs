@@ -272,7 +272,7 @@ function exitFixture(){
  a.immune=1;tick(s,.05);assert(!h.pursuing)
  a.immune=0;h.frozen=1;tick(s,.05);assert(!h.pursuing)
  h.frozen=0;h.ai=true;h.g=0;tick(s,.05)
- assert(h.pursuing&&Math.abs(h.x-.05*19.2)<1e-6)
+ assert(h.pursuing&&Math.abs(h.x-.05*20.8)<1e-6)
  a.x=40;tick(s,.05);assert(!h.pursuing)
 }
 console.log('PASS 3+2 extraction, 70% retention, capture and last-tick escape, pursuit bonus')

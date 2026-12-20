@@ -179,7 +179,7 @@ function tactic(s,p,b,dt,{act,dist,guided}){
   if(p.g===3)b.lure=position(b.threat)
  }else return
  act(s,p,'talent')
- if(p.cast||p.body){stop(p,b);return true}
+ if(p.cast||p.body){b.think=s.t+3;stop(p,b);return true}
 }
 
 // Leave at least three metres for braking before the next corner, bridge
@@ -204,12 +204,12 @@ function accelerate(s,p,b,{act,dist,clearLine,guided}){
  if(!p.skillCd&&!p.skillTime){
   if(p.g===4&&safe(28)&&!nearbyPath(s,p)&&!nearbyTrap(s,p)){
    act(s,p,'talent')
-   if(p.skillCd&&nearbyPath(s,p)?.owner===p.id){act(s,p,'use',true);return}
+   if(nearbyPath(s,p)?.owner===p.id){act(s,p,'use',true);return}
   }
   if(p.g===2&&b.threat&&dist(p,b.threat)<28&&length>12&&!lotusTarget(s,p))
    act(s,p,'talent')
  }
- if(!p.moveCd&&safe([10.4,24,10.56,21,8][p.g]))act(s,p,'dash')
+ if(safe([16.8,24,10.56,25.5,15][p.g])){act(s,p,'dash');b.accel=s.t+1.3}
 }
 
 function drive(s,p,b,dt,rules){
@@ -263,11 +263,11 @@ export function stepRunners(s,dt,rules){
   if(!b||b.warp!==p.warp){
    // A straight dash advances along the current leg. Rebuilding from
    // scratch here would send the runner back to the centre of its island.
-   if(b&&s.arena&&!p.seal&&(p.body||p.burst||p.moveCd||b.pathWarp===p.warp)){
+   if(b&&s.arena&&!p.seal&&(p.body||p.burst||b.moveSerial!==p.moveSerial||b.pathWarp===p.warp)){
     b.warp=p.warp
     if(b.motion)b.motion.warp=p.warp
    }else b={index,warp:p.warp,blocked:new Map()}
-   brains.set(p,b);state.plan=state.sense=0
+   b.moveSerial=p.moveSerial;brains.set(p,b);state.plan=state.sense=0
   }
   if(!free(p)){
    stop(p,b)

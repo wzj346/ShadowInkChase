@@ -149,7 +149,9 @@ function pilot(flock,actors,speed){
         if(b.fly&&final&&vertical>-.65)flock.wind.flight(b)
         b.surge=b.shading&&b.boosting
         b.dive=b.swim&&Math.abs(vertical)>.3?Math.sign(vertical):0
-        dir.normalize().multiplyScalar(Math.min(speed(b,b.boosting),d/dt))
+        // Retain the original 6 m/s walk as a reference for historical route comparisons.
+        const pace=mode==='步行'?6:speed(b,b.boosting)
+        dir.normalize().multiplyScalar(Math.min(pace,d/dt))
         if(b.fly){
           dir.multiplyScalar(Math.min(1,d/3))
           dir.y=Math.min(18,Math.max(-34,vertical*5))

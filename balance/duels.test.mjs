@@ -13,7 +13,7 @@ for(const r of [...base.pairs,...base.laterLaunch,...base.metalBonus]) {
   assert.ok(r.caught===null || (r.caught>0 && r.caught<=base.duration))
   assert.ok(r.closest>=0 && r.closest<=r.gap+.001)
 }
-assert.equal(PURSUIT_RATE,1.2)
+assert.equal(PURSUIT_RATE,1.3)
 for(const report of [base,await runDuels({hz:20}),await runDuels({hz:60})]) {
   const {hz,controls,pairs,laterLaunch,duration,metalBonus,metalBonusControls}=report
   const {runOnly,slowerInputs}=controls.find(c=>c.gap===18)
@@ -34,9 +34,9 @@ for(const report of [base,await runDuels({hz:20}),await runDuels({hz:60})]) {
   assert.ok(Math.abs(water.runnerMetres-22*water.caught)<.02)
   assert.equal(shade.endRadius,3)
   assert.ok(Math.abs(shade.runnerMetres-SHADE_SPEED*shade.caught)<.02)
-  // Seven recovered 10 m blinks before the earlier capture, allowing for
+  // Five recovered 10 m blinks before the earlier capture, allowing for
   // the report's millisecond rounding.
-  assert.ok(space.caught>0 && Math.abs(space.runnerMetres-FAST_SPEED*space.caught-70)<.02)
+  assert.ok(space.caught>0 && Math.abs(space.runnerMetres-FAST_SPEED*space.caught-50)<.02)
   // Fixed impulses carry no pursuit bonus. Keep the 50 ms cadence sensitivity
   // visible if the chain rules or the bridge geometry change.
   const gold=same('御金')
@@ -51,16 +51,16 @@ for(const report of [base,await runDuels({hz:20}),await runDuels({hz:60})]) {
   const key=({gap,hunter,runner})=>[gap,hunter,runner]
   assert.deepEqual(metalBonus.map(key),pairs.filter(r=>r.hunter==='御金').map(key))
   const mirrors=metalBonus.filter(r=>r.runner==='御金')
-  assert.equal(mirrors[0].caught,1)
-  assert.ok(Math.abs(mirrors[1].caught-2.25)<1.5/hz)
-  assert.equal(mirrors[2].caught,3.5)
+  assert.ok(Math.abs(mirrors[0].caught-.72)<2/hz)
+  assert.ok(Math.abs(mirrors[1].caught-1.5)<1.5/hz)
+  assert.ok(Math.abs(mirrors[2].caught-2.44)<1.6/hz)
   for(const r of mirrors){
     assert.ok(r.caught>0&&r.caught<duration)
     assert.ok(Math.abs(r.hunterMetres-boostedTravel(r,26))<.003)
     assert.ok(r.closest<=r.endRadius+.001)
   }
   const control=metalBonusControls.find(c=>c.gap===18)
-  assert.ok(control.laterRunner.caught>1.25 && control.laterRunner.caught<1.4 && control.laterRunner.caught<delayed.caught)
-  assert.ok(Math.abs(control.slowerInputs.caught-3)<1.1/hz)
+  assert.ok(control.laterRunner.caught>1.1 && control.laterRunner.caught<1.2 && control.laterRunner.caught<delayed.caught)
+  assert.ok(Math.abs(control.slowerInputs.caught-2)<1.1/hz)
 }
 console.log('PASS 五天赋实景直线追逐、按键间隔对照、御金追逐加速离线实验、20/40/60 Hz 复测')

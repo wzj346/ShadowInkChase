@@ -1,6 +1,6 @@
 // Shared by serve.mjs and the Durable Object. The room arbitrates roles only.
 // It never receives a world snapshot, a player position or a gameplay command.
-export const PROTOCOL=24
+export const PROTOCOL=25
 export const mismatch='联机版本不一致，请结束旧局后刷新游戏'
 const valid=id=>typeof id==='string'&&!(id in Object.prototype)&&/^[\p{L}\p{N}_-]{1,12}$/u.test(id)
 export class Room {

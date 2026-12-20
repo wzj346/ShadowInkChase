@@ -106,7 +106,7 @@ for(const hz of [20,40,60,120])for(const reduced of [false,true]){
  assert.equal(p.cast.kind,'回潮')
  until('',()=>west.pull)
  until('',()=>!west.pull)
- assert.ok(p.skillCd>0)
+ assert.ok(!p.skillCd&&west.resist>0)
  until('w',()=>huntView(c).title==='等抓捕恢复')
  until('',()=>c.stage==='gate')
  right();left()

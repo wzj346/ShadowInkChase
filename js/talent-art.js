@@ -234,7 +234,7 @@ function lotus(){
 }
 const clues=['铃响','听岚','照影','门铃']
 function ripple(kind,charging){
- const o=new T.Group(),warp=kind==='移阵'||kind==='移阵预警'
+ const o=new T.Group(),warp=kind==='移阵'||kind==='移阵预警'||kind==='缩地预警'
  const tint=warp?alarm:kind==='藏锋'||kind==='短闪'?purple:kind==='折径'?mint:gold
  const radius=warp?2.6:clues.includes(kind)?2:1.25
  const halo=ring(o,radius,.1,tint),dial=ring(o,radius*.85,.055,light,.14,tau*.82)
@@ -330,7 +330,7 @@ export function paintSkills(item,b,s,p,time,people=scenePlayers(s,p)){
   item('trap:'+trap.id,()=>bellTrap(false),b).userData.tick(trap,time)
  for(const path of s.paths||[])for(const exit of [false,true])
   item('fold:'+path.id+exit,()=>portal(exit),b).userData.tick(path,time)
- for(const e of s.effects||[])if(e.h==null||e.h===p.h)paint(e,'hit:'+e.id,e.kind==='移阵预警')
+ for(const e of s.effects||[])if(e.h==null||e.h===p.h)paint(e,'hit:'+e.id,e.kind==='移阵预警'||e.kind==='缩地预警')
 }
 
 export function drawSkills(ctx,x,y,s,p,mini){
@@ -363,6 +363,7 @@ export function drawSkills(ctx,x,y,s,p,mini){
  }
  for(const fx of s.effects||[]){
   if(fx.h!=null&&fx.h!==p.h||!fx.to)continue
+  if(fx.kind==='缩地预警'){label(fx.to,'闪',warn);continue}
   if(fx.kind==='移阵预警'){label(fx.to,'移',warn);continue}
   if(!clues.includes(fx.kind))continue
   const pos=fx.to,r=mini?16:11

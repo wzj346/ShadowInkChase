@@ -9,7 +9,8 @@ const integer=n=>Number.isSafeInteger(n)&&n>=0
 const bounded=p=>p&&[p.x,p.y,p.z].every(Number.isFinite)&&Math.abs(p.x)<=limitX&&Math.abs(p.z)<=limitZ&&Math.abs(p.y)<=500
 const commands=['ready','switch','free','skill','gatePractice']
 export function validCommand(cmd,arg){
- if(cmd==='dash')return arg===undefined
+ if(cmd==='focus')return typeof arg==='boolean'
+ if(['dash','foldStart','foldRelease','foldCancel','anchor'].includes(cmd))return arg===undefined
  if(cmd==='talent')return arg===undefined||integer(arg)&&arg<4
  if(commands.includes(cmd))return arg===undefined
  if(cmd==='choose')return integer(arg)&&arg<=4
@@ -36,7 +37,7 @@ export function motionBudget(){
   const dt=same?Math.max(0,(now-old.time)/1000):0
   const step=Math.hypot(d.x-p.x,d.z-p.z)
   const blink=d.blinkSerial>(p.blinkSerial??0)
-  const allowance=blink?(p.g===4||p.attached?310:p.g===3?48:0):0
+  const allowance=blink?(p.g===4||p.attached?405:p.g===3?48:0):0
   if(d.blinkSerial<(p.blinkSerial??0)||blink&&!allowance)return false
   const credit=Math.min(110,(same?old.credit:36)+dt*72)-Math.max(0,step-allowance)
   if(credit<0||Math.abs(d.y-p.y)>Math.max(140,allowance+40))return false
@@ -101,7 +102,7 @@ export function recoveryCopy(s,now){
 export function restoreStandby(s,now){
  for(const p of s.ps){
   if(p.away)p.away=now-p.away
-  p.sample=null;p.use=false;p.useTarget=null
+  p.sample=null;p.use=false;p.useTarget=null;p.focused=false;p.fold=null
   if(p.cutting){p.cutting=null;p.disarm=0}
  }
 }

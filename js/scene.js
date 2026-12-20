@@ -311,11 +311,11 @@ function returnInk(){
   if(!flock.seal.remaining){
     hint(flock.seal.set(player)?'锚点已设 · 30 秒内按 R 返回':'此处无法设锚',1400);return;
   }
-  if(!flock.seal.back(player)){hint('锚点超出 300 米或落点不可用',1600);return}
+  if(!flock.seal.back(player)){hint('锚点超出 400 米或落点不可用',1600);return}
   match?.blink();arrive();hint('回到空间锚点',1300);
 }
 function magnify(factor){
-  if(aim&&blinking())aim.range=clamp((aim.range??aim.target?.distance??100)*factor,2,200);
+  if(aim&&blinking())aim.range=clamp((aim.range??aim.target?.distance??100)*factor,2,400);
   else if(aim)aim.zoom=clamp(aim.zoom*factor,1,12);
 }
 let breath=null;
@@ -413,7 +413,7 @@ function jumpOrRise(){
   if(watery()&&flock.water.climb(player)){audio.splash();hint('逆瀑而上');return}
   if(player.swim&&!player.host)return;
   if(player.shading){shadeEnd(true);return}
-  if(match?.arena())flock.jump(player);
+  if(match?.arena()&&(!gilded()||match.lesson()))flock.jump(player);
   else if(gilded()){
     flock.metal.jump(player);
   }else if(!player.fly){
@@ -725,7 +725,7 @@ function panel(type){
     return;
   }
   if(type==='help'){
-    body.innerHTML='<h4>画境与出海</h4><p>按 P 开启留墨，移动作画。造境可调笔墨、清墨和导出，H 净屏。入海后按空格上浮，X 下潜，水面按 E 乘舟或下船。J 打开山海手记。司南的红色勺柄始终指南，数字是视线方位。山海图上北下南，蓝色箭头表示你在看哪边，金色菱形是上岸点。入水后跟着司南旁的金箭头找最近的灯渡，浮出水面，游或划到两盏红灯笼之间，沿木坡直走上岸。</p><h4>看看它们在做什么</h4><p>点一下团子跟拍，点下方名字能改名、装扮、分裂。按住团子拎起，轻放或甩出去。点击石桌开茶会，踩上莲花会弹起来。按 Esc 返回。</p><h4>去别处看看</h4><p>按 M 打开山海图，点地名观察或带同伴过去。拖动环视，滚轮或双指缩放。右键拖动平移，双击地面移到近处。WASD 飞行，空格上升，Shift 下降。「洞湖」会剖开上方庭院。</p><h4>化身</h4><p>化身时，戴桃花的墨团子会跟在你身边。第一人称下她会暂停跟随，切回跟随视角或俯视时再回来。平时你跳她跳，你飞她飞，遁影时化作粉色影子，瞬移后她会带着桃花出现在身旁。停下脚步，她会靠过来看你。</p><p>WASD / 摇杆移动，Shift 加速，空格跳跃。V 第一人称，T 选天赋，Q 施展，E 互动。</p><h4>遁影</h4><p>按住 Q 或底部技能化影，沿岸自动接桥，迎墙攀爬，空格蹬跳。按住 Shift 冲向对岸，会沿墨迹影渡，找不到落点就沿岸寻桥。手机可直接按住「影渡」配合摇杆。</p><p>化影时瞄准树干、墙、石柱或伙伴，出现紫环后左键影跃，可连续点选。对准团子按 R 附影，没对准时会选身边最近的伙伴。松开 Q 仍会跟随。前 10 秒可控制伙伴，用 Q、空格和 F 施展它的天赋。龙卷风、接伙伴或回墨改按 G。按 R 或点「跃出」随时脱离。到时恢复跟随，也可按空格跃出。</p><h4>空间</h4><p>轻按 Q 定向短闪，连续使用距离衰减。长按 Q 瞄准，滚轮调距离，蓄满松开跨越。R 设置锚点，30 秒内再次按 R 可从 300 米内返回，长按清除。</p><h4>御水 · 踏莲</h4><p>水珠始终满格，按 Q 可在空中连续踏莲，次数不限。踏莲向上跳跃，空中可用方向键调整落点。按住 Q 落地连跳。</p><p>按 Shift 穿流，空中点按可射出水箭。踏水时 X 下潜，按住 Shift 和空格冲出水面。在水帘洞靠近瀑布，按空格逆游。</p><p>点伙伴套上水泡，走近推着玩，再点戳破。R 唤潮，按 Q 从浪尖跃出。附影时改用 G 唤潮。</p><h4>御风</h4><p>Q 释放定向风冲，按住吹风按钮吹风，向脚下吹可弹起。按住右键或「吸风」把伙伴和绣球拉近。R 在前方放龙卷风，E 扔绣球。F 或长按空格起飞，空格升、X 降，Shift 加速，F 落下。</p><h4>御金</h4><p>空格踏金，Q 弹射，长按蓄力。连续借力可以加速，空格中断弹射。E 抛绣球。</p><p>点团子或绣球托起，再点放下或掷球。R 一次接上附近最多六只伙伴，再按放下。手机按住「瞄准」滑动，松开跃进。</p><p>到阁楼中心按 E 上楼，Shift + E 下楼。浮岛月门通向倒悬庭。跟拍时用左右箭头换一只。按 C 俯视，再按一次还原。观察时按上下箭头调高低，按 + / − 缩放。</p><h4>化身后按 Tab 切换镜头</h4><p>航向跟随时 W 前进，A / D 或移动鼠标转向，S 掉头。自由探索时鼠标固定，直接移动鼠标环视，按住 Alt 临时释放，Esc 解锁，点击画面重新锁定。两种模式下按住右键可回望。自由拖拽时光标始终可用。</p>';
+    body.innerHTML='<h4>画境与出海</h4><p>按 P 开启留墨，移动作画。造境可调笔墨、清墨和导出，H 净屏。入海后按空格上浮，X 下潜，水面按 E 乘舟或下船。J 打开山海手记。司南的红色勺柄始终指南，数字是视线方位。山海图上北下南，蓝色箭头表示你在看哪边，金色菱形是上岸点。入水后跟着司南旁的金箭头找最近的灯渡，浮出水面，游或划到两盏红灯笼之间，沿木坡直走上岸。</p><h4>看看它们在做什么</h4><p>点一下团子跟拍，点下方名字能改名、装扮、分裂。按住团子拎起，轻放或甩出去。点击石桌开茶会，踩上莲花会弹起来。按 Esc 返回。</p><h4>去别处看看</h4><p>按 M 打开山海图，点地名观察或带同伴过去。拖动环视，滚轮或双指缩放。右键拖动平移，双击地面移到近处。WASD 飞行，空格上升，Shift 下降。「洞湖」会剖开上方庭院。</p><h4>化身</h4><p>化身时，戴桃花的墨团子会跟在你身边。第一人称下她会暂停跟随，切回跟随视角或俯视时再回来。平时你跳她跳，你飞她飞，遁影时化作粉色影子，瞬移后她会带着桃花出现在身旁。停下脚步，她会靠过来看你。</p><p>WASD / 摇杆跑动，Shift 用于游泳和天赋加速，空格跳跃。V 第一人称，T 选天赋，Q 施展，E 互动。</p><h4>遁影</h4><p>按住 Q 或底部技能化影，沿岸自动接桥，迎墙攀爬，空格蹬跳。按住 Shift 冲向对岸，会沿墨迹影渡，找不到落点就沿岸寻桥。手机可直接按住「影渡」配合摇杆。</p><p>化影时瞄准树干、墙、石柱或伙伴，出现紫环后左键影跃，可连续点选。对准团子按 R 附影，没对准时会选身边最近的伙伴。松开 Q 仍会跟随。前 10 秒可控制伙伴，用 Q、空格和 F 施展它的天赋。龙卷风、接伙伴或回墨改按 G。按 R 或点「跃出」随时脱离。到时恢复跟随，也可按空格跃出。</p><h4>空间</h4><p>轻按 Q 定向短闪，连续使用距离衰减。长按 Q 瞄准，滚轮调距离，蓄满松开跨越。R 设置锚点，30 秒内再次按 R 可从 400 米内返回，长按清除。</p><h4>御水 · 踏莲</h4><p>水珠始终满格，按 Q 可在空中连续踏莲，次数不限。踏莲向上跳跃，空中可用方向键调整落点。按住 Q 落地连跳。</p><p>按 Shift 穿流，空中点按可射出水箭。踏水时 X 下潜，按住 Shift 和空格冲出水面。在水帘洞靠近瀑布，按空格逆游。</p><p>点伙伴套上水泡，走近推着玩，再点戳破。R 唤潮，按 Q 从浪尖跃出。附影时改用 G 唤潮。</p><h4>御风</h4><p>Q 释放定向风冲，按住吹风按钮吹风，向脚下吹可弹起。按住右键或「吸风」把伙伴和绣球拉近。R 在前方放龙卷风，E 扔绣球。F 或长按空格起飞，空格升、X 降，Shift 加速，F 落下。</p><h4>御金</h4><p>空格踏金，Q 弹射，长按蓄力。连续借力可以加速，空格中断弹射。E 抛绣球。</p><p>点团子或绣球托起，再点放下或掷球。R 一次接上附近最多六只伙伴，再按放下。手机按住「瞄准」滑动，松开跃进。</p><p>到阁楼中心按 E 上楼，Shift + E 下楼。浮岛月门通向倒悬庭。跟拍时用左右箭头换一只。按 C 俯视，再按一次还原。观察时按上下箭头调高低，按 + / − 缩放。</p><h4>化身后按 Tab 切换镜头</h4><p>航向跟随时 W 前进，A / D 或移动鼠标转向，S 掉头。自由探索时鼠标固定，直接移动鼠标环视，按住 Alt 临时释放，Esc 解锁，点击画面重新锁定。两种模式下按住右键可回望。自由拖拽时光标始终可用。</p>';
     return;
   }
   const slider=(id,label,min,max,step,val)=>'<div class="ctl"><label for="'+id+'" class="ctl-label">'+label+'<output>'+val+'</output></label><input id="'+id+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+val+'"></div>';
@@ -889,12 +889,12 @@ function bind(){
       startWind('pull',e.pointerId);return;
     }
     if(player&&control!=='drag'&&e.button===2)glance=true;
-    if(player?.shading&&!player.host&&e.button===0&&mouse.locked()){leapShadow(e);return}
+    if(player?.shading&&!player.host&&e.button===0&&mouse.locked()){if(match?.arena())match.shadowLeap();else leapShadow(e);return}
     if(!match?.arena()&&mouse.locked()&&watery()&&e.button===0)castBubble(e);
     if(!match?.arena()&&mouse.locked()&&gilded()&&e.button===0)lift(e);
     if(mouse.locked())return;
     if(player&&control==='free'&&e.pointerType==='mouse'&&e.button===0&&!keys.has('alt')){
-      if(player.shading&&!player.host)leapShadow(e);
+      if(player.shading&&!player.host){if(match?.arena())match.shadowLeap();else leapShadow(e);}
       if(!match?.arena()&&gilded())lift(e);
       if(!match?.arena()&&watery())castBubble(e);
       mouse.lock();return;
@@ -1059,6 +1059,12 @@ function bind(){
     if(k==='r'&&(bond||player.d.gift==='遁影')){hitchShadow();return}
     if(k===(bond?'g':'r')){if(watery())summonTide();else if(windy())summonWind();else if(blinking())returnInk();else if(gilded())crew()}
     if(k==='f'&&windy())rideWind();
+    if(k==='f'&&match?.arena()&&!match.lesson()){
+      if(gilded())flock.metal.jump(player);
+      if(player.d.gift==='遁影'){
+        if(player.shading)endShadow(player);else flock.cast(player,null,true);
+      }
+    }
     if(k==='v')perspective();
     if(k==='e'){hud();interact()}
     if(k===' ')jumpOrRise();
@@ -1113,7 +1119,7 @@ function drive(dt){
     const surge=b.shading&&keys.has('shift');
     if(surge&&!b.surge&&b.glide?.kind==='rim')b.glide=b.shadowDir=null;
     b.surge=surge;
-    b.chainWater=b.d.gift==='御水'&&(keys.has('q')||waterPointer!==null);
+    b.chainWater=b.d.gift==='御水'&&(keys.has(match?.arena()?'f':'q')||waterPointer!==null);
     if(b.glide){
       // Turning back or steering toward the island returns control immediately.
       const inward=b.glide.kind==='rim'&&Math.abs(x)>.1&&dir.dot(b.glide.deck.p.clone().sub(b.p))>.3*b.glide.deck.r;
@@ -1125,6 +1131,11 @@ function drive(dt){
     if(b.windRush||b.launch)return;
     if(b.fly){
       flyVelocity(b,dir,x,z,up,speed,view.yaw,dt);
+      if(match?.arena()){
+        const limit=(ground(b.p,1,.2)?.y??sea)+14;
+        if(b.p.y>limit)b.vel.y=Math.min(b.vel.y,-8);
+        if(b.focused)b.vel.clampLength(0,6);
+      }
     }else if(!(b.kick>0)){b.vel.x=dir.x*pace;b.vel.z=dir.z*pace}
     if(heading||first)b.facing=view.yaw+Math.PI;
     else if(dir.lengthSq()>.001)b.facing=Math.atan2(dir.x*b.sign,dir.z);
@@ -1389,6 +1400,6 @@ export function gameBridge(events){
    if(!b)return
    clearKeys();flock.seal.clearMark();endBorrow();follow(b,true);b.sign=1;b.fly=b.swim=b.boat=b.shading=false;b.vel.set(0,0,0);b.p.copy(p);view.center.copy(p);view.target.copy(p)
   },
-  warp(p,keepInput=false){monitor.warp();resetFollow=true;if(!keepInput)clearKeys();flock.seal.clearMark();player.launch=player.windRush=null;player.chain=player.foldDebt=player.chainLeft=0;flock.metal.reset();player.sign=1;player.vel.set(0,0,0);player.p.copy(p);player.fly=player.boat=player.flowing=player.metalJump=false;player.waterJumps=player.jet=0;view.center.copy(p);view.target.copy(p)}
+  warp(p,keepInput=false){monitor.warp();resetFollow=true;if(!keepInput)clearKeys();flock.seal.clearMark();player.launch=player.windRush=null;endShadow(player);player.chain=player.chainLeft=0;flock.metal.reset();player.sign=1;player.vel.set(0,0,0);player.p.copy(p);player.fly=player.boat=player.flowing=player.metalJump=false;player.waterJumps=player.jet=0;view.center.copy(p);view.target.copy(p)}
  }
 }

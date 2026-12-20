@@ -80,7 +80,7 @@ try{
   await q.waitForFunction(()=>document.querySelector('#actionsInk')?.innerText.includes('自动抓捕'))
   await q.waitForFunction(()=>document.querySelector('#callout')?.innerText.includes('抓到'),{polling:100})
   await slot(q,2,/听岚/)
-  await q.keyboard.press('r');await slot(q,2,/听岚\d+s/)
+  await q.keyboard.press('r');await slot(q,2,/听岚[0-9.]+s/);await slot(q,2,/听岚就绪/)
   await q.go('free');await slot(q,2,/听岚就绪/)
   console.log('multiplayer practice capture, R and cooldown toggle PASS')
   await q.go('finish');await p.go('finish');await q.waitForSelector('.inkCards');await q.go('gift:1')
@@ -110,20 +110,20 @@ try{
  await p.go('town')
  await slot(p,2,/藏器(茶罐|墨匣|灯笼)/)
  await p.keyboard.press('r');await slot(p,2,/收回/)
- await p.keyboard.press('r');await slot(p,2,/藏器\d+s/)
+ await p.keyboard.press('r');await slot(p,2,/藏器(茶罐|墨匣|灯笼)/)
  await p.go('rolePractice');await slot(p,2,/铃索/)
  await p.go('gift:4');await slot(p,2,/移阵选驿点/)
- await p.keyboard.press('q');await slot(p,1,/短闪\d(\.\d)?s/)
+ await p.keyboard.press('q');await p.waitForFunction(()=>document.querySelector(".talentHint")?.innerText.includes("下次短闪"))
  await p.keyboard.press('r');await p.go('relay:0')
- await slot(p,2,/移阵6\ds/)
+ await slot(p,2,/移阵2\ds/)
  await p.go('free');await slot(p,2,/移阵选驿点/)
  await p.go('free');await p.go('rolePractice')
  await slot(p,2,/折径/)
  await p.go('town');await p.go('gift:3');await slot(p,2,/纸替就绪/)
  await p.keyboard.press('r');await slot(p,1,/疾影暂停/)
- await p.keyboard.press('r');await slot(p,2,/纸替\d+s/)
+ await p.keyboard.press('r');await slot(p,2,/纸替就绪/)
  await p.go('gift:1');await slot(p,1,/越障就绪/)
- await p.keyboard.press('q');await slot(p,1,/越障[45]\.\ds/)
+ await p.keyboard.press('Shift');await slot(p,1,/越障[0-9.]+s/)
  await p.screenshot({path:join(dir,'ink-practice.png')})
  console.log('gate, disguise, relay, free cooldown, decoy and vault PASS')
  await p.go('finish')}
@@ -139,13 +139,17 @@ try{
  console.log(runner===p?'solo tracking PASS':'remote tracking round trip PASS')
  if(runner!==p){
   await runner.bringToFront()
-  for(const [key,slot] of [['r',2],['q',1]]){
+  for(const [key,field] of [['r','skills'],['Shift','moves']]){
+   const before=await runner.$eval('.talentBar',(el,f)=>Number(el.dataset[f]),field)
    await runner.keyboard.press(key)
-   await runner.waitForFunction(i=>{
-    const el=document.querySelectorAll('#actionsInk .castSlot')[i-1]
-    return el?.classList.contains('dim')&&/\ds/.test(el.innerText)
-   },{polling:100},slot)
+   await runner.waitForFunction((f,n)=>Number(document.querySelector('.talentBar')?.dataset[f])>n,
+    {timeout:12000},field,before)
+   console.log('host completed',key)
   }
+  await runner.keyboard.down('q')
+  await slot(runner,1,/观察64米/)
+  await runner.keyboard.up('q')
+  await slot(runner,1,/越障就绪/)
   await p.bringToFront()
   console.log('remote talent and dash acknowledged by host PASS')
  }

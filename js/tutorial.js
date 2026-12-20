@@ -51,10 +51,10 @@ export const story=[
    text:'轻点 [ ] 跳起来。脚下腾空后，看看远处的桥。',
    hint:'站稳再起跳，轻点就好。',demo:'轻点一次 [ ]，立刻松手，等自然落下。',
    check:({p,b})=>!b.actor.fly&&!b.actor.floor&&p.y>-3.45},
-  {title:'飞奔过桥',spawn:bridge.a.clone().lerp(bridge.b,.14),target:{...along(bridge.b,1.5),kind:'lantern',radius:2},keys:['w','shift'],
-   text:'站稳了。按住 [w] 和 [shift]，加速跑到对岸。',
-   hint:'瞄准桥中央，保持直行。落水会回到桥头。',demo:'先按住 [w]，再一起按住 [shift]，跑到金圈。',
-   check:c=>{if(c.down.has('shift')&&c.p.fast)c.memory.ran=true;return !!c.memory.ran&&reached(c)}}
+  {title:'飞奔过桥',spawn:bridge.a.clone().lerp(bridge.b,.14),target:{...along(bridge.b,1.5),kind:'lantern',radius:2},keys:['w'],
+   text:'按住 [w] 就能跑，沿桥直行到对岸。',
+   hint:'瞄准桥中央，保持直行。落水会回到桥头。',demo:'按住 [w] 跑到金圈，进圈后松开。',
+   check:reached}
  ],
  [
   {...drills[1][0],title:'御风 · 越障',text:'你是御风逃跑者。对准前方金圈，轻点 [q]，越过冰面落进圈里。'},
@@ -79,9 +79,9 @@ export const story=[
   ink(0,-87,-75),ink(1,-75,-87)
  ],
  [
-  {title:'听见心跳',spawn:lane(-79),target:lantern(-66),keys:['w','shift'],bot:'hunter',chase:true,
-   text:'小地图的红点是身后的墨卫。按住 [w] 和 [shift] 跑到灯下！',
-   hint:'听到心跳说明敌人就在附近。沿墨迹冲出红圈，被抓也能重来。',demo:'朝灯笼持续按住 [w] 和 [shift]，别回头。',
+  {title:'听见心跳',spawn:lane(-79),target:lantern(-66),keys:['w'],bot:'hunter',chase:true,
+   text:'小地图的红点是身后的墨卫。按住 [w] 跑到灯下！',
+   hint:'听到心跳说明敌人就在附近。沿墨迹冲出红圈，被抓也能重来。',demo:'朝灯笼持续按住 [w]，别回头。',
    check:c=>!c.p.seal&&reached(c)}
  ],
  [
@@ -97,9 +97,9 @@ export const story=[
    check:({p})=>p.saves>0}
  ],
  [
-  {title:'换你来追',spawn:lane(-87),bot:'runner',keys:['w','shift'],
-   text:'换你当抓捕者！按住 [w] 和 [shift] 追上墨伴，进入红圈自动抓捕。',
-   hint:'不用点击。地面范围 4 米，空中范围 6 米。隔墙无法抓捕。',demo:'面朝墨伴按住 [w] 和 [shift]，直到红圈碰到他。',
+  {title:'换你来追',spawn:lane(-87),bot:'runner',keys:['w'],
+   text:'换你当抓捕者！按住 [w] 追上墨伴，进入红圈自动抓捕。',
+   hint:'不用点击。地面范围 4 米，空中范围 6 米。隔墙无法抓捕。',demo:'面朝墨伴按住 [w]，直到红圈碰到他。',
    check:({p})=>p.hunts>0}
  ],
  [

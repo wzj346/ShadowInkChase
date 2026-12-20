@@ -27,10 +27,7 @@ const key=k=>page.keyboard.press(k)
 const shot=name=>page.screenshot({path:join(dir,name+'.png')})
 const slot=i=>'.talentBar .castSlot:nth-child('+i+')'
 const ready=i=>contains(slot(i),'就绪')
-async function cooling(i){
- await visible(slot(i)+'.dim')
- assert.match(await read(slot(i)),/\d+(\.\d+)?s/)
-}
+
 async function choose(hunt,g){
  await page.goto(pathToFileURL(resolve('index.html')).href)
  await click('solo')
@@ -56,7 +53,7 @@ async function choose(hunt,g){
  await visible('.talentBar')
  await contains(slot(2),names[g])
  await ready(1);await ready(2)
- assert.deepEqual(await page.$$eval('.talentBar kbd',els=>els.map(el=>el.textContent)),['Q','R'])
+ assert.deepEqual(await page.$$eval('.talentBar kbd',els=>els.map(el=>el.textContent)),['Shift/Q','R'])
 }
 try{
  page.setDefaultTimeout(45000)
@@ -67,12 +64,12 @@ try{
  await contains('#actionsInk','自动抓捕')
  await contains(slot(1),'穿流')
  await key('t');await contains('#quests','回潮');await key('t')
- await key('r');await cooling(2)
+ await key('r');await visible(slot(2)+'.live');await ready(2)
  await ready(1)
- await key('q');await cooling(1)
- await shot('hunt-cooldowns')
+ await key('Shift');await visible(slot(1)+'.live')
+ await shot('hunt-rush')
  await ready(1)
- await cooling(2)
+ await ready(2)
  await choose(false,3)
  await contains(slot(1),'疾影')
  await key('r')
@@ -85,9 +82,9 @@ try{
  }finally{await page.keyboard.up('w')}
  await shot('run-decoy')
  await key('r')
- await cooling(2)
+ await ready(2)
  await ready(1)
- await key('q');await cooling(1)
+ await key('Shift');await visible(slot(1)+'.live')
  await shot('run-return')
  assert.deepEqual(errors,[])
  console.log('PASS competitive role cards, hunter Q/R, independent cooldowns, skill help, decoy control, return and runner Q')

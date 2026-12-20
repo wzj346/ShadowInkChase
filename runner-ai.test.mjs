@@ -208,7 +208,7 @@ function wallExit(s){
  warp(p,gatePoint(d,0,10));warp(q,p)
  play(s,1)
  assert.ok(p.exit>0&&q.exit>0&&p.exitPad!==q.exitPad)
- assert.ok(!p.fly&&!p.moveCd&&!q.shade&&!q.moveCd)
+ assert.ok(!p.fly&&!p.moveSerial&&!q.shade&&!q.moveSerial)
 }
 for(let g=0;g<5;g++){
  const [s,h,p]=setup()
@@ -229,7 +229,7 @@ for(let g=0;g<5;g++){
  play(s,dt)
  assert.equal(p.cast.kind,'破阵')
  play(s,.35)
- assert.ok(h.frozen>0&&p.skillCd>0)
+ assert.ok(h.frozen>0&&!p.skillCd)
 }
 {
  const [s,h,p,q]=setup(2)
@@ -238,22 +238,22 @@ for(let g=0;g<5;g++){
  play(s,dt)
  assert.equal(p.cast.kind,'牵莲')
  play(s,1.5)
- assert.ok(q.lotusHelp>0&&p.skillCd>0)
+ assert.ok(q.lotusHelp>0&&!p.skillCd)
 }
 for(const g of [0,3]){
  const [s,h,p]=setup()
- p.g=g;p.moveCd=20
+ p.g=g
  warp(h,{...p,x:p.x+20})
  play(s,dt)
  assert.ok(!p.cast&&!p.body)
  // Lose sight. A paper scout heads for the last sighting, while a metal
  // runner stays hidden. Neither may interact until the ability ends.
  warp(h,{x:0,y:400,z:0})
- play(s,1.65)
+ play(s,1.25)
  assert.ok(g===0?p.disguise:p.body&&dist(p,p.body)>5)
  assert.ok(!p.use&&!p.exitDoor)
  play(s,5)
- assert.ok(!p.body&&!p.disguise&&p.skillCd>0)
+ assert.ok(!p.body&&!p.disguise&&!p.skillCd)
 }
 // End-to-end objective play with no interference, then a stationary guard.
 // Completing these cases must not rely on the 10/15 minute timeout.

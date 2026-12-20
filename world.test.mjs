@@ -172,11 +172,11 @@ skills.cast(water,null,true);tick(water,15);
 assert.ok(water.p.y<2.1&&water.vel.y<0);
 tick(water,60);assert.ok(water.floor&&water.cool<=0);
 const shade=avatar('遁影');
-assert.equal(travelSpeed(shade,false),6);
+assert.equal(travelSpeed(shade,false),16);
 skills.cast(shade,null,true);
 assert.equal(travelSpeed(shade,false),20);
 assert.equal(travelSpeed(shade,true),28);
-tick(shade,100);assert.equal(travelSpeed(shade,false),20);endShadow(shade);assert.equal(travelSpeed(shade,false),6);
+tick(shade,100);assert.equal(travelSpeed(shade,false),20);endShadow(shade);assert.equal(travelSpeed(shade,false),16);
 const flash=avatar('空间');
 flash.p.set(0,30,0);
 for(const range of [10,8,6,4,2,1,.5,.25,.125]){
@@ -361,7 +361,7 @@ const traveller=play.blobs.find(x=>x.d.gift==='空间');
 start(traveller,nodes.tea.p);
 const near=nodes.ferry.p;
 assert.ok(play.seal.set(traveller));
-assert.ok(!play.seal.cross(traveller,{p:far}));
+assert.ok(!play.seal.cross(traveller,{p:traveller.p.clone().add(v(401,0,0))}));
 assert.ok(play.seal.cross(traveller,{p:near}));assert.ok(traveller.p.equals(near));
 run(traveller,5);assert.ok(play.seal.back(traveller)&&traveller.p.equals(nodes.tea.p));
 assert.ok(play.seal.set(traveller));run(traveller,1201);
@@ -514,16 +514,17 @@ console.log('桃花伴侣跟随行走、同步跳跃、飞行、瞬移、化影�
 const {MAX_AIM,leapDuration}=await import('./js/metal.js')
 for(const gift of ['御金','御风','御水','遁影','空间']){
   const actor={d:{gift},floor:true,p:v(0,sea-2,0)};
-  assert.equal(travelSpeed(actor,false),6);
+  assert.equal(travelSpeed(actor,false),16);
+  assert.equal(travelSpeed({...actor,pursuing:true},false),20.8);
   assert.equal(travelSpeed(actor,true),16);
   assert.equal(travelSpeed({...actor,swim:true},true),gift==='御水'?32:10);
   assert.equal(travelSpeed({...actor,swim:true,boat:true},true),16);
-  assert.equal(travelSpeed({...actor,pursuing:true},true),19.2);
+  assert.equal(travelSpeed({...actor,pursuing:true},true),20.8);
 }
 for(const [actor,normal,fast] of [[{fly:true},12,24],[{metalJump:true},6,22],[{waterJumps:1},6,22],[{shading:true},20,28]]){
   assert.equal(travelSpeed(actor,false),normal);
   assert.equal(travelSpeed(actor,true),fast);
-  assert.equal(travelSpeed({...actor,pursuing:true},true),fast*1.2);
+  assert.equal(travelSpeed({...actor,pursuing:true},true),fast*1.3);
 }
 assert.equal(travelSpeed({flowing:true,floor:true},true),22);
 assert.equal(MAX_AIM/leapDuration(MAX_AIM),32);
@@ -537,8 +538,8 @@ const top=under.p.clone();
 assert(flipSurface(under));assert(Math.abs(under.p.y-top.y+1.25)<1e-8);
 assert(flipSurface(under));assert(under.p.distanceTo(top)<1e-8);
 const charged={chain:4,chainTime:.65,foldDebt:120};
-assert.equal(shortRange(charged),2);assert.equal(longRange(charged),80);
+assert.equal(shortRange(charged),2);assert.equal(longRange(charged),400);
 recover(charged,.66);assert.equal(shortRange(charged),4);
-recover(charged,6);assert.equal(shortRange(charged),10);assert.equal(longRange(charged),200);
-assert.deepEqual([30,60,100,150,200].map(chargeTime),[.3,.6,1,1.5,2]);
+recover(charged,6);assert.equal(shortRange(charged),10);assert.equal(longRange(charged),400);
+assert.deepEqual([35,75,120,175,280,400].map(chargeTime),[.25,.5,.75,1,1.5,2]);
 console.log('桥底翻面、短闪恢复、远距衰减与分段蓄力通过');

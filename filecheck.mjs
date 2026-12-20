@@ -204,9 +204,9 @@ try{
       console.log('Q 原地向上跳，W + Q 连跳水平速度 6 米/秒，穿流 22 米/秒，松开方向键停止');
       await page.evaluate(()=>window.setupWind());
       const speed=(n=1,hunter=false)=>page.evaluate((k,h)=>window.sampleSpeed(k,h),n,hunter);
-      await page.keyboard.down('w');assert.equal(await speed(),6);
+      await page.keyboard.down('w');assert.equal(await speed(),16);
       await page.keyboard.down('Shift');assert.equal(await speed(),16);
-      await page.keyboard.up('Shift');assert.equal(await speed(),6);
+      await page.keyboard.up('Shift');assert.equal(await speed(),16);
       await page.keyboard.press('f');await speed(80);await page.keyboard.down('Shift');
       const single=await speed();
       assert.ok(single>12&&single<15);
@@ -216,10 +216,10 @@ try{
       assert.ok(Math.abs(await speed(60)-24)<.001);
       await page.keyboard.down('Space');
       assert.ok(Math.abs(await speed(60)-24)<.001,'diagonal flight');
-      assert.ok(Math.abs(await speed(60,true)-28.8)<.001);
+      assert.ok(Math.abs(await speed(60,true)-31.2)<.001);
       await page.keyboard.up('Shift');assert.ok(Math.abs(await speed(80)-12)<.001);
       await page.keyboard.up('Space');await page.keyboard.up('w');
-      console.log('地面加速、连续按 Shift、斜向飞行、追逐和松开恢复通过');
+      console.log('地面默认跑速、连续按 Shift、斜向飞行、追逐和松开恢复通过');
     }else{
     await page.keyboard.down('q');await page.keyboard.down('Shift');await page.keyboard.down('w');
     assert.equal((await frame(3)).crossing,'gate');

@@ -87,7 +87,7 @@ for(const hz of [20,40,60,120]){
  act(s,p,'dash')
  assert.equal(p.burst.kind,'穿流')
  t.until(()=>c.stage==='help')
- assert.ok(p.moveCd>0&&dist(q,p)<=18)
+ assert.ok(p.moveSerial===1&&dist(q,p)<=18)
  act(s,p,'talent')
  assert.equal(p.cast.kind,'牵莲')
  t.until(()=>q.lotusHelp>0)

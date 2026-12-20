@@ -10,7 +10,7 @@ import {relayAllowed} from './talents.js'
 import {helpSeconds,rescueFraction,runeCount,runeOpen} from './rescue.js'
 import {result as rankings,radar as chart} from './score.js'
 import * as T from 'three'
-import {NORMAL_SPEED,FAST_SPEED,PURSUIT_RATE} from './speed.js'
+import {NORMAL_SPEED,PURSUIT_RATE,isNight} from './speed.js'
 import {guided,OPEN_SECONDS,EXIT_SECONDS,gifts,colors,spots,gates,openGate,active,playing,newPractice,exploring,exploreRoom,instantTravel,markLabels,interactionTarget,act,tick,dist,radius,canCatch,GROUND_RADIUS,AIR_RADIUS,verdict} from './match.js'
 import {limitX,limitZ} from './frontier.js'
 import {giftGuide} from './flock.js'
@@ -105,8 +105,16 @@ export function launch(scene){
  function keys(){mapped={};for(const [old,k] of Object.entries(conf.bindings))mapped[k]=old}
  keys()
  const commandKeys=createKeyEdges()
+ let scanTimer=0,scanning=false,foldHeld=false
+ function releaseTravel(){
+  clearTimeout(scanTimer);scanTimer=0
+  if(scanning)command('focus',false)
+  if(foldHeld)command('foldCancel')
+  scanning=foldHeld=false
+ }
  let markTimer=0,clickTimer=0,using=false,lastBell=0
  function cancelCommands(){
+  releaseTravel()
   commandKeys.clear()
   clearTimeout(markTimer);clearTimeout(clickTimer);markTimer=clickTimer=0
   if(using){using=false;command('use',false)}
@@ -127,7 +135,9 @@ export function launch(scene){
   // Send a discontinuity with the first post-blink position. A separate command
   // could arrive a host tick early and leave a sweep across the whole jump.
   blink:()=>{tutor.blink();blinkSerial++;stamp=-Infinity},
+  shadowLeap(){if(movable()&&!dialog)command('dash')},
   blockPointer(e){
+   if(e.button===2&&foldHeld){releaseTravel();return true}
    if(!s||!movable()||dialog||editing)return true
    if(e.button===0&&!arena(s))command('skill')
    return false
@@ -154,7 +164,7 @@ export function launch(scene){
     b.actor.facing=b.view.yaw+Math.PI
    }
    const a=b.actor
-   a.inkState=p
+   a.inkState=p;a.night=isNight(s.clock);a.focused=!!p.focused
    a.pursuing=!!p.pursuing;a.paused=!!s.pause;a.free=p.free
    if(!movable())a.p.copy(p)
    if(p.free)a.cool=0
@@ -169,8 +179,10 @@ export function launch(scene){
    if(!movable())b.actor.p.copy(p)
    if(p===me()&&movable()&&!dialog&&p.warp===warp){
     const a=b.actor,dir=b.camera.getWorldDirection(new T.Vector3())
-    if(arena(s))a.p.copy(resolveGateMove(s,p,a.p))
-    const data={...point(a.p),blinkSerial,dir:point(dir),fly:!!a.fly,lotus:!!a.waterJumps,dashing:!!(a.launch||b.flock.metal.moving),windRush:!!a.windRush,attached:b.attached,shade:!!a.shading,aim:b.target?point(b.target):null,fast:!!(a.flowing||b.flock.metal.moving||a.crossing||b.keys.has('shift')),warp}
+    if(p.fold||p.cast?.kind==='缩地')a.p.copy(p)
+    else if(arena(s))a.p.copy(resolveGateMove(s,p,a.p))
+    const running=arena(s)&&!a.swim&&Math.hypot(a.vel.x,a.vel.z)>6
+    const data={...point(a.p),blinkSerial,dir:point(dir),fly:!!a.fly,lotus:!!a.waterJumps,dashing:!!(a.launch||b.flock.metal.moving),windRush:!!a.windRush,attached:b.attached,shade:!!a.shading,aim:b.target?point(b.target):null,fast:!!(running||a.flowing||b.flock.metal.moving||a.crossing||b.keys.has('shift')),warp}
     if(host===id)move(p,data)
     else if(performance.now()-stamp>42){link?.send({move:data},host);stamp=performance.now()}
 
@@ -209,7 +221,9 @@ export function launch(scene){
   if(arena(s)){
    if(d.blinkSerial!==0)return
    p.blinkSerial=0
-   Object.assign(p,point(resolveGateMove(s,p,d)),{dir:point(d.dir),fast:!!d.fast&&!p.veil})
+   if(p.fold||p.cast?.kind==='缩地'){p.dir=point(d.dir);p.fast=false;return}
+   Object.assign(p,point(resolveGateMove(s,p,d)),{dir:point(d.dir),fast:!!d.fast&&!p.veil&&!p.focused,
+    fly:p.g===1&&!!d.fly,shade:p.g===3&&!!d.shade,lotus:p.g===2&&!!d.lotus})
    return
   }
   if(Number.isSafeInteger(d.blinkSerial)&&p.blinkSerial!==d.blinkSerial){
@@ -415,7 +429,7 @@ export function launch(scene){
  function settings(){
   dialog='settings'
   const scrollTop=screen.querySelector('.inkSettings')?.scrollTop||0
-  const labels={w:'前进',a:'左转',s:'后退',d:'右转',q:'位移 / 天赋',r:'阵营技能',f:'起降',b:'附影技能',e:'交互',g:'标记',z:'视角',x:'俯瞰',c:'下潜',m:'地图',n:'导航',t:'说明',' ':'跳跃',shift:'加速'}
+  const labels={w:'前进',a:'左转',s:'后退',d:'右转',q:'轻点位移 / 按住观察',r:'阵营技能',f:'天赋身法',b:'附影技能',e:'交互',g:'标记',z:'视角',x:'俯瞰',c:'下潜',m:'地图',n:'导航',t:'说明',' ':'跳跃',shift:'追逐位移 / 探索加速'}
   const sliders=group=>Object.entries(group).map(([id,label])=>
    `<label class="inkLevel">${label}<input id="${id}" type="range" ${group===looks?'min=".25" max="3" step=".05"':'min="0" max="1" step=".01"'} value="${conf[id]}"><output for="${id}">${levelText(id,conf[id])}</output></label>`).join('')
   const keyLabel=k=>k===' '?'空格':esc(String(k).toUpperCase())
@@ -445,16 +459,17 @@ export function launch(scene){
  }
  function guide(){
   dialog='guide'
-  const speedHelp=`普通移动每秒 ${NORMAL_SPEED} 米，按住 Shift 加速至每秒 ${FAST_SPEED} 米，御风高速飞行每秒 24 米，踏金和踏莲每秒 22 米，疾影每秒 28 米`
+  const speedHelp=`地面默认每秒 ${NORMAL_SPEED} 米，按住 Shift 可在游泳、飞行或使用特定天赋时加速。御风高速飞行每秒 24 米，踏金和踏莲每秒 22 米，疾影每秒 28 米`
   if(exploring(s))return show(`<h2>同游指南</h2><p>W 前进，A / D 转向，S 掉头，空格上升，C 下降或下潜。${speedHelp}。Z 切换视角，X 俯瞰，Alt 释放鼠标。</p>
   <p>按 M 打开山海图，点击地点直接前往。点同伴旁的「会合」可传送到对方身边。按 G 报点，长按选择标记。N 切换司南，Esc 打开菜单。</p>
   ${gifts.map(x=>'<p><b>'+x+'</b>　'+giftGuide[x]+'</p>').join('')}${btn('back','返回')}`)
   const formal=!s||s.arena
-  show(`<h2>山海行旅指南</h2><p>W 前进，A / D 转向，S 掉头，Tab 切换操控方式。空格上升，C 下降或下潜。${formal?'Q 短位移，R 阵营技能，T 查看冷却和用法':speedHelp}。Z 切换视角，X 俯瞰。Alt 释放鼠标。</p>
+  const moveHelp=`地面默认每秒 ${NORMAL_SPEED} 米，轻按 ${esc(conf.bindings.shift?.toUpperCase()||'Shift')} 位移，水中按住加速游泳。轻点 ${esc(conf.bindings.q?.toUpperCase()||'Q')} 也可位移，按住则减速观察，视野从 40 米扩大到 64 米，墙壁依然遮挡视线`
+  show(`<h2>山海行旅指南</h2><p>W 前进，A / D 转向，S 掉头，Tab 切换操控方式。空格上升，C 下降或下潜。${formal?moveHelp+'。R 阵营技能，T 查看天赋和用法':speedHelp}。Z 切换视角，X 俯瞰。Alt 释放鼠标。</p>
  <p>逃跑者靠近青色任务光圈，按住 E，符文题按 1～3。点「全部」选择追踪任务。多个光圈重叠时优先做圈内已追踪的任务，松开 E 再按可切换。靠近被封印的队友时，重新按住 E 优先救援。施法会中断交互。</p>
  <p><b>解封</b>　首封 60 秒、二封 120 秒，到时自动重生。进入撤离也会解封。按 G 求救，队友救援和自救共用进度。按住 E 的最后一名队友松手时，协救部分保留七成。</p>
  <p><b>自救</b>　看墨环，每拍按一次 1、2 或 3，首封答对 12 次、二封 20 次即可独自脱困。每拍 1.5 秒，只剩一名逃跑者时每拍 1 秒。漏按只损失这一拍。按错会让封印和下一题都延后 2 秒，每次封印最多加 6 秒。自动解封更快或一样快时免加时。</p>
- <p>正式对局中，双方各有 40 米视野，纸替为 24 米。小地图和 M 图共享队友视野，失去目标后空心环停留 2 秒。抓捕者自动抓取球内最近一人，地面半径 ${GROUND_RADIUS} 米，腾空后 ${AIR_RADIUS} 米。成功后冷却 5 秒。三次被捕即淘汰。</p>
+ <p>正式对局中，双方基础视野 40 米，纸替为 24 米。小地图和 M 图共享队友视野，失去目标后空心环停留 2 秒。抓捕者自动抓取球内最近一人，地面半径 ${GROUND_RADIUS} 米，腾空后 ${AIR_RADIUS} 米。成功后冷却 5 秒。三次被捕即淘汰。</p>
  <p>碰到己方道具自动使用，碰到敌方道具自动摧毁。地图上「毁」代表敌方道具。正式对局的照影符只提示 35 米内的可疑区域，持续 2 秒。</p><p>M 世界图，N 切换小地图和司南，G 标记，T 技能说明，Esc 菜单。抓捕者在 30 米内追逐无遮挡、无保护的目标时，移速乘 ${PURSUIT_RATE}。化影与弹射抓捕半径 3 米，风冲 4 米，御水深潜 5 米。最终阶段到门墙正面任一印台站满 3 秒，提前离开或换印保留 70% 进度。金光接引后可离开，躲过追捕 2 秒即可撤离。</p>
  ${gifts.map((x,i)=>'<p><b>'+x+'</b>　'+(formal?'逃 · '+talentGuide(i,false,conf.bindings)+'<br>抓 · '+talentGuide(i,true,conf.bindings):giftGuide[x])+'</p>').join('')}${btn('back','返回')}`)}
  function close(){dialog=bind='';if(!s)home();else{show('');last='';refresh()}}
@@ -740,7 +755,7 @@ export function launch(scene){
   const stop=()=>{e.stopImmediatePropagation();e.preventDefault()}
   if(tutor.active){
    if(tutor.panel&&e.key!=='Escape'&&!(tutor.sheet&&(['t','m','1','2','3','4'].includes(k)))){e.stopImmediatePropagation();return}
-   if(tutor.key(k,down,e.repeat))stop()
+   if(tutor.key(k==='shift'&&!b.actor?.swim?'q':k,down,e.repeat))stop()
    return
   }
   if(bind&&down){
@@ -764,6 +779,7 @@ export function launch(scene){
   // Movement stays with scene.js. Consume a command once and discard orphan
   // releases after a menu, a lost pointer lock or a background transition.
   if(['e','g','m','n','t','1','2','3','q','f','b','r'].includes(k)&&!commandKeys.accept(e,k)){
+   if(arena(s)&&k==='f'&&me()?.g!==4)return
    // Skills can be rebound to a modifier with two physical keys. Forward
    // both edges so the scene pairs the last keyup with the right keydown.
    if(arena(s)||!['e','q','f','b','r'].includes(k))stop()
@@ -790,11 +806,36 @@ export function launch(scene){
   }
   if(['h','p','o','j','m','n','t'].includes(k)){stop();return}
   if(k==='v'||p.frozen||migration){stop();return}
-  if(arena(s)&&['q','r','f','b','e'].includes(k)){
+  if(arena(s)&&k==='q'){
+   stop()
+   if(down){
+    scanTimer=setTimeout(()=>{scanTimer=0;scanning=true;command('focus',true)},220)
+   }else if(scanTimer){
+    clearTimeout(scanTimer);scanTimer=0;command('dash')
+   }else if(scanning){
+    scanning=false;command('focus',false)
+   }
+   return
+  }
+  // Keep Shift edges available to the scene for swimming, even across the shoreline.
+  if(arena(s)&&k==='shift'){
+   if(!commandKeys.accept(e,k))return
+   if(!down&&foldHeld){foldHeld=false;command('foldRelease')}
+   else if(down&&!b.actor?.swim&&!b.actor?.fly&&!b.actor?.shading){
+    if(p.g===4){foldHeld=true;command('foldStart')}
+    else command('dash')
+   }
+   return
+  }
+  if(arena(s)&&k==='f'&&p.g!==4){
+   if(p.body||p.cast||p.burst||p.pull||p.disguise||guided(p))stop()
+   return
+  }
+  if(arena(s)&&['r','f','b','e'].includes(k)){
    stop()
    if(!down||e.repeat)return
    if(k==='e'){using=true;command('use',true)}
-   if(k==='q')command('dash')
+   if(k==='f')command('anchor')
    if(k==='r'){
     if(p.h&&p.g===4&&!p.skillCd&&!p.cast&&!p.jump&&!p.burst&&!(s.phase==='撤离'&&s.left<=60))map(true)
     else command('talent')

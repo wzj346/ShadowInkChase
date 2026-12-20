@@ -12,47 +12,48 @@ const schools=[
  ['空间','#515389','M20 4 5 12v16l15 8 15-8V12zM5 12l15 8 15-8m-15 8v16M13 9l15 7v15']
 ]
 const moves=[
- ['短冲',4,'向前弹射 0.4 秒，适合急转脱身'],
- ['越障',6,'腾空 1.2 秒，最多升高 6 米'],
- ['穿流',3,'贴地疾冲 0.48 秒，擅长游水'],
- ['疾影',5,'沿地面疾行 0.75 秒'],
- ['短闪',6,'向前闪现最多 8 米，不能穿墙']
+ ['短冲','连续借力从 26 加速到 42 米/秒','踏金连跳'],
+ ['越障','腾空越过障碍，最高 6 米','起降，飞行中按住 Shift 加速'],
+ ['穿流','向前冲出约 11 米，水中按住加速','按住连续踏莲'],
+ ['疾影','日行 28、夜行 34 米/秒','切换化影，迎墙攀爬'],
+ ['短闪','连闪距离递减，长按位移键蓄力 2 秒最远 400 米','设锚，30 秒内再按返回']
 ]
 const runner=[
- ['藏器',34,'静立 0.7 秒化为摆件，最多藏 9 秒。移动或交互会现形。'],
- ['破阵',32,'蓄力 0.35 秒，向前打出 14 米风刃，命中时眩晕 0.8 秒。'],
- ['牵莲',32,'静立 1.5 秒，协救 18 米内的队友，至少留一键。无目标时向前铺水路，4 秒内隐去新墨迹。'],
- ['纸替',38,'操控纸替探路 8 秒，最远 50 米。本体留在原地，仍可被抓。'],
- ['折径',42,'开辟最长 28 米的单向小径，持续 8 秒。敌我共用两次，携宝者占两次。']
+ ['藏器',0,'静立 0.7 秒化为摆件，最多藏 9 秒。移动或交互会现形。'],
+ ['破阵',0,'蓄力 0.35 秒，向前打出 14 米风刃，命中时眩晕 0.8 秒。'],
+ ['牵莲',0,'静立 1.5 秒，协救 18 米内的队友，至少留一键。无目标时向前铺水路，4 秒内隐去新墨迹。'],
+ ['纸替',0,'操控纸替探路 8 秒，最远 50 米。本体留在原地，仍可被抓。'],
+ ['折径',0,'按 E 通过最新的单向小径，最长 28 米，持续 8 秒。敌我共用两次，携宝者占两次。']
 ]
 const hunter=[
- ['铃索',26,'静立 1.2 秒横放 6 米铃索，再过 1 秒生效。触线者禁足 0.55 秒并在地图报警。最多存两条。'],
- ['听岚',24,'静听 0.6 秒，探查前方 60 米扇区的近期声响。地图标出可疑区域。'],
- ['回潮',24,'蓄力 0.45 秒，向前 16 米打出水波，把对手拉近最多 4 米。'],
- ['藏锋',32,'留下假墨迹，6 秒内靠近到 8 米才触发心跳。仍会被看见，现身后才能抓人。'],
- ['移阵',65,'点选驿点，吟唱 2.2 秒后转场。落地 1 秒内不能抓人，最后 60 秒停用。']
+ ['铃索',0,'静立 1.2 秒横放 6 米铃索，再过 1 秒生效。触线者禁足 0.55 秒并在地图报警。同时最多两条。'],
+ ['听岚',0,'静听 0.6 秒，探查前方 60 米扇区的近期声响。地图标出可疑区域。'],
+ ['回潮',0,'蓄力 0.45 秒，向前 16 米打出水波，把对手拉近最多 4 米。'],
+ ['藏锋',0,'留下假墨迹，6 秒内靠近到 8 米才触发心跳。仍会被看见，现身后才能抓人。'],
+ ['移阵',25,'点选驿点，吟唱 2.2 秒后转场。落地 1 秒内不能抓人，最后 60 秒停用。']
 ]
 const skill=(g,h)=>(h?hunter:runner)[g]
 const key=(bindings,k)=>String(bindings[k]||k).toUpperCase().replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
-const cooldown=(g,h,n)=>h&&g===0?n+' 秒补一条':'冷却 '+n+' 秒'
+const moveKeys=bindings=>(bindings?.shift?key(bindings,'shift'):'Shift')+'/'+key(bindings,'q')
+const cooldown=n=>n?'冷却 '+n+' 秒':'无冷却'
 const sigil=i=>'<svg viewBox="0 0 40 40" aria-hidden="true"><path d="'+schools[i][2]+'"/></svg>'
 export function talentGuide(g,h,bindings={}){
- const [move,cd,desc]=moves[g],[name,delay,text]=skill(g,h)
+ const [move,desc,extra]=moves[g],[name,delay,text]=skill(g,h)
  const after=h&&g===4?'，落地 0.5 秒内禁抓':''
  const end=!h&&g===4?' 在入口按 '+key(bindings,'e')+' 通过。':
   (!h&&g===0||g===3)?' 再按 '+key(bindings,'r')+' 提前结束。':''
- return key(bindings,'q')+' '+move+' · '+desc+after+'，冷却 '+cd+' 秒。'+key(bindings,'r')+' '+name+' · '+text+cooldown(g,h,delay)+'。'+end
+ return moveKeys(bindings)+' '+move+' · '+desc+after+'。'+key(bindings,'f')+' '+extra+'。'+key(bindings,'r')+' '+name+' · '+text+cooldown(delay)+'。'+end
 }
 export function talentCards(h,selected,bindings={}){
- const q=key(bindings,'q'),r=key(bindings,'r')
+ const q=moveKeys(bindings),r=key(bindings,'r')
  return '<div class="inkCards talentCards">'+schools.map(([title,color],g)=>{
-  const [move,cd,desc]=moves[g],[name,delay,text]=skill(g,h)
+  const [move,desc,extra]=moves[g],[name,delay,text]=skill(g,h)
   return '<button data-do="gift:'+g+'" class="'+(selected===g?'chosen':'')+'" aria-pressed="'+(selected===g)+'" style="--tone:'+color+'">'+
    '<span class="schoolSeal">'+sigil(g)+'</span><strong>'+title+'</strong>'+
-   '<span class="skillHead"><kbd>'+r+'</kbd>'+name+'<small>'+cooldown(g,h,delay)+'</small></span>'+
+   '<span class="skillHead"><kbd>'+r+'</kbd>'+name+'<small>'+cooldown(delay)+'</small></span>'+
    '<span class="skillCopy">'+text+'</span>'+
-   '<span class="skillHead"><kbd>'+q+'</kbd>'+move+'<small>'+cd+' 秒</small></span>'+
-   '<span class="skillCopy">'+desc+'。</span></button>'
+   '<span class="skillHead"><kbd>'+q+'</kbd>'+move+'<small>无冷却</small></span>'+
+   '<span class="skillCopy">'+desc+'。'+key(bindings,'f')+' '+extra+'。</span></button>'
  }).join('')+'</div>'
 }
 const seconds=n=>(n>9?Math.ceil(n):Math.max(.1,Math.ceil(n*10)/10).toFixed(1))+'s'
@@ -60,11 +61,11 @@ function slot(key,name,value,frac,mode){
  return '<span class="castSlot '+mode+'" style="--filled:'+Math.max(0,Math.min(100,100*frac)).toFixed(1)+'%"><kbd>'+key+'</kbd><b>'+name+'</b><span>'+value+'</span></span>'
 }
 export function talentHud(s,p,bindings={},allowed){
- const {g,h,cast,burst,body,disguise,resist,frozen,skillTime,charges,supply}=p
- const [move,cd]=moves[g],[name,delay]=skill(g,h)
- const q=key(bindings,'q'),r=key(bindings,'r'),e=key(bindings,'e')
+ const {g,h,cast,burst,body,disguise,resist,frozen,skillTime,fold}=p
+ const [move,,extra]=moves[g],[name,delay]=skill(g,h)
+ const q=moveKeys(bindings),r=key(bindings,'r'),e=key(bindings,'e')
  const action=h&&g===0,locked=h&&g===4&&s.phase==='撤离'&&s.left<=60
- const moveTime=p.moveCd||0,wait=action&&!charges?supply:p.skillCd
+ const wait=p.skillCd
  const paused=frozen>0||p.jump||p.away||p.pull||guided(p)
  const carrying=s.jobs.some(j=>j.owner===p.id)
  const preview=!paused&&!h&&!cast&&!skillTime&&!wait&&!burst
@@ -75,14 +76,15 @@ export function talentHud(s,p,bindings={},allowed){
  const a=allowed&&!allowed.includes('q')?slot(q,move,'本步停用',0,'dim'):
   burst?slot(q,move,seconds(burst.left),burst.left/burst.duration,'live'):
   paused||body||cast||p.veil?slot(q,move,'暂停',0,'dim'):
-  moveTime?slot(q,move,seconds(moveTime),1-moveTime/cd,'dim'):slot(q,move,'就绪',1,'')
+  fold?slot(q,'缩地',(fold.range||15)+' 米',fold.time/2,'live'):
+  p.focused?slot(q,'观察','64 米',1,'live'):slot(q,move,'就绪',1,'')
  let b
  if(allowed&&!allowed.includes('r'))b=slot(r,name,'本步停用',0,'dim')
  else if(cast)b=slot(r,cast.kind,seconds(cast.left),1-cast.left/cast.duration,'live')
  else if(skillTime>0)b=slot(r,'收回',seconds(skillTime),skillTime/(body?8:disguise?9:6),'live')
- else if(locked||paused||burst||full||blocked)b=slot(r,name,locked?'已关闭':full?'已布满':blocked?'受限':'暂停',0,'dim')
+ else if(locked||paused||burst||full||blocked||fold)b=slot(r,name,locked?'已关闭':full?'已布满':blocked?'受限':'暂停',0,'dim')
  else if(wait>0)b=slot(r,name,seconds(wait),1-wait/delay,'dim')
- else b=slot(r,name,action?charges+' / 2':h&&g===4?'选驿点':prop||(g===2&&!h?(lotus?'协救':'水路'):'就绪'),1,'')
+ else b=slot(r,name,action?(2-s.traps.filter(t=>t.owner===p.id).length)+' / 2':h&&g===4?'选驿点':prop||(g===2&&!h?(lotus?'协救':'水路'):'就绪'),1,'')
  const hints=[]
  if(p.pull)hints.push('被回潮牵引')
  else if(frozen>0)hints.push('受控 '+seconds(frozen))
@@ -95,7 +97,15 @@ export function talentHud(s,p,bindings={},allowed){
  else if(lotus)hints.push(lotus.amount?'牵莲可协救 '+lotus.amount+' 键 · 至少留一键':'附近队友已无法再接受牵莲')
  else if(blocked&&!(p.hintTime>0))hints.push(carrying?'携宝时无法使用':'请在门阵和任务圈外找一处平地')
  else if(p.noTrail&&!h)hints.push('水路内不留新墨迹')
- else if(action&&supply>0&&charges>0&&charges<2)hints.push(seconds(supply)+' 后补一条')
+ else if(fold)hints.push('松开位移键缩地 · 最远 400 米 · 右键取消')
+ else if(p.focused)hints.push('凝神观察 · 视野 64 米 · 移速 6 米/秒')
+ else if(p.anchor)hints.push(key(bindings,'f')+' 回锚 · '+Math.ceil(p.anchor.life)+' 秒')
+ else if(!s.tutorial&&!hints.length){
+  if(g===3&&s.clock>=700)hints.push('夜行 · 跑动 20 米/秒 · 疾影 34 米/秒')
+  else if(g===0&&p.chain)hints.push('下次弹射 '+[26,32,38,42][p.chain]+' 米/秒')
+  else if(g===4&&p.chain)hints.push('下次短闪 '+[15,12,9,6,3][p.chain]+' 米')
+  else if(s.phase==='练习')hints.push(key(bindings,'f')+' '+extra+'　长按 '+key(bindings,'q')+' 观察')
+ }
  // 靠近铃索时先提示如何拆，走近端头后才显示可以执行的操作。
  const interactable=!body&&!cast&&!burst&&!paused
  const trap=interactable&&!h&&nearbyTrap(s,p),path=interactable&&nearbyPath(s,p)
@@ -105,7 +115,9 @@ export function talentHud(s,p,bindings={},allowed){
   hints.push('墨卫即将移阵到附近')
  const interact=trap?'按住 '+e+' 拆铃索 '+Math.floor(100*(p.disarm||0))+'%':
   path?e+' 通过折径 · 余 '+path.uses+' 次'+(carrying?' · 携宝需两次':''):e+' 交互'
- const controls=body?'仅可移动':interact+'　'+key(bindings,'g')+' 标记'
- return '<div class="talentBar">'+a+b+'<span class="skillKeys'+(trap||path?' urgent':'')+'">'+controls+'　Esc 菜单</span></div>'+
+ const form=['踏金',p.fly?'落地':'飞行','踏莲',p.shade?'现形':'化影',p.anchor?'回锚':'设锚'][g]
+ const motion=s.tutorial?'':key(bindings,'f')+' '+form+'　'
+ const controls=body?'仅可移动':motion+interact+'　'+key(bindings,'g')+' 标记'
+ return '<div class="talentBar" data-moves="'+p.moveSerial+'" data-skills="'+p.skillSerial+'">'+a+b+'<span class="skillKeys'+(trap||path?' urgent':'')+'">'+controls+'　Esc 菜单</span></div>'+
   (hints.length?'<div class="talentHint">'+hints.join('　')+'</div>':'')
 }

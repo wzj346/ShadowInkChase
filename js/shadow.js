@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {SHADE_SPEED,pursuitRate} from './speed.js';
+import {shadowSpeed,pursuitRate} from './speed.js';
 import {v,clamp,ground,heightAt,overheadAt,pushOut,bridges,trunks,pillars,decks} from './terrain.js';
 
 const up=v(0,1,0);
@@ -48,9 +48,9 @@ function wallAt(b,next){
 }
 function climb(b,dt){
   const {s,n}=b.cling;
-  const cap=SHADE_SPEED*pursuitRate(b);
+  const cap=shadowSpeed(b.night,true)*pursuitRate(b);
   const along=clamp(-b.vel.dot(n)*b.sign,-cap,cap);
-  const side=clamp(-n.z*b.vel.x+n.x*b.vel.z,-SHADE_SPEED,SHADE_SPEED);
+  const side=clamp(-n.z*b.vel.x+n.x*b.vel.z,-cap,cap);
   b.p.y=clamp(b.p.y+along*dt,s.base,s.top);
   const {x,z,r}=profile(s,b.p.y);
   if(r){
@@ -167,7 +167,7 @@ function crossing(b,source){
     if(to.distanceTo(deck.p)>deck.r-.4)continue;
     score=cost;
     const length=b.p.distanceTo(to);
-    best={deck,to,from:b.p.clone(),t:0,duration:Math.max(.25,length/SHADE_SPEED)};
+    best={deck,to,from:b.p.clone(),t:0,duration:Math.max(.25,length/shadowSpeed(b.night,true))};
   }
   return best;
 }

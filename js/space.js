@@ -6,10 +6,26 @@ export function shortRange(b){
  const n=b.chain||0
  return n<4?10-2*n:2**(5-n)
 }
-export const longRange=b=>Math.max(0,200-(b.foldDebt||0))
-export const chargeTime=d=>d<=30 ? .3 : d<=60 ? .6 : d<=100 ? 1 : d<=150 ? 1.5 : 2
+export const MAX_FOLD=400
+export const longRange=()=>MAX_FOLD
+// A quick tap blinks. Longer holds give fine control at short range.
+const steps=[[.18,15],[.25,35],[.5,75],[.75,120],[1,175],[1.5,280],[2,MAX_FOLD]]
+export function foldRange(t){
+ if(t<=steps[0][0])return 15
+ for(let i=1;i<steps.length;i++){
+  const [a,x]=steps[i-1],[b,y]=steps[i]
+  if(t<=b)return Math.floor(x+(y-x)*(t-a)/(b-a)+1e-7)
+ }
+ return MAX_FOLD
+}
+export function chargeTime(d){
+ for(let i=1;i<steps.length;i++){
+  const [a,x]=steps[i-1],[b,y]=steps[i]
+  if(d<=y)return a+(b-a)*Math.max(0,d-x)/(y-x)
+ }
+ return 2
+}
 export function recover(b,dt){
- b.foldDebt=Math.max(0,(b.foldDebt||0)-dt*20)
  if(!b.chain)return
  b.chainTime-=dt
  while(b.chainTime<=0&&b.chain){b.chain--;b.chainTime+=.25}
@@ -44,7 +60,7 @@ export function relocate(b,p){
  if(b.floor)b.safe=p.clone()
 }
 export function aimSpace(ray,b,surface,manual){
- const range=Math.min(longRange(b),manual??200)
+ const range=Math.min(longRange(b),manual??MAX_FOLD)
  if(range<1.2)return null
  if(!manual&&surface&&surface.p.distanceTo(b.p)<=range&&validPoint(surface.p,b.sign))return surface
  const delta=ray.origin.clone().sub(b.p)

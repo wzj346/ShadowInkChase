@@ -63,10 +63,8 @@ test('七章 15 步均可独立进入，走动、转向与跳跃由实际状态�
  assert.equal(run(jump),'done')
 })
 
-test('过桥落水与迷路会触发重试，重开不保留上次冲刺',()=>{
+test('过桥落水与迷路会触发重试，正常跑到对岸无需 Shift',()=>{
  const wet=start(0,3)
- wet.down.add('shift')
- wet.p.fast=true
  assert.equal(run(wet),'playing')
  wet.p.y=sea-.26 // Ordinary swimming level in flock.js
  wet.b.actor.swim=true
@@ -76,10 +74,9 @@ test('过桥落水与迷路会触发重试，重开不保留上次冲刺',()=>{
  assert.equal(run(far),'lost')
  const bridge=start(0,3)
  assert.equal(dist(bridge.p,bridge.step.spawn),0)
- move(bridge)
  assert.equal(run(bridge),'playing')
- bridge.down.add('shift')
- bridge.p.fast=true
+ assert.deepEqual(bridge.step.keys,['w'])
+ move(bridge)
  assert.equal(run(bridge),'done')
 })
 

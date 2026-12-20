@@ -144,7 +144,7 @@ function move(dt,dir){
 const distances={}
 for(const hz of rates){
   const dt=1/hz
-  for(const [mode,fly,fast,speed] of [['walk',false,false,6],['run',false,true,16],['fly',true,false,12],['boost',true,true,24]]){
+  for(const [mode,fly,fast,speed] of [['walk',false,false,16],['run',false,true,16],['fly',true,false,12],['boost',true,true,24]]){
     const start=nodes.ice.p.clone().add(v(0,fly?30:0,60))
     spawn(start,fly,fast)
     assert.equal(travelSpeed(actor,fast),speed)
@@ -162,11 +162,11 @@ for(const hz of rates){
   for(let i=1;i<=hz*3;i++){
     move(dt,i<=hz*2?v(0,0,-1):v())
     trace('release',hz,i,actor)
-    close(nodes.ice.p.z-actor.p.z,Math.min(2,i*dt)*6)
+    close(nodes.ice.p.z-actor.p.z,Math.min(2,i*dt)*16)
   }
   spawn(nodes.ice.p)
   for(let i=1;i<=hz;i++)move(dt,v(1,0,-1).normalize())
-  close(actor.p.distanceTo(nodes.ice.p),6)
+  close(actor.p.distanceTo(nodes.ice.p),16)
 
   // GF-04. A collision with the yard trunk and a run along a sloping bridge.
   const [x,z,r]=trunks[0]

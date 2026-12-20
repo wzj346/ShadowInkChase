@@ -6,6 +6,8 @@ import {sea,limitX,limitZ} from './frontier.js'
 import {visibleAt,blockedFloor} from './vision.js'
 import {resolveGateMove,blockedByGate} from './exit-wall.js'
 import {disguiseAt} from './prop-sites.js'
+import {isNight,shadowSpeed,pursuitRate} from './speed.js'
+import {foldRange} from './space.js'
 import {runeCount} from './rescue.js'
 
 const xyz=a=>({x:a.x,y:a.y,z:a.z})
@@ -109,7 +111,7 @@ export function interactSkill(s,p){
 export function resetTalents(s,p){
  const practice=s.phase==='练习'
  // Sparring has no protected respawn pads or opening relay delay.
- Object.assign(p,{moveCd:0,skillCd:!practice&&p.h&&p.g===4?25:0,charges:1,supply:26,
+ Object.assign(p,{moveSerial:0,skillSerial:0,skillCd:!practice&&p.h&&p.g===4?25:0,chain:0,chainTime:0,fold:null,anchor:null,focused:false,
   resist:0,skillTime:0,veil:0,birth:practice?null:xyz(p),free:practice&&!!p.free,power:0,blinkSerial:0,
   cast:null,burst:null,pull:null,disguise:null,body:null,hiding:null,fake:null,noTrail:false,
   stepNoise:0,skillHint:'',hintTime:0,cutting:null,disarm:0})
@@ -122,10 +124,10 @@ export function endTalent(s,p){
  if(p.body){
   effect(s,'纸散',p,p,.5)
   const a=p.body
-  warp(p,a);p.dir=a.dir;p.body=null;p.skillCd=38
- }else if(p.disguise){p.disguise=null;p.skillCd=34}
+  warp(p,a);p.dir=a.dir;p.body=null
+ }else if(p.disguise){p.disguise=null}
  else if(p.veil){
-  p.fake=null;p.veil=0;p.skillCd=32;p.lock=Math.max(p.lock,.6)
+  p.fake=null;p.veil=0;p.lock=Math.max(p.lock,.6)
   effect(s,'藏锋',p,p,.6)
  }
  p.skillTime=0;p.noTrail=false
@@ -133,33 +135,80 @@ export function endTalent(s,p){
 function endBurst(p){
  if(!p.burst)return
  p.burst=null;p.dashing=p.windRush=p.fly=p.shade=false
- p.moveCd=[4,6,3,5,6][p.g]
+ p.moveSerial++
  p.warp++
  if(p.sample)p.sample.warp=p.warp
 }
 function fail(s,p){
  if(p.cast?.signal)s.effects=s.effects.filter(e=>e.id!==p.cast.signal)
- p.cast=null;p.skillCd=2;hint(p,'施法中断')
+ p.skillCd=p.cast?.kind==='移阵'?2:0;p.cast=null;hint(p,'施法中断')
 }
 export function interrupt(s,p){
+ p.fold=null;p.focused=false;p.chain=p.chainTime=0
  endTalent(s,p)
  endBurst(p)
  if(p.cast)fail(s,p)
  if(p.pull){p.pull=null;p.warp++}
  stopUse(p);p.jump=null
 }
+// These endpoints are computed on the match host. Only an announced landing
+// is sent to opponents, never the traveller's origin or an uncommitted aim.
+const blinkReach=p=>[15,12,9,6,3][Math.min(4,p.chain||0)]
+function foldSite(s,p,d,range){
+ for(let n=range;n>=16;n-=2){
+  const q=add(p,d,n)
+  if(Math.abs(q.x)>limitX-2||Math.abs(q.z)>limitZ-2)continue
+  const floor=ground(q,1,Infinity)
+  q.y=Math.max(sea,floor?.y??sea)
+  if(dist(p,q)>400||solid(s,q)||nearProtected(s,q,6,4))continue
+  if(resolveGateMove(s,p,q,true)!==q)return null
+  return q
+ }
+ return null
+}
+function warnFold(s,p,q){
+ if(!q||solid(s,q)||nearProtected(s,q,6,4)||resolveGateMove(s,p,q,true)!==q)
+  return hint(p,'落点受阻，换个方向')
+ stopUse(p)
+ effect(s,'缩地预警',q,q,.35)
+ cast(p,'缩地',.35,q,{signal:s.uid,returning:q===p.anchor})
+}
+function foldAction(s,p,cmd){
+ if(p.g!==4||p.body)return
+ if(p.exitDoor||carrying(s,p)){p.fold=null;return hint(p,'请先离开印台并放下宝物')}
+ if(cmd==='anchor'){
+  if(p.fold)return
+  if(!p.anchor){
+   if(!supported(p)||nearProtected(s,p,6,4))return hint(p,'在门阵外落地设锚')
+   p.anchor={...xyz(p),life:30};hint(p,'已设锚 · 再按返回')
+  }else if(dist(p,p.anchor)>400)hint(p,'锚点超出 400 米')
+  else warnFold(s,p,p.anchor)
+  return
+ }
+ if(cmd==='foldStart'){
+  if(!p.fold){stopUse(p);p.fold={time:0};p.focused=false}
+  return
+ }
+ if(!p.fold)return
+ const t=p.fold.time
+ p.fold=null
+ if(t<.18)return burst(s,p,facing(p))
+ warnFold(s,p,foldSite(s,p,facing(p),foldRange(t)))
+}
 function burst(s,p,d){
- if(p.moveCd||p.veil||p.body)return
+ if(p.veil||p.body)return
  if(p.disguise)endTalent(s,p)
  if(p.g===4){
-  const a=landing(s,p,d,8)
+  const a=landing(s,p,d,blinkReach(p))
   if(!a)return hint(p,'前方没有安全落点')
-  stopUse(p);effect(s,'短闪',p,a,.35);warp(p,a);p.moveCd=6
+  stopUse(p);effect(s,'短闪',p,a,.35);warp(p,a);p.moveSerial++;p.chain=Math.min(4,p.chain+1);p.chainTime=.85
   if(p.h)p.lock=Math.max(p.lock,.5)
  }else{
   stopUse(p)
   const duration=[.4,1.2,.48,.75][p.g]
-  p.burst={kind:['短冲','越障','穿流','疾影'][p.g],left:duration,duration,dir:d,from:xyz(p)}
+  const speed=[ [26,32,38,42][Math.min(p.chain,3)],20,22,shadowSpeed(isNight(s.clock),true) ][p.g]
+  if(p.g===0){p.chain=Math.min(3,p.chain+1);p.chainTime=1.2}
+  p.burst={speed,kind:['短冲','越障','穿流','疾影'][p.g],left:duration,duration,dir:d,from:xyz(p)}
   p.dashing=p.g===0;p.fly=p.windRush=p.g===1;p.shade=p.g===3;p.warp++
   if(p.sample)p.sample.warp=p.warp
  }
@@ -170,7 +219,7 @@ function moveBurst(s,p,dt){
  while(dt>1e-8&&b.left){
   const step=Math.min(b.left,dt,.025)
   dt-=step;b.left=later(b.left,step)
-  const a=add(p,b.dir,[26,20,22,28][p.g]*step)
+  const a=add(p,b.dir,b.speed*pursuitRate(p)*step)
   const floor=ground(a,1,1)
   if(p.g===1){
    const t=b.left/b.duration
@@ -200,6 +249,13 @@ function cast(p,kind,duration,to,extra={}){
 }
 export function talent(s,p,cmd,index){
  if(p.pull||p.burst||p.jump||p.cast||p.seal||p.frozen||guided(p)||p.away)return
+ if(cmd==='focus'){
+  if(!p.body&&!p.skillTime&&!p.fold)p.focused=true
+  return
+ }
+ if(cmd==='foldStart'||cmd==='foldRelease'||cmd==='anchor')return foldAction(s,p,cmd)
+ p.focused=false
+ if(p.fold)return
  const d=facing(p)
  if(cmd==='dash')return burst(s,p,d)
  if(p.skillTime)return endTalent(s,p)
@@ -209,7 +265,7 @@ export function talent(s,p,cmd,index){
    if(!validProp(s,p)||carrying(s,p))return hint(p,'在平坦空处藏器，避开任务和门阵')
    cast(p,'藏器',.7,p)
   }else{
-   if(!p.charges||s.traps.filter(t=>t.owner===p.id).length>=2)return hint(p,'铃索不足或已有两条')
+   if(s.traps.filter(t=>t.owner===p.id).length>=2)return hint(p,'场上已有两条铃索')
    const t=trapSite(s,p,d)
    if(!t)return hint(p,'前方需有 6 米空地，远离印台和重生点')
    cast(p,'铃索',1.2,t,{dir:d})
@@ -227,7 +283,8 @@ export function talent(s,p,cmd,index){
    }else{
     const to=add(p,d,12)
     if(!visibleAt(s,p,to))return hint(p,'水路被遮挡')
-    effect(s,'水路',p,to,4);p.skillCd=32
+    s.effects=s.effects.filter(e=>e.kind!=='水路'||e.owner!==p.id)
+    effect(s,'水路',p,to,4);s.effects.at(-1).owner=p.id
    }
   }
  }else if(p.g===3){
@@ -246,9 +303,10 @@ export function talent(s,p,cmd,index){
   let to
   for(let i=28;i>=8&&!to;i--)to=landing(s,p,d,i,true)
   if(!to)return hint(p,'前方 8 至 28 米内没有安全出口')
+  s.paths=s.paths.filter(r=>r.owner!==p.id)
   s.paths.push({id:++s.uid,owner:p.id,from:xyz(p),to,used:[],uses:2,life:8})
-  p.skillCd=42
  }
+ if(!p.cast)p.skillSerial++
  stopUse(p);noise(s,p)
 }
 
@@ -286,7 +344,6 @@ function shoot(s,p,c){
   if(hit.a===hit.q.body)endTalent(s,hit.q)
   control(s,hit.q,c.kind,p)
  }
- p.skillCd=p.h?24:32
 }
 function complete(s,p,c){
  switch(c.kind){
@@ -300,8 +357,6 @@ function complete(s,p,c){
    const site=trapSite(s,p,c.dir)
    if(!site)return fail(s,p)
    s.traps.push({...site,id:++s.uid,arm:1,life:45,owner:p.id})
-   if(p.charges===2)p.supply=26
-   p.charges--
    break
   }
   case '听岚':{
@@ -314,7 +369,7 @@ function complete(s,p,c){
     }
    }
    if(!found.length)hint(p,'前方没有近期声响')
-   p.skillCd=24;break
+   break
   }
   case '回潮':case '破阵':shoot(s,p,c);break
   case '牵莲':{
@@ -323,14 +378,22 @@ function complete(s,p,c){
     p.cast=null;return hint(p,'队友已获救援，未消耗牵莲')
    }
    q.lotusHelp=lotusAmount(q)/runeCount(q)
-   effect(s,'牵莲',p,q,.65);p.skillCd=32;break
+   effect(s,'牵莲',p,q,.65);break
   }
   case '藏锋':
    p.veil=p.skillTime=6;p.fake={...xyz(p),dir:c.dir};break
+  case '缩地':
+   if(nearProtected(s,c.to,6,4)||resolveGateMove(s,p,c.to,true)!==c.to)return fail(s,p)
+   if(c.returning)p.anchor=null
+   effect(s,'短闪',p,p,.35)
+   warp(p,c.to);p.moveSerial++
+   if(p.h)p.lock=Math.max(.5,p.lock)
+   break
   case '移阵':
    if(!relayAllowed(s,c.to))return fail(s,p)
-   warp(p,c.to);p.lock=Math.max(1,p.lock);p.gateCd=Math.max(p.gateCd||0,10);p.skillCd=65;break
+   warp(p,c.to);p.lock=Math.max(1,p.lock);p.gateCd=Math.max(p.gateCd||0,10);p.skillCd=25;break
  }
+ if(c.kind!=='缩地')p.skillSerial++
  p.cast=null
 }
 function advanceCast(s,p,dt){
@@ -368,8 +431,15 @@ export function advanceTalents(s,dt){
  for(const items of ['effects','paths','traps','sounds'])s[items]=s[items].filter(a=>(a.life=later(a.life,dt))>0&&a.uses!==0)
  for(const t of s.traps)t.arm=later(t.arm,dt)
  for(const p of s.ps){
-  for(const k of ['resist','moveCd','skillCd','hintTime','stepNoise'])p[k]=later(p[k],dt)
-  if(p.h&&p.g===0&&p.charges<2&&!(p.supply=later(p.supply,dt))){p.charges++;p.supply=26}
+  for(const k of ['resist','skillCd','hintTime','stepNoise','chainTime'])p[k]=later(p[k],dt)
+  if(!p.chainTime)p.chain=0
+  if(p.anchor&&(p.anchor.life-=dt)<=0)p.anchor=null
+  if(p.away||p.frozen||!active(p)){p.fold=null;p.focused=false}
+  if(p.fold&&(p.exitDoor||guided(p)))p.fold=null
+  if(p.fold){
+   p.fold.time=Math.min(2,p.fold.time+dt)
+   p.fold.range=foldRange(p.fold.time)
+  }
   if(!active(p))continue
   if(p.pull){
    const a=p.pull
@@ -405,8 +475,9 @@ export function hunterChoice(s,p,target){
  if(p.cast||p.burst||p.pull||p.frozen||p.jump)return
  const gap=target?dist(p,target):Infinity
  if(p.veil){if(gap<15)endTalent(s,p);return}
- if(!p.skillCd){
-  if(p.g===0&&p.charges&&gap>12)talent(s,p,'talent')
+ if(!p.skillCd&&!(p.nextTactic>s.t)){
+  p.nextTactic=s.t+4
+  if(p.g===0&&gap>12)talent(s,p,'talent')
   if(p.g===1&&!target&&s.t>5)talent(s,p,'talent')
   if(p.g===2&&gap>7&&gap<16&&visibleAt(s,p,target))talent(s,p,'talent')
   if(p.g===3&&!target&&p.seek)talent(s,p,'talent')
@@ -415,5 +486,7 @@ export function hunterChoice(s,p,target){
    if(i>=0)talent(s,p,'talent',i)
   }
  }
- if(!p.cast&&target&&gap>10&&gap<36&&visibleAt(s,p,target))talent(s,p,'dash')
+ if(!p.cast&&target&&gap>10&&gap<36&&visibleAt(s,p,target)&&!(p.nextRush>s.t)){
+  talent(s,p,'dash');p.nextRush=s.t+1.5
+ }
 }
