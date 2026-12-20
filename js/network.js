@@ -120,6 +120,7 @@ export function validSnapshot(s){
      !s.ps.some(p=>p?.id===v.viewer&&!p.hidden&&p.h===v.h)||
      !Array.isArray(v.map)||!v.map.every(bounded)||!Array.isArray(v.contacts)||
      !v.contacts.every(q=>bounded(q)&&bounded(q.dir)&&integer(q.g)&&q.g<=4&&typeof q.id==='string')||
+     !Array.isArray(v.enemies)||!v.enemies.every(bounded)||
      !Array.isArray(v.beams)||!v.beams.every(bounded)||!Array.isArray(v.warnings)||
      !Array.isArray(v.ink)||!v.ink.every(d=>Array.isArray(d)&&d.length===7&&d.every(Number.isFinite)))return false
  }
@@ -137,13 +138,14 @@ export function windowStats(){
   report(){const a=[...samples].sort((x,y)=>x-y),at=q=>a[Math.ceil(a.length*q)-1]??null
    return {count:a.length,p50:at(.5),p95:at(.95),max:at(1)}}}
 }
-const high=128*1024
+// Leave room for reliable inputs while coalescing snapshots and movement early.
+const sampleHigh=32*1024,high=128*1024
 const encoder=new TextEncoder()
 // Single reliable ordered channel. Separate monotonic counters keep a
 // coalesced state from suppressing an earlier, still pending control message.
 export function transport(ch,fail,now=()=>performance.now()){
  const control=[],latest=new Map(),delay=windowStats(),buffered=windowStats()
- const counters={sent:0,received:0,outBytes:0,inBytes:0,replaced:0,rejected:0}
+ const counters={sent:0,received:0,outBytes:0,inBytes:0,replaced:0,skippedProbes:0,rejected:0}
  let epoch=0,round=0,seq=0,dead=false
  const accepted=new Map()
  const bucket=m=>m?.state?'state':m?.move?'move':'control'
@@ -158,17 +160,24 @@ export function transport(ch,fail,now=()=>performance.now()){
   if(first&&now()-first.time>5000)return stop()
   while(control.length||latest.size){
    buffered.add(ch.bufferedAmount)
-   if(ch.bufferedAmount>=high)break
+   if(ch.bufferedAmount>=(control.length?high:sampleHigh))break
    let next=control.shift()
    if(!next){const [key,row]=latest.entries().next().value;latest.delete(key);next=row}
    try{ch.send(next.data)}catch{return stop()}
    counters.sent++;counters.outBytes+=next.size;delay.add(now()-next.time)
   }
  }
- ch.bufferedAmountLowThreshold=32*1024
+ ch.bufferedAmountLowThreshold=8*1024
  ch.onbufferedamountlow=flush
  function send(m){
   if(dead||ch.readyState!=='open')return false
+  // A late ping/pong has no gameplay value. Never let a probe start the
+  // five-second reliable command deadline during a temporary uplink stall.
+  if((Number.isFinite(m.ping)||Number.isFinite(m.pong))&&
+     (control.length||ch.bufferedAmount>=sampleHigh)){
+   counters.skippedProbes++
+   return false
+  }
   const key=bucket(m),data=JSON.stringify({v:PROTOCOL,epoch,round,seq:++seq,m})
   const row={data,time:now(),size:encoder.encode(data).length}
   if(row.size>65536||control.length>=64){stop();return false}

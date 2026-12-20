@@ -2,7 +2,29 @@ import assert from 'node:assert/strict'
 import {create,act,start,tick,warp} from './js/match.js'
 import {visibleJobs,searchBearing,JOB_REACH} from './js/balance-intel.js'
 import {projectState} from './js/network.js'
+import {createRadarZoom} from './js/radar.js'
 import {jobPins,mapGoal} from './js/map-jobs.js'
+
+// A held overview takes priority over chase zoom, including while releasing it.
+const zoom=createRadarZoom()
+assert.equal(zoom(.1,false,false),200)
+const transition=zoom(.05,false,true)
+assert(transition>90&&transition<200)
+assert.equal(zoom(.5,false,true),90)
+assert.equal(zoom(.1,false,false),90)
+assert.equal(zoom(.5,true,true),400)
+assert.equal(zoom(.5,false,false),90)
+assert.equal(zoom(.5,false,false),200)
+assert.equal(zoom(.016,true,false,true),400)
+assert.equal(zoom(.016,false,false,true),200)
+for(const radius of [90,200,400]){
+ const project=a=>180+a.x*180/radius
+ const [inside,outside]=jobPins([{x:radius},{x:radius+.1}],null,project,()=>180,true)
+ assert.equal(inside.edge,false)
+ assert.equal(inside.anchor.x,360)
+ assert.equal(outside.edge,true)
+ assert(Math.hypot(inside.x-180,inside.y-180)+inside.r<180)
+}
 
 const point=(x,z=0)=>({x,y:0,z})
 const s=create([{id:'h',h:true},{id:'a'},{id:'b'}],0)

@@ -298,5 +298,9 @@ export function visionPacket(s,p,canCatch){
  const handle=anonymousIds(s,p)
  const contacts=bodies(s,!p.h).filter(visible).map(q=>publicActor(q,handle(q),visible,canCatch))
  const ink=(s.visionMemory?.ink||[]).filter(d=>d[3]>s.t*100&&visible(inkPoint(d)))
- return {viewer:p.id,h:p.h,map,ink,contacts,warnings:observers.filter(q=>dangerNear(s,q)).map(q=>q.id)}
+ // The minimap always shows opposing player actors, even beyond sight.
+ // Positions stay separate from contacts so the 3D scene, AI and skills
+ // keep using their own visibility rules.
+ const enemies=s.ps.filter(q=>q.h!==p.h&&!q.out&&!q.away&&!q.hidden&&!q.disguise).map(q=>point(q))
+ return {viewer:p.id,h:p.h,map,ink,contacts,enemies,warnings:observers.filter(q=>dangerNear(s,q)).map(q=>q.id)}
 }

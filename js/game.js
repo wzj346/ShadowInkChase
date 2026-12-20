@@ -20,6 +20,7 @@ import {performanceSnapshot} from './performance.js'
 import {setInkMotionDisabled} from './ink-gel.js'
 import {connect} from './link.js'
 import * as audio from './audio.js'
+import {createRadarZoom} from './radar.js'
 import {paintWorld,mapDots} from './match-view.js'
 import {mapJobAt,mapGoal} from './map-jobs.js'
 import {createLessons} from './tutorial-ui.js'
@@ -106,7 +107,8 @@ export function launch(scene){
  const key=e=>mapped[e.key.toLowerCase()]||(conf.bindings[e.key.toLowerCase()]?'unbound':e.key.toLowerCase())
  function keys(){mapped={};for(const [old,k] of Object.entries(conf.bindings))mapped[k]=old}
  keys()
- const commandKeys=createKeyEdges()
+ const commandKeys=createKeyEdges(),radarZoom=createRadarZoom()
+ let wideMap=false
  let scanTimer=0,scanning=false,foldHeld=false
  function releaseTravel(){
   clearTimeout(scanTimer);scanTimer=0
@@ -117,6 +119,7 @@ export function launch(scene){
  let markTimer=0,clickTimer=0,using=false,lastBell=0
  function cancelCommands(){
   releaseTravel()
+  wideMap=false
   commandKeys.clear()
   clearTimeout(markTimer);clearTimeout(clickTimer);markTimer=clickTimer=0
   if(using){using=false;command('use',false)}
@@ -199,7 +202,9 @@ export function launch(scene){
    }
    cycle(s,p)
    feedback.frame(s,p,dt,conf,{local:p===me(),self:me(),blinkSerial,paused:!!migration})
-   paintWorld(b,s,p,mini?$('inkRadar'):null,dt,p===me()&&!p.h?p.tracked:viewTrack)
+   const close=arena(s)&&(p.h?p.pursuing:dangerNear(s,p))
+   const range=radarZoom(dt,wideMap,close,conf.reduceMotion)
+   paintWorld(b,s,p,mini?$('inkRadar'):null,dt,p===me()&&!p.h?p.tracked:viewTrack,range)
   }
  })
  const cycle=season(b,tell,()=>conf),feedback=createFeedback(b)
@@ -276,7 +281,7 @@ export function launch(scene){
    `<label>墨灵${i+1} <select id="runner${i}">${opts(['随机',...gifts],gifts[g]||'随机')}</select></label>`).join('')
   show(`<small>单 人 游 玩　/　本地离线</small><h2>选择你的阵营</h2>
    <div class="soloRoles">${btn('side:run','我来逃跑',!hunting)+btn('side:hunt','我来抓捕',hunting)}</div>
-   <p>${hunting?'沿任务点巡逻。小地图用红点标出 '+HUNTER_RADAR+' 米内没被遮挡的逃跑者。靠近后自动抓捕。':'先点「练习完毕」选择阵营技能。完成任务后，到灵门正面任一印台撤离。'}</p>
+   <p>${hunting?'沿任务点巡逻。小地图始终标出逃跑者：当前半径内为红点，超出后在边缘用箭头指方向。靠近后自动抓捕。':'先点「练习完毕」选择阵营技能。完成任务后，到灵门正面任一印台撤离。'}</p>
    <div class="soloRow"><label>${opponent}人数 <select id="bots">${opts([1,2,3],count)}</select></label>
    <label>难度 <select id="level">${opts(['正常','困难'],hard?'困难':'正常')}</select></label></div>
    ${hunting?`<div class="soloRow runnerSeats">${seats}</div>
@@ -405,7 +410,7 @@ export function launch(scene){
  function lost(message){
   disconnected=link?.status();link?.close();link=null;authority=null
   reset();code='';host=owner=id;ids=[id];backup=''
-  show(`<h2>暂时无法联机</h2><p>${esc(message)}</p>${btn('back','返回首页')}`)
+  show(`<h2>暂时无法联机</h2><p>${esc(message)}</p>${btn('diagnostics','导出诊断')+btn('back','返回首页')}`)
  }
  function broadcast(){
   s.epoch=authority.epoch;s.tick=hostSteps
@@ -431,7 +436,7 @@ export function launch(scene){
  function settings(){
   dialog='settings'
   const scrollTop=screen.querySelector('.inkSettings')?.scrollTop||0
-  const labels={w:'前进',a:'左转',s:'后退',d:'右转',q:'轻点位移 / 按住观察',r:'阵营技能',f:'天赋身法',b:'附影技能',e:'交互',g:'标记',z:'视角',x:'俯瞰',c:'下潜',m:'地图',n:'导航',t:'说明',' ':'跳跃',shift:'追逐位移 / 探索加速'}
+  const labels={w:'前进',a:'左转',s:'后退',d:'右转',q:'轻点位移 / 按住观察',r:'阵营技能',f:'天赋身法',b:'附影技能',e:'交互',g:'标记',z:'视角',x:'俯瞰',c:'下潜',m:'开关地图',n:'导航',y:'按住看 400 米',t:'说明',' ':'跳跃',shift:'追逐位移 / 探索加速'}
   const sliders=group=>Object.entries(group).map(([id,label])=>
    `<label class="inkLevel">${label}<input id="${id}" type="range" ${group===looks?'min=".25" max="3" step=".05"':'min="0" max="1" step=".01"'} value="${conf[id]}"><output for="${id}">${levelText(id,conf[id])}</output></label>`).join('')
   const keyLabel=k=>k===' '?'空格':esc(String(k).toUpperCase())
@@ -472,9 +477,9 @@ export function launch(scene){
  <p>点地图上的数字或右侧「列表」追踪任务，金色数字是导航目标。逃跑者靠近青色任务光圈，按住 E，符文题按 1～3。多个光圈重叠时优先做圈内已追踪的任务，松开 E 再按可切换。靠近被封印的队友时，重新按住 E 优先救援。施法会中断交互。</p>
  <p><b>解封</b>　首封 60 秒、二封 120 秒，到时自动重生。进入撤离也会解封。按 G 求救，队友救援和自救共用进度。按住 E 的最后一名队友松手时，协救部分保留七成。</p>
  <p><b>自救</b>　看墨环，每拍按一次 1、2 或 3，首封答对 12 次、二封 20 次即可独自脱困。每拍 1.5 秒，只剩一名逃跑者时每拍 1 秒。漏按只损失这一拍。按错会让封印和下一题都延后 2 秒，每次封印最多加 6 秒。自动解封更快或一样快时免加时。</p>
- <p>小地图和 M 图共享队友视野。追方能发现 ${HUNTER_RADAR} 米内的目标，逃方为 40 米，观察时 64 米，纸替为 24 米。墙体和楼层会挡住视线。实心红点表示当前发现，丢失目标后，空心环在原地停留 2 秒。双方场景视野为 40 米，观察时 64 米，纸替为 24 米。</p>
+ <p>小地图始终显示对手角色的位置，当前半径内为红点，超出后在边缘用红箭头指方向，AI 对手同样显示。对手的纸替本体和藏器伪装不显示。M 图与场景仍按视野显示：追方能发现 ${HUNTER_RADAR} 米内的目标，逃方为 40 米，观察时 64 米，纸替为 24 米。墙体和楼层会挡住视线。实心红点表示当前发现，丢失目标后，空心环在原地停留 2 秒。双方场景视野为 40 米，观察时 64 米，纸替为 24 米。</p>
  <p>抓捕者自动抓取球内最近一人，地面半径 ${GROUND_RADIUS} 米，腾空后 ${AIR_RADIUS} 米。成功后冷却 5 秒。三次被捕即淘汰。</p>
- <p>碰到己方道具自动使用，碰到敌方道具自动摧毁。地图上「毁」代表敌方道具。正式对局的照影符只提示 35 米内的可疑区域，持续 2 秒。</p><p>M 世界图，N 切换小地图和司南，G 标记，T 技能说明，Esc 菜单。抓捕者在 30 米内追逐无遮挡、无保护的目标时，移速乘 ${PURSUIT_RATE}。化影与弹射抓捕半径 3 米，风冲 4 米，御水深潜 5 米。最终阶段到门墙正面任一印台站满 3 秒，提前离开或换印保留 70% 进度。金光接引后可离开，躲过追捕 2 秒即可撤离。</p>
+ <p>碰到己方道具自动使用，碰到敌方道具自动摧毁。地图上「毁」代表敌方道具。正式对局的照影符只提示 35 米内的可疑区域，持续 2 秒。</p><p>M 开关世界图，N 切换小地图和司南。小地图平时显示半径 200 米，近身追逃时缩到 90 米，按住 ${esc((conf.bindings.y||"y").toUpperCase())} 查看 400 米，松开恢复，G 标记，T 技能说明，Esc 菜单。抓捕者在 30 米内追逐无遮挡、无保护的目标时，移速乘 ${PURSUIT_RATE}。化影与弹射抓捕半径 3 米，风冲 4 米，御水深潜 5 米。最终阶段到门墙正面任一印台站满 3 秒，提前离开或换印保留 70% 进度。金光接引后可离开，躲过追捕 2 秒即可撤离。</p>
  ${gifts.map((x,i)=>'<p><b>'+x+'</b>　'+(formal?'逃 · '+talentGuide(i,false,conf.bindings)+'<br>抓 · '+talentGuide(i,true,conf.bindings):giftGuide[x])+'</p>').join('')}${btn('back','返回')}`)}
  function close(){dialog=bind='';if(!s)home();else{show('');last='';refresh()}}
  function menu(){
@@ -492,7 +497,7 @@ export function launch(scene){
    drawMap();return
   }
   const hint=instantTravel(s)?'点击地点瞬移':s.phase==='常规'?'点编号追踪 · '+(subject()?.h?'全图任务点':'虚线圈内共享任务'):'点击地点标记 · 站在阵内可传送'
-  show(`<h2>山海图　<small>${hint}</small></h2>
+  show(`<h2>山海图　<small>${hint} · ${esc((conf.bindings.m||'m').toUpperCase())} 关闭</small></h2>
   <div class="worldMap"><canvas width="900" height="680" id="landMap"></canvas></div>
   ${gates.map((g,i)=>openGate(s,g)?btn('gate:'+i,g.name):'').join('')}${btn('back','返回')}`,'paper atlasInk')
   drawMap()
@@ -778,7 +783,7 @@ export function launch(scene){
    const x=e.key.toLowerCase()
    if(k!=='escape'){
     if(['1','2','3'].includes(x))return tell('数字 1、2、3 用于墨纹和自救，请换一个键')
-    if(('w a s d q r f b e g z x c m n t shift tab alt j h p o'.split(' ').includes(k)||k===' ')&&k!==bind||mapped[x]&&mapped[x]!==bind)return tell('按键冲突')
+    if(('w a s d q r f b e g z x c m n y t shift tab alt j h p o'.split(' ').includes(k)||k===' ')&&k!==bind||mapped[x]&&mapped[x]!==bind)return tell('按键冲突')
     conf.bindings[bind]=x;save();keys()
    }
    bind='';settings();return
@@ -790,16 +795,23 @@ export function launch(scene){
    if(dialog)close();else if(playing(s)&&!s.pause)menu()
    return
   }
+  // The map is modal, so handle its own shortcut before blocking gameplay.
+  if(dialog==='map'&&k==='m'){
+   stop()
+   if(down&&!e.repeat&&!e.isComposing)close()
+   return
+  }
   if(!s||dialog||!playing(s)||s.pause||editing){e.stopImmediatePropagation();return}
   // Movement stays with scene.js. Consume a command once and discard orphan
   // releases after a menu, a lost pointer lock or a background transition.
-  if(['e','g','m','n','t','1','2','3','q','f','b','r'].includes(k)&&!commandKeys.accept(e,k)){
+  if(['e','g','m','n','y','t','1','2','3','q','f','b','r'].includes(k)&&!commandKeys.accept(e,k)){
    if(arena(s)&&k==='f'&&me()?.g!==4)return
    // Skills can be rebound to a modifier with two physical keys. Forward
    // both edges so the scene pairs the last keyup with the right keydown.
    if(arena(s)||!['e','q','f','b','r'].includes(k))stop()
    return
   }
+  if(k==='y'){stop();wideMap=down;return}
   if(!down&&k==='e'&&using){using=false;command('use',false)}
   if(!down&&k==='g'){
    if(!markTimer){stop();return}

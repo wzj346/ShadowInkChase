@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {Scene} from 'three';
-import {sea,landY} from './js/frontier.js';
+import {sea,landY,worldRatio} from './js/frontier.js';
 import {ground,docks,nearest,nodes,v} from './js/terrain.js';
 import {azimuth,headingText,nearestDock} from './js/compass.js';
 
@@ -74,11 +74,11 @@ function stepHill(dt,direction,speed){
 }
 for(const dt of [1/60,1/40,1/48]){
   for(const mode of ['泳','舟','跳','飞']){
-    approach(205);
+    approach(205*worldRatio);
     swimmer.boat=mode==='舟';swimmer.fly=mode==='飞';
     let jumped=false;
     // Stop at the summit so faster riders do not leave via the far shore.
-    for(let i=0;i<Math.ceil(205/travelSpeed(swimmer,true)/dt);i++){
+    for(let i=0;i<Math.ceil(205*worldRatio/travelSpeed(swimmer,true)/dt);i++){
       if(mode==='跳'&&swimmer.floor&&!jumped){flock.jump(swimmer);jumped=true}
       stepHill(dt,uphill,travelSpeed(swimmer,true));
     }
@@ -87,7 +87,7 @@ for(const dt of [1/60,1/40,1/48]){
   }
 }
 // Recover right where the earlier simulation got stuck, then walk back to sea.
-approach(165);
+approach(165*worldRatio);
 const stuck=swimmer.p.clone();
 stepHill(.025,uphill,0);
 assert.ok(swimmer.floor&&!swimmer.swim&&swimmer.p.y>3);

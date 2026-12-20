@@ -24,6 +24,10 @@ a.send({start:{...start,backup:'B'},epoch});assert.equal(a.last.live,false)
 a.send({start,epoch});assert.equal(b.last.live,true)
 assert.equal(c.last.round,1)
 const game=b.last
+a.send({heartbeat:true})
+assert.deepEqual(a.last,{heartbeat:true})
+assert.equal(b.last,game)
+assert.equal(server.live,true)
 b.c.close();b.c.close()
 assert.equal(a.last.host,'C');assert.equal(c.last.takeover,true)
 assert.equal(c.last.epoch,game.epoch+1)
@@ -107,6 +111,29 @@ assert(!wire.read(out[2]))
 wire.change({...game,epoch:game.epoch+1})
 assert(!wire.read(out[0]));assert(!wire.read('['));assert(!wire.read(' '.repeat(70000)))
 assert.equal(wire.stats().replaced,1998)
+// Simultaneous movement and probes during a brief uplink stall must not
+// close the host or flush a backlog of obsolete positions on recovery.
+{
+ const packets=[]
+ const congested=channel(data=>packets.push(JSON.parse(data).m))
+ const flow=transport(congested,assert.fail,()=>time)
+ flow.change(game)
+ congested.bufferedAmount=150000
+ for(let i=0;i<=85;i++){
+  time+=100
+  flow.send({move:i+1});flow.send({state:i+1})
+  if(i%30===0){flow.send({ping:time});flow.send({pong:time})}
+ }
+ assert.equal(flow.stats().skippedProbes,6)
+ assert.equal(flow.stats().pending,2)
+ congested.bufferedAmount=48000
+ flow.send({cmd:'dash'})
+ assert.deepEqual(packets,[{cmd:'dash'}])
+ congested.bufferedAmount=0
+ congested.onbufferedamountlow()
+ assert.deepEqual(packets,[{cmd:'dash'},{move:86},{state:86}])
+ assert(flow.send({ping:time}))
+}
 let failed=false
 const timeout=transport(ch,()=>failed=true,()=>time)
 ch.bufferedAmount=150000;timeout.send({cmd:'ready'});time+=5001;timeout.flush()

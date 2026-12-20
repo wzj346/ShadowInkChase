@@ -4,6 +4,7 @@ import {animateTraveller} from './ink-gel.js'
 import {visibleJobs,visibleDoors,JOB_REACH,taskScouts,searchBearing} from './balance-intel.js'
 import {guided,OPEN_SECONDS,GUIDE_SECONDS,colors,spots,gates,openGate,dist,radius,canCatch,clearLine,charms,gifts} from './match.js'
 import {limitX,limitZ} from './frontier.js'
+import {NORMAL} from './radar.js'
 import {drawTerrain} from './map-terrain.js'
 import {mapGoal,drawJobPins,drawSearch} from './map-jobs.js'
 import {arenaVision,observer,mapVisibleAt,mapSightRadius,scenePlayers,visionMap,
@@ -82,7 +83,7 @@ function clean(){
   items.delete(k)
  }
 }
-export function paintWorld(b,s,p,radar,dt,tracked){
+export function paintWorld(b,s,p,radar,dt,tracked,range){
  for(const o of items.values())o.userData.used=false
  if(!s){clean();dots.length=0;document.getElementById('inkLabels')?.replaceChildren();return}
  if(!s.pause)time+=dt
@@ -202,7 +203,7 @@ export function paintWorld(b,s,p,radar,dt,tracked){
    tag.textContent=str;Object.assign(tag.style,{left:x+'%',top:y+'%',color})
   })
  }
- if(radar)mapDots(radar,s,p,true,tracked)
+ if(radar)mapDots(radar,s,p,true,tracked,range)
 }
 // The map shows the horizontal slice at each observer's eye height. Enemy
 // dots always use the exact 3D sight test; sampled rays are for shading only.
@@ -228,7 +229,7 @@ function field(s,p){
  fields.set(p.id,{x:p.x,y:p.y,z:p.z,t:s.t,key,points})
  return points
 }
-function mapSight(ctx,s,p,x,y,mini){
+function mapSight(ctx,s,p,x,y,mini,range){
  const trace=q=>{
   const a=field(s,q)
   ctx.moveTo(x(a[0]),y(a[0]))
@@ -236,7 +237,7 @@ function mapSight(ctx,s,p,x,y,mini){
   ctx.closePath()
  }
  const crew=s.ps.filter(q=>q.h===p.h&&q!==p&&observer(q)&&
-  (!mini||Math.hypot(p.x-q.x,p.z-q.z)<170))
+  (!mini||Math.hypot(p.x-q.x,p.z-q.z)<range+mapSightRadius(q)))
  ctx.save()
  const w=mini?360:900,h=mini?360:680
  ctx.fillStyle=mini?'#122f3435':'#122f3415';ctx.fillRect(0,0,w,h)
@@ -270,7 +271,7 @@ function mapSight(ctx,s,p,x,y,mini){
 function contacts(ctx,s,p,x,y,mini,avoid){
  for(const a of visionMap(s,p)){
   const u=x(a),v=y(a)
-  if(mini&&Math.hypot(u-180,v-180)>158)continue
+  if(mini&&Math.hypot(u-180,v-180)>180)continue
   avoid.push({x:u,y:v,r:mini?14:9})
   const memory=a.life!==undefined
   ctx.save();ctx.translate(u,v)
@@ -292,16 +293,21 @@ function contacts(ctx,s,p,x,y,mini,avoid){
   ctx.restore()
  }
 }
-export function mapDots(c,s,p,mini,tracked){
+export function mapDots(c,s,p,mini,tracked,range=NORMAL){
  const limited=arenaVision(s)
  const ctx=c.getContext('2d')
  ctx.clearRect(0,0,c.width,c.height)
- const x=a=>mini?180+(a.x-p.x)*2:450+a.x*420/limitX,y=a=>mini?180+(a.z-p.z)*2:340+a.z*320/limitZ
- drawTerrain(ctx,p,mini)
+ const scale=180/range
+ const x=a=>mini?180+(a.x-p.x)*scale:450+a.x*420/limitX,y=a=>mini?180+(a.z-p.z)*scale:340+a.z*320/limitZ
+ drawTerrain(ctx,p,mini,range)
  const jobs=visibleJobs(s,p),selected=mapGoal(jobs,p,tracked)
  const avoid=[{x:x(p),y:y(p),r:mini?28:10}]
- if(mini)avoid.push({x:180,y:20,r:16})
- if(limited)mapSight(ctx,s,p,x,y,mini)
+ if(mini)avoid.push({x:180,y:20,r:16},{x:180,y:337,r:34})
+ if(limited)mapSight(ctx,s,p,x,y,mini,range)
+ // Formal minimaps show opposing players whatever the sight rules say.
+ // The scene, alerts, AI and atlas keep their own visibility limits.
+ const targets=mini&&limited&&!s.tutorial?(s.vision?s.vision.enemies||[]:
+  s.ps.filter(q=>q.h!==p.h&&!q.out&&!q.away&&!q.hidden&&!q.disguise)):[]
  const dot=(a,color,text='',r=6)=>{
   ctx.fillStyle=color;ctx.beginPath();ctx.arc(x(a),y(a),r,0,Math.PI*2);ctx.fill()
   ctx.font='15px serif';if(!mini)ctx.fillText(text,x(a)+7,y(a)-6)
@@ -342,7 +348,7 @@ export function mapDots(c,s,p,mini,tracked){
  if(mini){
   ctx.lineWidth=2
   ctx.strokeStyle='#36595688'
-  for(const r of [80,148]){ctx.beginPath();ctx.arc(180,180,r,0,Math.PI*2);ctx.stroke()}
+  for(const r of [90,179]){ctx.beginPath();ctx.arc(180,180,r,0,Math.PI*2);ctx.stroke()}
   drawSearch(ctx,searchBearing(s,p))
   ctx.font='bold 22px serif';ctx.strokeStyle='#fff9dc';ctx.lineWidth=4;ctx.strokeText('北',169,27)
   ctx.fillStyle='#163f39';ctx.fillText('北',169,27);ctx.lineWidth=2
@@ -368,7 +374,7 @@ export function mapDots(c,s,p,mini,tracked){
     ctx.translate(0,-Math.min(d,158))
     ctx.fillStyle=color;ctx.strokeStyle='#fff9ed';ctx.lineWidth=3
     ctx.beginPath()
-    if(d>158){
+    if(d>180){
      ctx.moveTo(0,-15);ctx.lineTo(13,10);ctx.lineTo(-13,10);ctx.closePath()
     }else ctx.arc(0,0,hunter?12:9,0,Math.PI*2)
     ctx.fill();ctx.stroke();ctx.restore()
@@ -376,9 +382,34 @@ export function mapDots(c,s,p,mini,tracked){
   }
   if(q.h!==p.h&&q.aim)dot(q.aim,'#bd2e24','瞬移')
  }
- if(limited)contacts(ctx,s,p,x,y,mini,avoid)
+ if(targets.length){
+  for(const a of targets){
+   const dx=x(a)-180,dy=y(a)-180,d=Math.hypot(dx,dy)
+   const fraction=158/Math.max(158,d)
+   avoid.push({x:180+dx*fraction,y:180+dy*fraction,r:14})
+   ctx.save()
+   ctx.translate(180,180);ctx.rotate(Math.atan2(dx,-dy))
+   ctx.translate(0,-Math.min(d,158))
+   ctx.fillStyle='#c3362a';ctx.strokeStyle='#fff9ed';ctx.lineWidth=3
+   ctx.beginPath()
+   if(d>180){
+    ctx.moveTo(0,-15);ctx.lineTo(13,10);ctx.lineTo(-13,10);ctx.closePath()
+   }else ctx.arc(0,0,12,0,Math.PI*2)
+   ctx.fill();ctx.stroke();ctx.restore()
+  }
+ }
+ if(limited&&(!mini||s.tutorial))contacts(ctx,s,p,x,y,mini,avoid)
  for(const m of s.marks)if(m.h===p.h)dot(m,'#782078',m.label)
  drawJobPins(ctx,jobs,selected,x,y,mini,avoid)
+ if(mini){
+  ctx.save()
+  ctx.font='bold 20px sans-serif';ctx.textAlign='center'
+  ctx.fillStyle='#143836e6';ctx.fillRect(146,323,68,26)
+  const label=Math.round(range)+' m'
+  if(c.getAttribute&&c.getAttribute('aria-label')!=='小地图半径 '+label)c.setAttribute('aria-label','小地图半径 '+label)
+  ctx.fillStyle='#fff5d6';ctx.fillText(label,180,343)
+  ctx.restore()
+ }
 }
 function travellerModel(actor){
  // Remote players are outside the local flock's instanced eye renderer.

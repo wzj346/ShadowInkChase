@@ -9,7 +9,8 @@ import {pursuitRate} from '../js/speed.js'
 const lane = bridges.find(a => a.id === 'rain-lagoon')
 const forward = v(lane.ux,0,lane.uz)
 const at = metres => lane.a.clone().lerp(lane.b,metres/lane.len)
-const offset = 3
+// Include the flat approach on each island for a full 7.5 s sprint.
+const offset = -40
 const hidden = v(0,400,0) // disable scenery NPCs via regular distance culling
 const round = x => Math.round(1000*x)/1000
 const duration = 7.5
@@ -81,7 +82,7 @@ export async function runDuels({hz=40,gaps=[9,18,27]}={}) {
       Object.assign(p,{x:a.p.x,y:a.p.y,z:a.p.z,fly:!!a.fly,lotus:!!a.waterJumps,
         shade:!!a.shading,dashing:!!a.launch,windRush:!!a.windRush,fast:true})
       const along=a.p.clone().sub(lane.a).dot(forward)
-      if(!(along>=0 && along<lane.len) || Math.abs(a.p.y-at(along).y)>1.5)
+      if(!(along>=offset-.01 && along<lane.len+44) || Math.abs(a.p.y-at(along).y)>1.5)
         throw new Error('Actor left the benchmark lane')
     }
 

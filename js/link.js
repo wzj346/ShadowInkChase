@@ -5,11 +5,11 @@ export function connect(id,code,create,update,receive,error,explore=false,notice
  const address=location.origin.replace(/^http/,'ws')+'/room/'+code
  const peers=new Map(),start=performance.now()
  const elapsed=()=>Math.round(performance.now()-start)
- let pending,handshake=0,requestTimer
+ let pending,handshake=0,requestTimer,lastKeepalive=0,closeCode
  let room,ws,closed=false,attempt=0,retry,deadline,joined,opened,fault=''
- const status=()=>({protocol:PROTOCOL,openedMs:opened,joinedMs:joined,attempt,fault,
+ const status=()=>({protocol:PROTOCOL,openedMs:opened,joinedMs:joined,attempt,fault,closeCode,
   epoch:room?.epoch,round:room?.round,host:room?.host===id,links:[...peers.values()].map(p=>({
-   phase:p.phase,ice:p.ice,createdMs:p.created,iceMs:p.connected,channelMs:p.open,
+   phase:p.phase,ice:p.ice,queueFailed:!!p.queueFailed,createdMs:p.created,iceMs:p.connected,channelMs:p.open,
    firstSnapshotMs:p.first,ackMs:p.ack,candidate:p.candidate,rttMs:p.rtt.report(),jitterMs:p.jitter.report(),...p.wire?.stats()}))})
  function close(){
   if(closed)return
@@ -57,7 +57,17 @@ export function connect(id,code,create,update,receive,error,explore=false,notice
   const bind=ch=>{
    if(p.ch||!current()){ch.close();return}
    p.ch=ch
-   p.wire=transport(ch,message=>{if(current())fail(message,'queue')})
+   p.wire=transport(ch,message=>{
+    if(!current())return
+    // Only the affected connection should close. Dropping the host's
+    // signalling socket here would send everyone back to the lobby.
+    if(room.live&&x!==room.host){
+     p.queueFailed=true
+     ch.close()
+     return
+    }
+    fail(message,'queue')
+   })
    p.wire.change(room)
    ch.onopen=()=>{
     if(!current())return
@@ -110,8 +120,9 @@ export function connect(id,code,create,update,receive,error,explore=false,notice
   const active=ws=new WebSocket(address)
   deadline=setTimeout(()=>{if(!room)active.close()},8500)
   active.onopen=()=>{opened=elapsed();signal({v:PROTOCOL,id,create,explore})}
-  active.onclose=()=>{
+  active.onclose=e=>{
    if(closed||ws!==active)return
+   closeCode=e.code
    clearTimeout(deadline)
    // Rejoining an active game must go through the room's seat/epoch check.
    if(!room&&attempt<3){retry=setTimeout(dial,500*2**(attempt++)+Math.random()*180);return}
@@ -122,11 +133,12 @@ export function connect(id,code,create,update,receive,error,explore=false,notice
    let p
    try{
     const m=JSON.parse(e.data)
+    if(m.heartbeat===true)return
     if(m.error)return fail(m.error,'room')
     if(m.ids){
      if(m.v!==PROTOCOL)return fail(mismatch,'version')
      if(!m.ids.includes(id)||!m.ids.includes(m.host)||!Number.isSafeInteger(m.epoch)||m.epoch<room?.epoch)return
-     clearTimeout(deadline);joined??=elapsed()
+     clearTimeout(deadline);joined??=elapsed();closeCode=undefined
      if(m.epoch!==room?.epoch){
       clearTimeout(requestTimer);pending=null
       for(const q of peers.values()){q.ack=undefined;q.first=undefined;q.until=elapsed()+(m.takeover?25000:20000)}
@@ -154,13 +166,18 @@ export function connect(id,code,create,update,receive,error,explore=false,notice
  }
  const timer=setInterval(()=>{
   const now=elapsed()
+  // Gameplay packets travel over WebRTC, so the room socket can otherwise
+  // sit idle for the entire match even when both players are moving.
+  if(room&&now-lastKeepalive>=20000&&ws.readyState===1&&!ws.bufferedAmount){
+   signal({heartbeat:true});lastKeepalive=now
+  }
   for(const [x,p] of peers){
    const required=room.live&&(room.host===id||room.host===x)
    if(p.ch?.readyState==='open'){
     p.wire.flush()
     if(required&&room.host===x&&now>p.until)return fail('未收到有效主机快照，请重新进入','snapshot')
     if(now-p.last>12000&&required&&room.host===x)return fail('主机链路超时，请用原昵称重进','timeout')
-    if(!p.ping||now-p.ping>3000){p.ping=now;p.wire.send({ping:now})}
+    if((!p.ping||now-p.ping>3000)&&p.wire.send({ping:now}))p.ping=now
    }else if(now-(p.lost??p.created)>(p.lost?3500:18000)){
     if((required&&room.host===x)||(!room.live&&room.ids[0]===x))return fail('直连失败，可尝试更换网络后重进','ice')
     if(p.phase!=='直连失败'){p.phase='直连失败';notify()}

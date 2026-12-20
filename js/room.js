@@ -1,6 +1,6 @@
 // Shared by serve.mjs and the Durable Object. The room arbitrates roles only.
 // It never receives a world snapshot, a player position or a gameplay command.
-export const PROTOCOL=27
+export const PROTOCOL=29
 export const mismatch='联机版本不一致，请结束旧局后刷新游戏'
 const valid=id=>typeof id==='string'&&!(id in Object.prototype)&&/^[\p{L}\p{N}_-]{1,12}$/u.test(id)
 export class Room {
@@ -26,6 +26,7 @@ export class Room {
     peers.set(socket,{id,send});this.list()
     return
    }
+   if(msg.heartbeat===true)return send('{"heartbeat":true}')
    const from=peers.get(socket).id
    if(msg.signal&&msg.to!==from){
     for(const peer of peers.values())if(peer.id===msg.to)peer.send(JSON.stringify({from,signal:msg.signal}))

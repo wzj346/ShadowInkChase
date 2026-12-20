@@ -279,8 +279,8 @@ console.log('PASS 3+2 extraction, 70% retention, capture and last-tick escape, p
 
 const {activityZone,canCatch}=await import('./js/match.js')
 const {limitX,limitZ,sea}=await import('./js/frontier.js')
-assert.deepEqual([limitX*2,limitZ*2,spots.length],[2448,1968,50])
-for(const [count,width] of [[2,500],[3,500],[4,900],[5,900],[6,1400],[8,1400]]){
+assert.deepEqual([limitX*2,limitZ*2,spots.length],[1713.6,1377.6,50])
+for(const [count,width] of [[2,350],[3,350],[4,630],[5,630],[6,980],[8,980]]){
  const ids=activityZone(count)
  const pool=spots.filter(a=>ids.includes(a.id))
  assert(pool.length>=count+2)

@@ -1,9 +1,10 @@
-import {landY,sea,limitX,limitZ,outer} from './frontier.js'
+import {CLOSE,NORMAL,WIDE} from './radar.js'
+import {landY,sea,limitX,limitZ,outer,worldRatio} from './frontier.js'
 import {decks,bridges,docks,obstacles,rooftops,nodes} from './terrain.js'
 
-// Both projections are north up. Cache a padded neighbourhood, not a
-// 4896 × 3936 canvas at radar resolution. Only the final blit moves each frame.
-let nearby,atlas
+// One padded tile per zoom level. Interpolate the crop, never resample the height field per frame.
+const tiles=new Map()
+let atlas
 const margin=100,span=360+2*margin
 const roads=[...bridges,...docks]
 const ink='#344d50',paper='#fff1cd'
@@ -13,8 +14,8 @@ const ink='#344d50',paper='#fff1cd'
 function mapLevel(p){
  const {home,cave,falls,pool}=nodes
  const near=n=>Math.hypot(p.x-n.p.x,p.z-n.p.z)
- if(near(home)<115&&p.y<(home.p.y+cave.p.y)/2)return cave.p.y
- if(near(falls)<160&&p.y>(falls.p.y+pool.p.y)/2)return falls.p.y
+ if(near(home)<115*worldRatio&&p.y<(home.p.y+cave.p.y)/2)return cave.p.y
+ if(near(falls)<160*worldRatio&&p.y>(falls.p.y+pool.p.y)/2)return falls.p.y
  return home.p.y
 }
 
@@ -47,13 +48,14 @@ function relief(g,w,h,cx,cz,sx,sz,mini){
  }
 }
 
-function render(mini,cx,cz,level){
+function render(mini,cx,cz,level,scale){
  const canvas=document.createElement('canvas')
  const w=canvas.width=mini?span:900,h=canvas.height=mini?span:680
- const g=canvas.getContext('2d'),sx=mini?2:420/limitX,sz=mini?2:320/limitZ
+ const g=canvas.getContext('2d'),sx=mini?scale:420/limitX,sz=mini?scale:320/limitZ
  relief(g,w,h,cx,cz,sx,sz,mini)
  g.translate(w/2,h/2);g.scale(sx,sz);g.translate(-cx,-cz)
- const inside=(p,r=0)=>!mini||Math.abs(p.x-cx)<=w/4+r&&Math.abs(p.z-cz)<=h/4+r
+ const halfW=w/(2*sx),halfH=h/(2*sz)
+ const inside=(p,r=0)=>!mini||Math.abs(p.x-cx)<=halfW+r&&Math.abs(p.z-cz)<=halfH+r
  function line(a,b,width,color){
   g.beginPath();g.moveTo(a.x,a.z);g.lineTo(b.x,b.z)
   g.strokeStyle=color;g.lineWidth=width;g.stroke()
@@ -62,8 +64,8 @@ function render(mini,cx,cz,level){
  // still shows movement when no shoreline is in range.
  if(mini){
   g.beginPath()
-  for(let z=Math.floor((cz-h/4)/32)*32;z<cz+h/4;z+=32)
-   for(let x=Math.floor((cx-w/4)/56)*56+28*(z/32&1);x<cx+w/4;x+=56){
+  for(let z=Math.floor((cz-halfH)/32)*32;z<cz+halfH;z+=32)
+   for(let x=Math.floor((cx-halfW)/56)*56+28*(z/32&1);x<cx+halfW;x+=56){
     if(Math.abs(x)>limitX-8||Math.abs(z)>limitZ||landY(x,z)>sea-12)continue
     g.moveTo(x-7,z);g.quadraticCurveTo(x-3.5,z-3,x,z);g.quadraticCurveTo(x+3.5,z-3,x+7,z)
    }
@@ -103,7 +105,7 @@ function render(mini,cx,cz,level){
  }
  for(const {a,b,w,from,to,deck} of links){
   if(mini&&(otherFloor(from||deck)||to&&otherFloor(to)))g.globalAlpha=.36
-  const deep=Math.min(a.y,b.y)<sea,wide=mini?w:Math.max(4,w)
+  const deep=Math.min(a.y,b.y)<sea,wide=mini?Math.max(1.7/sx,w):Math.max(4,w)
   line(a,b,wide+(mini?1.7:3.5),ink)
   line(a,b,wide,deep?'#90dddc':'#ffdf98')
   if(mini&&w>3){
@@ -131,15 +133,21 @@ function render(mini,cx,cz,level){
  return {canvas,cx,cz,level,walls:obstacles.length,roofs:rooftops.length}
 }
 
-export function drawTerrain(ctx,p,mini){
+export function drawTerrain(ctx,p,mini,radius=NORMAL){
  if(!mini){
   if(atlas?.roofs!==rooftops.length)atlas=render(false,0,0,nodes.cloud.p.y)
   ctx.drawImage(atlas.canvas,0,0)
   return
  }
  const level=mapLevel(p)
- if(!nearby||nearby.level!==level||nearby.walls!==obstacles.length||nearby.roofs!==rooftops.length||
-    Math.max(Math.abs(p.x-nearby.cx),Math.abs(p.z-nearby.cz))*2>margin)
-  nearby=render(true,Math.round(p.x),Math.round(p.z),level)
- ctx.drawImage(nearby.canvas,margin+(p.x-nearby.cx)*2,margin+(p.z-nearby.cz)*2,360,360,0,0,360,360)
+ const size=radius<=CLOSE?CLOSE:radius<=NORMAL?NORMAL:WIDE
+ const scale=180/size
+ let tile=tiles.get(size)
+ if(!tile||tile.level!==level||tile.walls!==obstacles.length||tile.roofs!==rooftops.length||
+    Math.max(Math.abs(p.x-tile.cx),Math.abs(p.z-tile.cz))*scale>margin){
+  tile=render(true,Math.round(p.x),Math.round(p.z),level,scale)
+  tiles.set(size,tile)
+ }
+ const half=radius*scale,offset=span/2-half
+ ctx.drawImage(tile.canvas,offset+(p.x-tile.cx)*scale,offset+(p.z-tile.cz)*scale,half*2,half*2,0,0,360,360)
 }

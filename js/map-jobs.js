@@ -18,9 +18,9 @@ export function jobPins(jobs,selected,x,y,mini,avoid=[]){
  order.sort((a,b)=>b.active-a.active||a.number-b.number)
  for(const {j,number,active} of order){
   const dx=x(j)-180,dy=y(j)-180,angle=Math.atan2(dy,dx)
-  const edge=mini&&Math.hypot(dx,dy)>147
+  const edge=mini&&Math.hypot(dx,dy)>180
   const anchor=edge?at(180,180,148,angle):{x:x(j),y:y(j)}
-  let pos=anchor
+  let pos=mini&&!edge&&Math.hypot(dx,dy)>147?at(180,180,147,angle):anchor
   if(!clear(pos)){
    // Try both sides of the bearing before moving a near marker inland.
    if(edge){

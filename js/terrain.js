@@ -1,4 +1,4 @@
-import {worldRegion,frontier,routes,outer,heights,unit,cols,rows,landY,sea,limitX,limitZ} from './frontier.js';
+import {worldRegion,scale,frontier,routes,outer,heights,unit,cols,rows,landY,sea,limitX,limitZ} from './frontier.js';
 // Positions are foot coordinates. A deck and a cave may share the same x,z.
 import {Vector3} from 'three';
 export const v = (x=0,y=0,z=0) => new Vector3(x,y,z);
@@ -34,7 +34,8 @@ function link(i,j,w=0,lift=false) {
   a.links.push(b); b.links.push(a);
   if(!w) return;
   const dir=b.p.clone().sub(a.p).setY(0).normalize();
-  const rim=n=>lift?0:Math.max(0,(decks.find(d=>d.id===n.id)?.r||0)-.06);
+  const inset=Math.abs(a.p.y-b.p.y)>100?.005:.06;
+  const rim=n=>lift?0:Math.max(0,(decks.find(d=>d.id===n.id)?.r||0)-inset);
   const from=a.p.clone().addScaledVector(dir,rim(a)),to=b.p.clone().addScaledVector(dir,-rim(b));
   const len=Math.hypot(to.x-from.x,to.z-from.z);
   paths.push({id:i+'-'+j,from:a,to:b,a:from,b:to,w,len,ux:dir.x,uz:dir.z,lift,sign:1,name:lift?'乘风井':outer.has(i)||outer.has(j)?Math.min(a.p.y,b.p.y)<sea?'海底古道':'山海长道':'木栈道'});
@@ -72,6 +73,7 @@ export const regions=[...valleys.map(worldRegion),...frontier];
 for(const [id,x,y,z,r,name] of regions){
   deck(id,x,y,z,r,name);nodes[id].remote=true;
 }
+export const waterfall=decks.find(d=>d.id==='falls');
 export const roads=[
   ['west','bamboo'],['bamboo','ruin'],['ruin','town'],['town','maple'],['maple','ferry'],['ferry','turn'],
   ['bamboo','snow'],['snow','temple'],['temple','steps'],['steps','star'],['star','temple'],['star','ridge'],
@@ -193,7 +195,7 @@ export function ground(p,sign=1,reach=.26){
     // The coast extends into the inner sea. Keep its dry slopes walkable
     // across the tile boundary without filling the void below sky islands.
     const y=landY(p.x,p.z);
-    if(y<=p.y+reach&&(y>=sea-.38||Math.abs(p.x)>376||Math.abs(p.z)>312))
+    if(y<=p.y+reach&&(y>=sea-.38||Math.abs(p.x)>94*scale||Math.abs(p.z)>78*scale))
       return {s:y<sea?deep:coast,y};
   }
   return best;

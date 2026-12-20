@@ -15,7 +15,7 @@ import {makeAtlas} from './atlas.js';
 import * as T from 'three';
 import * as audio from './audio.js';
 import {state,commit,spendDust,todayISO} from './store.js';
-import {nodes,springs,ground,v,clamp} from './terrain.js';
+import {nodes,springs,ground,v,clamp,waterfall} from './terrain.js';
 import {buildGarden} from './garden.js';
 import {createFlock,powerKeys,giftGuide,travelSpeed,dress} from './flock.js';
 import {cacheScenery,createMonitor} from './performance.js';
@@ -1187,7 +1187,7 @@ function cameraStep(dt){
     view.sign=b.sign;
     view.target.copy(b.p);view.target.y+=b.sign*(scope?1.55:first?.52:.64)+(b.lift||0);
     cut=b.sign>0&&b.p.y<-2.8&&Math.hypot(b.p.x,b.p.z)<10?-.72:0;
-    if(b.p.y<0&&Math.hypot(b.p.x-248,b.p.z+4)<62)cut=1;
+    if(b.p.y<0&&Math.hypot(b.p.x-nodes.pool.p.x,b.p.z-nodes.pool.p.z)<waterfall.r+2)cut=1;
     if(b.sign>0&&Math.hypot(b.p.x+5,b.p.z+2.5)<2.65&&b.p.y>-.2&&b.p.y<8&&!b.fly)
       cut=Math.max(b.p.y+1.16,b.p.y<2.85?2.46:b.p.y<6.25?5.94:9.32);
     if(watchingWind){
@@ -1394,7 +1394,7 @@ export function gameBridge(events){
   night(on){garden.palette(on?"night":"mist",state.settings.fog??.5)},
   stop(){clearKeys();if(player)player.vel.set(0,0,0)},
   unlock(){mouse.unlock()},
-  home(){leave();view.center.set(-308,-2,76);view.target.copy(view.center);view.angle=.33;view.dist=view.r=46;view.yaw=.74},
+  home(){leave();view.center.copy(nodes.town.p).setY(-2);view.target.copy(view.center);view.angle=.33;view.dist=view.r=46;view.yaw=.74},
   select(g,p){
    const b=flock.blobs.find(b=>!b.pet&&b.d.gift===g&&b.sign===1)||flock.blobs.find(b=>!b.pet&&b.d.gift===g)
    if(!b)return

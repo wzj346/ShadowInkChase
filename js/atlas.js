@@ -1,6 +1,6 @@
 import {headingText} from './compass.js';
 import {state} from './store.js';
-import {outer,sea} from './frontier.js';
+import {outer,sea,scale} from './frontier.js';
 import {regions,roads,nodes,ground,clamp,docks} from './terrain.js';
 const $=s=>document.querySelector(s);
 const locations=new Map([
@@ -15,7 +15,7 @@ const coords={
 };
 function point(id){
   const p=nodes[id].p;
-  return coords[id]||[p.x/4,p.z/4];
+  return coords[id]||[p.x/scale,p.z/scale];
 }
 // The hand-drawn atlas spreads out crowded landmarks. Apply that offset
 // locally and interpolate along each road, keeping open sea in world units.
@@ -29,7 +29,7 @@ export function atlasPosition(p,sign=1){
   const id=s?.r?s.id:[...locations.keys()].sort((a,b)=>nodes[a].p.distanceToSquared(p)-nodes[b].p.distanceToSquared(p))[0];
   const center=nodes[id].p,[x,z]=point(id);
   const weight=s?.r?1:clamp(2-center.distanceTo(p)/17,0,1);
-  return [p.x/4+(x-center.x/4)*weight,p.z/4+(z-center.z/4)*weight];
+  return [p.x/scale+(x-center.x/scale)*weight,p.z/scale+(z-center.z/scale)*weight];
 }
 export function makeAtlas(go){
   const map=$('#route-map'),dialog=$('#atlas');

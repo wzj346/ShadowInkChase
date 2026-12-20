@@ -1,12 +1,13 @@
-import {v,ground,clamp,pushOut} from './terrain.js';
+import {v,ground,clamp,pushOut,waterfall} from './terrain.js';
 import {sea,limitX,limitZ,landY} from './frontier.js';
 import {tierSpeed} from './speed.js';
 import {waterArt} from './water-art.js';
 
 export const capacity=12;
+const lip=waterfall.p.z+waterfall.r;
 const falls=[
-  {x:248,z:40,width:5,base:-11.8,top:24,exit:38},
-  {x:255,z:39,width:1.5,base:-11.8,top:24,exit:37},
+  {x:waterfall.p.x,z:lip,width:5,base:-11.8,top:waterfall.p.y,exit:lip-2},
+  {x:waterfall.p.x+7,z:lip-1,width:1.5,base:-11.8,top:waterfall.p.y,exit:lip-3},
   {x:15.1,z:.52,width:1.1,base:-9.7,top:6,exit:-.9},
   {x:2.9,z:.2,width:1,base:-5.9,top:0,exit:-.38}
 ];

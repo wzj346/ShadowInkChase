@@ -229,7 +229,8 @@ for(const key of ['away','seal','out']){
 }
 
 // Exercise the actual scene graph and both map branches, without WebGL.
-// No label, aiming line or edge arrow may survive a lost contact.
+// The minimap keeps opposing players on both sides; the atlas keeps the
+// sight-based contacts and their short-lived memory rings.
 {
  const {s,p,m,q}=match()
  const painted=[],ctx=new Proxy({
@@ -241,11 +242,11 @@ for(const key of ['away','seal','out']){
  globalThis.document={createElement:()=>canvas,getElementById:()=>null}
  const b={scene:new T.Scene(),camera:new T.PerspectiveCamera(),
   flock:{blobs:[{d:{gift:gifts[q.g]},body:new T.Group(),eyes:[]}]}}
- function draw(state,mini){
+ function draw(state,mini,range=90){
   painted.length=0
   const viewer=state.ps[0]
   paintWorld(b,state,viewer,null,.016)
-  mapDots(canvas,state,viewer,mini)
+  mapDots(canvas,state,viewer,mini,undefined,range)
   assert.equal(painted.includes('#c53825'),false)
   assert.equal(painted.includes('#bd2e24'),false)
   return b.scene.children.filter(o=>o.userData.clone).length
@@ -257,7 +258,11 @@ for(const key of ['away','seal','out']){
   Object.assign(q,at(100));Object.assign(m,at(85))
   step(s,.25)
   assert.equal(draw(s,true),0)
-  assert.equal(painted.includes('#c3362a'),false)
+  assert.equal(painted.includes('#c3362a'),true)
+  for(const range of [200,400]){
+   assert.equal(draw(project(s,p),true,range),0)
+   assert.equal(painted.includes('#c3362a'),true)
+  }
   assert.equal(draw(project(s,p),false),0)
   assert.equal(painted.includes('#c3362a'),true)
   Object.assign(q,at(60))
@@ -267,11 +272,14 @@ for(const key of ['away','seal','out']){
   m.seal=1
   step(s,1)
   assert.equal(draw(project(s,p),true),0)
+  assert.equal(painted.includes('#ffce69'),false)
+  assert.equal(painted.includes('#c3362a'),true)
+  assert.equal(draw(project(s,p),false),0)
   assert.equal(painted.includes('#ffce69'),true)
-  assert.equal(painted.includes('#c3362a'),false)
   step(s,3)
   assert.equal(draw(s,true),0)
   assert.equal(painted.includes('#ffce69'),false)
+  assert.equal(painted.includes('#c3362a'),true)
   // At 2 pixels/metre the 72 m hunter contact must fit inside the
   // circular HUD and appear on the atlas without rendering an actor.
   const hunt=match()

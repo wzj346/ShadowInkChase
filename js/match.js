@@ -7,7 +7,7 @@ import {visibleJobs,visibleDoors} from './balance-intel.js'
 import {arenaVision as arena,sees,knownEnemies,updateVision,skillView} from './vision.js'
 import {chooseExitGates,exitGate,gatePoint,exitPad,PAD_RADIUS,nearestPad,blockedByGate,resolveGateMove,gateWaypoint} from './exit-gate.js'
 import {setupTalents,resetTalents,advanceTalents,checkTraps,talent,endTalent,interrupt,interactSkill,effect,pulse,hunterChoice} from './talents.js'
-import {landY,sea,limitX,limitZ} from './frontier.js'
+import {landY,sea,limitX,limitZ,worldRatio} from './frontier.js'
 export const gifts=['御金','御风','御水','遁影','空间']
 export const colors=['#e7b346','#6adcb3','#56bef6','#bd87ee','#d88753']
 export const spots=regions.map(([id,x,y,z,r,name])=>{
@@ -119,7 +119,7 @@ function assign(s){
 }
 // Keep a match's objectives near each other, without restricting travel.
 export function activityZone(count,s){
- const size=count<=3?500:count<=5?900:count<=8?1400:Infinity
+ const size=worldRatio*(count<=3?500:count<=5?900:count<=8?1400:Infinity)
  const candidates=shuffle(s,land).map(c=>land.filter(a=>Math.max(Math.abs(a.x-c.x),Math.abs(a.z-c.z))<=size/2))
  const pool=candidates.find(list=>list.length>=count+3)||candidates.sort((a,b)=>b.length-a.length)[0]
  return pool.map(a=>a.id)

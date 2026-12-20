@@ -21,7 +21,7 @@ for(const hz of [24,40,60]){
   assert.ok(Math.abs(view.yaw-Math.PI*2)<1e-8);
 }
 console.log('航向跟随在 24 / 40 / 60 帧下的转弯、点按和长按掉头通过');
-import {landY,sea} from './js/frontier.js';
+import {landY,sea,worldRatio} from './js/frontier.js';
 import {decks,regions,nodes,ground,v,bridges,route,spring} from './js/terrain.js';
 let seed=3810;
 Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
@@ -57,7 +57,7 @@ for(const bridge of bridges){
   }
 }
 console.log('共 '+bridges.length+' 座桥双向通行，四层支撑面及旧存档通过');
-flock.stop(b);b.mode='player';b.p.set(133,sea+1,12);b.floor=false;
+flock.stop(b);b.mode='player';b.p.set(133*worldRatio,sea+1,12*worldRatio);b.floor=false;
 for(let i=0;i<35;i++)flock.update(.025,i*.025,b,1);
 assert.ok(b.swim&&b.p.y<sea);
 b.dive=-1;
@@ -67,7 +67,7 @@ b.dive=1;
 for(let i=0;i<28;i++)flock.update(.025,i*.025,b,1);
 b.dive=0;b.boat=true;b.vel.x=travelSpeed(b,false);
 for(let i=0;i<25;i++)flock.update(.025,i*.025,b,1);
-assert.ok(b.boat&&b.p.y>sea&&b.p.x>136);
+assert.ok(b.boat&&b.p.y>sea&&b.p.x>133*worldRatio+3);
 console.log('海面入水、下潜、浮出和行舟通过');
 flock.stop(b);b.mode='player';b.p.copy(spring);b.floor=true;b.springTime=0;
 flock.update(.025,0,b,1);
@@ -417,9 +417,9 @@ function setWater(p){
   aqua.floor=p.y>sea;aqua.swim=!aqua.floor;
 }
 function wetFrames(n){for(let i=0;i<n;i++)waters.update(.025,clock+=.025,aqua,1,aqua.p)}
-setWater(v(137,sea,13));wetFrames(40);
+setWater(v(137*worldRatio,sea,13*worldRatio));wetFrames(40);
 assert.equal(drops(),12);assert.ok(aqua.p.y>sea&&aqua.swim);
-setWater(v(137,sea-4,13));wetFrames(40);assert.equal(drops(),12);
+setWater(v(137*worldRatio,sea-4,13*worldRatio));wetFrames(40);assert.equal(drops(),12);
 wetFrames(80);assert.equal(drops(),12);
 setWater(nodes.tea.p);
 for(let i=1;i<=32;i++){
@@ -434,9 +434,9 @@ wave.flow(aqua,v(1,0,0),true,.025);assert.equal(drops(),12);assert.ok(aqua.flowi
 wave.flow(aqua,v(),false,.025);
 waters.cast(aqua,null,true);wetFrames(4);
 wave.flow(aqua,v(0,0,1),true,.025);assert.equal(drops(),12);assert.ok(aqua.jet>0);
-setWater(v(248,-11,40));assert.ok(wave.climb(aqua));wetFrames(100);
+setWater(v(nodes.falls.p.x,-11,nodes.falls.p.z+decks.find(d=>d.id==='falls').r));assert.ok(wave.climb(aqua));wetFrames(100);
 assert.equal(aqua.p.y,24);assert.ok(aqua.floor&&!aqua.climbing);
-setWater(v(137,sea-3,13));wetFrames(120);assert.equal(drops(),12);
+setWater(v(137*worldRatio,sea-3,13*worldRatio));wetFrames(120);assert.equal(drops(),12);
 wave.flow(aqua,v(0,0,1),true,.025);aqua.dive=1;wetFrames(11);
 assert.ok(!aqua.swim&&aqua.p.y>sea&&aqua.vel.y>0);assert.equal(drops(),12);
 setWater(nodes.tea.p);
@@ -450,7 +450,7 @@ assert.ok(wave.wave(aqua,v(0,0,1)));assert.equal(drops(),12);
 assert.ok(!wave.wave(aqua,v(0,0,1)));wetFrames(6);
 assert.ok(pal.vel.z>7&&orb.vel.z>7&&aqua.p.z>4);
 wetFrames(88);assert.equal(wave.tide,null);
-setWater(v(137,sea,13));assert.ok(wave.wave(aqua,v(0,0,1)));assert.ok(wave.tide.marine);
+setWater(v(137*worldRatio,sea,13*worldRatio));assert.ok(wave.wave(aqua,v(0,0,1)));assert.ok(wave.tide.marine);
 wetFrames(15);waters.cast(aqua,null,true);assert.ok(!wave.tide.riding);
 waters.dispose();assert.equal(scene.children.length,0);
 console.log('水珠恒满，踏莲连续 32 跳，穿流、出水、逆瀑、水泡和海陆唤潮通过');

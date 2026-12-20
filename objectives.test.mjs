@@ -29,7 +29,7 @@ test('每个合法出口组合都可抽到，抓捕领先两门，持平与逃�
   valid[2].add(key([a,b]))
   for(const c of land.slice(j+1))if(dist(a,c)>245&&dist(b,c)>245)valid[3].add(key([a,b,c]))
  }
- assert.deepEqual([valid[2].size,valid[3].size],[923,11590])
+ assert.deepEqual([valid[2].size,valid[3].size],[839,8748])
  // The expanded world now offers valid triples near the ferry.
  assert.ok([...valid[3]].some(k=>k.split(',').includes('ferry')))
  for(const [red,green,n,lead] of [[1,0,2,'抓捕方'],[0,0,3,'持平'],[0,1,3,'逃跑方']]){

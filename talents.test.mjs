@@ -6,7 +6,9 @@ import {sees,visibleAt,arenaVision} from './js/vision.js'
 import {projectState,validCommand,validSnapshot,recoveryCopy,restoreStandby} from './js/network.js'
 import {exitGate,gatePoint} from './js/exit-gate.js'
 
-const at=(x=0,z=0)=>({x:-188+x,y:12,z:-63+z})
+import {nodes} from './js/terrain.js'
+const lane=nodes.ice.p
+const at=(x=0,z=0)=>({x:lane.x-12+x,y:lane.y,z:lane.z+6+z})
 const face={x:1,y:0,z:0}
 const step=(s,n)=>{for(let i=0;i<Math.round(n*40);i++)tick(s,.025)}
 const R=(s,p,i)=>act(s,p,'talent',i)
@@ -226,6 +228,8 @@ for(let g=0;g<5;g++){
  assert.equal(a.dir.x,-1)
  near(dist(a,door.pads[0]),10)
  assert(visibleAt(s,a,door.pads[0]))
+ // The smaller town puts its centre within 40 m of the practice gate.
+ warp(b,gatePoint(door,-8,60))
  toggle(s,b);step(s,.025)
  const hidden=projectState(s,b.id)
  assert(validSnapshot(hidden)&&hidden.ps[0].hidden&&!hidden.vision.contacts.length)

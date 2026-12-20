@@ -1,9 +1,11 @@
 // Outer routes. Each record also supplies the field note and a keepsake.
 // Design coordinates are kept in the original atlas units. Convert once at load.
-export const scale=4;
+export const worldRatio=.7,scale=4*worldRatio;
 export function worldRegion([id,x,y,z,r,...info]){
   const elevation=y< -15?sea+(y-sea)*5:y>0?y*(id==='temple'||id==='cloud'?7:4):y;
-  return [id,x*scale,elevation,z*scale,r*scale,...info];
+  // Leave room for the 22 m gate wall, central pavilions and the town training lane.
+  const radius=Math.max(r*scale,id==='town'?48:['ferry','elbow','bend'].includes(id)?24:0);
+  return [id,x*scale,elevation,z*scale,radius,...info];
 }
 export const sea=-12.6,bed=-90,limitX=306*scale,limitZ=246*scale;
 export const frontier=[
@@ -53,7 +55,7 @@ export const routes=[
 ].flatMap(line=>line.slice(1).map((to,i)=>[line[i],to]));
 export const outer=new Map(frontier.map(row=>[row[0],row]));
 
-export const unit=2*scale,cols=limitX*2/unit+1,rows=limitZ*2/unit+1;
+export const unit=2*scale,cols=Math.round(limitX*2/unit)+1,rows=Math.round(limitZ*2/unit)+1;
 export const heights=new Float32Array(cols*rows).fill(bed);
 const sky=new Set(['cloud','mirrorSky']);
 const hills=frontier.filter(row=>!sky.has(row[0]));
@@ -64,7 +66,7 @@ for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
   const x=i*unit-limitX,z=j*unit-limitZ;
   const ripple=Math.sin(.13*x+.04*z)+.6*Math.cos(.24*z-.16*x)+.31*Math.sin(.38*x+.47*z);
   // Deep trench off the whale coast.
-  let h=bed-100*Math.exp(-((x-1020)**2+(z-385)**2)/12000)+.45*ripple;
+  let h=bed-100*Math.exp(-((x/worldRatio-1020)**2+(z/worldRatio-385)**2)/12000)+.45*ripple;
   for(const [,cx,y,cz,r] of hills){
     const spread=scale*(y< -15?14:y< -11?12:y< -7?22:46);
     const d=Math.hypot(x-cx,z-cz)-r;
