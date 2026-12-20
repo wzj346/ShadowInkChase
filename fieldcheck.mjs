@@ -72,6 +72,19 @@ async function pause(){
  for(const key of ['fieldResume','fieldRetry','fieldMenu','fieldHome'])await visible(button(key))
  await hidden(hud)
 }
+async function switchTask(selector,n){
+ const pos=await page.$eval(selector,c=>{
+  const {width:w,height:h}=c,box=c.getBoundingClientRect()
+  const d=c.getContext('2d').getImageData(0,0,w,h).data
+  for(let i=0;i<d.length;i+=4)if(d[i]===7&&d[i+1]===89&&d[i+2]===79){
+   return [box.left+c.clientLeft+(i/4%w+.5)*c.clientWidth/w,
+    box.top+c.clientTop+(Math.floor(i/4/w)+.5)*c.clientHeight/h]
+  }
+ })
+ assert.ok(pos)
+ await page.mouse.click(...pos)
+ await visible(button('fieldRoute:'+n)+'.chosen')
+}
 async function approach(stop){
  await hold('w',()=>page.waitForFunction(stop=>{
   if(document.getElementById('fieldResult'))throw Error('Field ended while approaching')
@@ -192,6 +205,12 @@ try{
  await shot('chooser')
  await start('run')
  await shot('run')
+ await switchTask('#inkRadar',2)
+ await tap('m')
+ await visible('#lessonMap')
+ await switchTask('#lessonMap',1)
+ await ready()
+ console.log('PASS selecting lesson tasks on radar and atlas')
  await pause()
  await click('fieldHome')
  await home()

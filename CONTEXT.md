@@ -4,10 +4,13 @@
 
 ## 当前目标
 
-2026-12-20，已把教程、P0 修复与 GitHub 两次更新合并。第一轮为 `43fd7e0`，第二轮为 `5abf4db`，包含 `08b8488` 的 1.2 倍追逐。V2.2 本机成果见 [验收总表](docs/V2.2验收.md) 和 [游戏入口](index.html)。当前本地客户端和房间需同时使用协议 24。没有部署 Cloudflare。GitHub 同步请核对 `git status -sb` 与远端，不能把本地提交当作已推送。
+2026-12-20，已把教程、P0 修复与 GitHub 两次更新合并。第一轮为 `43fd7e0`，第二轮为 `5abf4db`，包含 `08b8488` 的 1.2 倍追逐。V2.2 本机成果见 [验收总表](docs/V2.2验收.md) 和 [游戏入口](index.html)。当前本地客户端和房间需同时使用协议 26。没有部署 Cloudflare。GitHub 同步请核对 `git status -sb` 与远端，不能把本地提交当作已推送。
 
 | 编号 | 状态 | 负责者 | 文件范围 | 最新进度与下一步 |
 |---|---|---|---|---|
+| MAP-3 | 本地已验收 | Codex、radar_check | [地图侦察](js/vision.js)、[地图显示](js/match-view.js)、[验证](hunter-radar.test.mjs) | 协议 26。追方地图共享 72 米，场景、AI 锁定和技能范围不变。固定 100 局一对一轨迹中，发现过逃方的由 79 局增到 84 局。构建一致、npm test、单人追逃、双方地图点选、实战教学、双端联机与同游通过。和 MAP-1 一并提交，未部署公网。 |
+| MAP-2 | 已暂停 | Codex、bridge_bays、local_zone、path_cover | 地形、长桥、追逃寻路、小局选区 | 本机草稿已另存于 build/paused-map2，未进入游戏和提交。 |
+| MAP-1 | 本地已验收 | Codex、map_surface、hunter_patrol、runner_discovery | [任务地图](js/map-jobs.js)、[地形](js/map-terrain.js)、[情报](js/balance-intel.js)、[墨卫](js/hunter-ai.js)、[逃方](js/runner-ai.js) | 逃方团队共享 120 米任务信号，抓方公开任务位置，双方敌情仍受视野限制。两端地图可点编号。构建一致、npm test、两端联机、三端接管重连、双方地图点选、七章和实战教学均通过。100 个普通单人种子有 21 局常规阶段零遭遇，需真人复测。随 MAP-3 提交。 |
 | TUT-7 | 本地已验收 | Codex、rescue_ui、rescue_ai、rescue_sim | [新手教程与实战](docs/开发验收.md#实战教学)、[天赋训练](js/tutorial-drills.js)、[赛前练习](js/match.js)、[浏览器验收](fieldcheck.mjs) | 七章 15 步、五系各三练、追逃从零分打到结算、赛前练开门。保留旧版相同步骤进度。两份 HTML 一致，npm test、剧情、五系、实战胜负、单机、多人练习、同游及单人抓捕通过。与 TAL-5 一并提交 GitHub，未部署公网。 |
 | TAL-5 | 本地已验收 | Codex、rescue_ui、rescue_ai、rescue_sim | [阵营技能](js/talents.js)、[门位](js/exit-gate.js)、[视野](js/vision.js)、[验收](docs/开发验收.md#正式对局的阵营技能) | 协议 24。正式追逃与单人抓捕启用 Q 位移、R 阵营技能、个人遮挡和队伍共享、墙边双印门与 AI。构建、npm test、离线单人、双端指令、同游和水系浏览器回归通过。练习和教程见 TUT-7。历史离线模拟保留，未部署。 |
 | TUT-6 | 已验收 | Codex、rescue_ui、rescue_ai、rescue_sim | [实战教学](docs/开发验收.md#实战教学)、[逃方](js/lesson-run.js)、[追方](js/lesson-hunt.js)、[浏览器验收](fieldcheck.mjs) | 首页、七章目录和结业页可进两段实战短局。支持首抓后自救续战、切换任务、共同解封、协作得分、换门和换防，复盘后可衔接对应阵营大厅。构建与 npm test、两边实战胜负、原 17 步、暂停及续学均通过。仅本地。 |

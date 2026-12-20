@@ -1,4 +1,4 @@
-import {visibleJobs,visibleDoors} from './balance-intel.js'
+import {visibleJobs,visibleDoors,searchBearing} from './balance-intel.js'
 import {limitX,limitZ} from './frontier.js'
 import {canCatch,guided} from './match.js'
 import {arenaVision,skillView,visionPacket} from './vision.js'
@@ -53,13 +53,20 @@ export function projectState(s,id){
  const {zone,refills,bots,visionMemory,sounds,...world}=s
  const limited=arenaVision(s)
  world.marks=s.marks.filter(m=>m.h===viewer.h)
- world.jobs=visibleJobs(s,viewer).map(j=>!viewer.h?j:j.area?{...j,born:0}:
-   {x:j.x,y:j.y,z:j.z,uid:j.uid,title:j.title,special:true})
+ world.jobs=visibleJobs(s,viewer).map(j=>{
+  if(!viewer.h){
+   const {route,to,origin,...current}=j
+   return current
+  }
+  if(s.arena)return j
+  return j.area?{...j,born:0}:{x:j.x,y:j.y,z:j.z,uid:j.uid,title:j.title,special:true}
+ })
  world.doors=visibleDoors(s,viewer)
  world.events=s.events.filter(e=>e.t-s.t<=5)
  if(limited){
   world.doors=world.doors.map(({ring,...door})=>door)
   world.vision=visionPacket(s,viewer,canCatch)
+  world.vision.search=searchBearing(s,viewer)
   world.vision.beams=s.ps.filter(p=>!p.out&&p.h!==viewer.h&&guided(p)&&world.doors.some(d=>d.id===p.exitDoor))
    .map(({x,y,z,exitDoor})=>({x,y,z,exitDoor}))
   const {traps,effects}=skillView(s,viewer,true)

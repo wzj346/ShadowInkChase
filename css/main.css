@@ -910,6 +910,11 @@ input[type=range]::-moz-range-thumb{width:15px;height:15px;border-radius:50%;bac
 #quests{right:20px;top:102px;width:215px;max-height:60vh;overflow:auto}
 #inkGame #quests h3{margin:8px 0;font-size:18px}
 #inkGame #quests p{margin:6px 0;font-size:13px}
+#quests .jobIntel{color:#c5eddc;margin-top:6px;font-size:12px}
+#quests .jobNumber,#quests .jobList b{display:inline-block;min-width:1.4em;line-height:1.4;text-align:center;border-radius:50%;font:700 15px/1.4 sans-serif;background:#ffd36a;color:#362812}
+#inkGame #quests .jobList button{width:100%;display:flex;align-items:center;gap:6px;margin:5px 0;text-align:left;padding:4px 6px;font-size:13px}
+#quests .jobList button:not(.chosen) b{background:#07594f;box-shadow:inset 0 0 0 1px #fffce8;color:white}
+#quests .jobList span{margin-left:auto;font-variant-numeric:tabular-nums}
 #inkGame .bearing{display:inline-block;font:bold 21px sans-serif;color:#efcf89}
 #inkNotice{top:18%;z-index:8}
 #callout{top:76px}

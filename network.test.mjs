@@ -52,19 +52,24 @@ assert(validSnapshot(state))
 const [hunter,runner]=state.ps
 runner.path=['private'];runner.seek={private:true};runner.tracked=100;runner.rune=1
 state.bots[0].dest={private:true}
+Object.assign(runner,{x:11,y:74,z:28})
 state.marks=[{h:false,id:'B',label:'private'}]
 state.jobs=[{uid:3,x:11,z:28,y:74,born:0,title:'private',to:{private:true}},
  {uid:4,special:true,x:312,z:100,y:70,title:'公开',code:'private'}]
-state.t=9.99
+state.t=0
 const hidden=projectState(state,'A')
-assert.equal(hidden.jobs.length,1)
+assert.equal(hidden.jobs.length,2)
+assert.deepEqual(hidden.jobs.map(j=>[j.x,j.y,j.z]),[[11,74,28],[312,70,100]])
 assert(!JSON.stringify(hidden).includes('private'))
 assert.equal(hidden.ps[1].rune,undefined)
-assert.equal(projectState(state,'B').jobs[0].title,'private')
+const localJobs=projectState(state,'B').jobs
+assert.equal(localJobs.length,1)
+assert.equal(localJobs[0].title,'private')
+assert(!('to' in localJobs[0]))
 assert.equal(projectState(state,'observer'),null)
 state.t=10
 const opened=projectState(state,'A')
-assert.equal(opened.jobs[0].x,0);assert.equal(opened.jobs[0].z,50)
+assert.deepEqual(opened.jobs,hidden.jobs)
 assert.deepEqual(visibleJobs(state,hunter)[0],visibleJobs(opened,hunter)[0])
 assert.equal(opened.jobs[1].code,undefined)
 state.lead='逃跑方';state.t=4;state.doors=[{id:'exit'}]
@@ -83,7 +88,7 @@ const d={...p,dir:{x:0,y:0,z:1},fly:false,lotus:false,dashing:false,windRush:fal
 assert(check(p,d,1));assert(!check(p,{...d,dir:null},3));assert(!check(p,{...d,x:500},6))
 assert(check(p,{...d,x:200,blinkSerial:1},18))
 assert(!check(p,{...d,aim:{x:Infinity,z:0,y:2}},19))
-console.log('PASS state permissions, area delay, command types, motion and aim checks')
+console.log('PASS shared job discovery, public sites, private progress, command types, motion and aim checks')
 
 let time=0
 const out=[]

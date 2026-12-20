@@ -21,7 +21,7 @@ function round(n,hard=false,seed=221,lineup=[],hunter=1){
  assert.equal(s.phase,'常规')
  assert.equal(s.ps[0].g,hunter)
  assert.equal(s.left,n===3?900:600)
- assert.equal(visibleJobs(s,s.ps[0]).length,0)
+ assert.equal(visibleJobs(s,s.ps[0]).length,n+2)
  return s
 }
 for(const bad of [0,4,1.5])assert.throws(()=>newHunt('H',bad,false,1),RangeError)

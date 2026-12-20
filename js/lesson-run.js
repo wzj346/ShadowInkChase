@@ -185,7 +185,7 @@ export function runView(c){
   const focus=interactionTarget(s,p),progress=(chosen===1?c.near:c.safe).progress
   return {title:'看共享视野，选任务',pace:score,ratio:progress,summary,
    text:focus===c.safe?'到长街了。站住，按住 [e] 拿下 10 分。':chosen===1?
-    '短局从零分开始。红点在西市，按 [2] 追踪另一项任务。':'按 [w] 走向长街，进青圈松开移动，按住 [e]。',
+    '红点在西市。点小地图上的 2 号，或按 [2] 追踪长街。':'按 [w] 走向长街，进青圈松开移动，按住 [e]。',
    info:'追踪 '+(chosen===1?'西市':'长街')+'　·　'+(progress?'拾墨 '+pct(progress):threat),hint:chosen===1?'按 [2] 转向长街，别冲进抓圈。':tip}
  }
  if(name==='chase')return {title:'赶去接应青砚',pace:score,ratio:.5,summary,

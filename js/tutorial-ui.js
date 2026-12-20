@@ -7,6 +7,7 @@ import {runeOpen} from './rescue.js'
 import {talentGuide,talentHud} from './talent-hud.js'
 import {relayAllowed} from './talents.js'
 import {mapDots} from './match-view.js'
+import {mapJobAt} from './map-jobs.js'
 import {createHuntLesson,huntView,huntFrame} from './lesson-hunt.js'
 import * as audio from './audio.js'
 
@@ -103,7 +104,12 @@ export function createLessons({b,board,bindings,show,btn,esc,direction,enter,lea
     <h2>${relay?'选一处驿点':'队伍共享视野'}</h2>
     <div class="worldMap"><canvas width="900" height="680" id="lessonMap"></canvas></div>
     <footer>${buttons+btn('lessonResume',relay?'取消':'继续练习',!relay)}</footer>`)
-  mapDots($('lessonMap'),c.s,c.p,false)
+  const canvas=$('lessonMap')
+  mapDots(canvas,c.s,c.p,false)
+  if(!relay&&c.stage==='job')canvas.onclick=e=>{
+   const uid=mapJobAt(canvas,e)
+   if(uid!=null){resume();action('track:'+uid)}
+  }
  }
  function relayTo(i){
   if(panel!=='relay'||!relayAllowed(c.s,gates[i]))return
@@ -316,6 +322,10 @@ export function createLessons({b,board,bindings,show,btn,esc,direction,enter,lea
    if(k==='fieldRecover'&&recoverRun(c)){resume();fieldHUD()}
    if(k==='lessonMenu')pause()
    if(k==='fieldRetry'){stop();start('field',c.chapter,0)}
+   if(k==='track'&&!panel&&!c.hunt&&c.stage==='job'){
+    const index=[c.near,c.safe].findIndex(j=>j.uid===+n)
+    if(index>=0)action('fieldRoute:'+(index+1))
+   }
    if(k==='fieldRoute'&&!panel&&!c.hunt){
     selectRoute(c,+n);c.idle=0;fieldHUD()
    }

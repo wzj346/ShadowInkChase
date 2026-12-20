@@ -1,9 +1,9 @@
 import {createFeedback} from './feedback.js'
 import {season} from './season.js'
-import {visibleJobs,visibleDoors} from './balance-intel.js'
+import {visibleJobs,visibleDoors,searchBearing,JOB_REACH} from './balance-intel.js'
 import {balanceSession} from './balance-session.js'
 import {newHunt} from './match.js'
-import {arenaVision as arena,dangerNear,skillView} from './vision.js'
+import {arenaVision as arena,dangerNear,skillView,HUNTER_RADAR} from './vision.js'
 import {resolveGateMove,nearestPad} from './exit-gate.js'
 import {talentHud,talentGuide,talentCards} from './talent-hud.js'
 import {relayAllowed} from './talents.js'
@@ -21,6 +21,7 @@ import {setInkMotionDisabled} from './ink-gel.js'
 import {connect} from './link.js'
 import * as audio from './audio.js'
 import {paintWorld,mapDots} from './match-view.js'
+import {mapJobAt,mapGoal} from './map-jobs.js'
 import {createLessons} from './tutorial-ui.js'
 const $=id=>document.getElementById(id)
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
@@ -29,6 +30,7 @@ const opts=(a,i)=>a.map(x=>`<option ${x===i?'selected':''}>${esc(x)}</option>`).
 const clock=t=>Math.floor(Math.ceil(t)/60)+':'+String(Math.ceil(t)%60).padStart(2,'0')
 const team=p=>p.h?'抓捕者':'逃跑者'
 const point=p=>({x:p.x,y:p.y,z:p.z})
+const compass=d=>(d.x>0?'东':d.x<0?'西':'')+(d.z>0?'南':d.z<0?'北':'')
 const sealPercent=p=>Math.floor(rescueFraction(p)*100+1e-8)
 // Keep existing assistance, but don't assume a teammate will stay and help.
 const soloTime=(s,p)=>helpSeconds(s,p,Infinity)
@@ -55,10 +57,10 @@ function sealPanel(s,p,mark){
 function jobHint(j,p){
  if(j.owner===p.id)return '携宝中 · 到达终点后按住 E 交付'
  if(j.owner)return j.need>1?'在终点按住 E 协助交付':'队友运送中'
- if(j.cargo)return '按 E 取宝 · 送至 '+j.to.name
+ if(j.cargo)return '按 E 取宝后显示交付地点'
  if(j.code)return '按数字复现墨纹'
  if(j.kind===4)return '面向光圈中心按住 E'
- if(j.route)return '第 '+(j.stage+1)+' 处 · 按住 E'
+ if(j.stage!=null)return '第 '+(j.stage+1)+' 处 · 按住 E'
  return '靠近后按住 E'
 }
 function direction(p,target){
@@ -185,7 +187,7 @@ export function launch(scene){
    }
    cycle(s,p)
    feedback.frame(s,p,dt,conf,{local:p===me(),self:me(),blinkSerial,paused:!!migration})
-   paintWorld(b,s,p,mini?$('inkRadar'):null,dt)
+   paintWorld(b,s,p,mini?$('inkRadar'):null,dt,p===me()&&!p.h?p.tracked:viewTrack)
   }
  })
  const cycle=season(b,tell,()=>conf),feedback=createFeedback(b)
@@ -260,7 +262,7 @@ export function launch(scene){
    `<label>墨灵${i+1} <select id="runner${i}">${opts(['随机',...gifts],gifts[g]||'随机')}</select></label>`).join('')
   show(`<small>单 人 游 玩　/　本地离线</small><h2>选择你的阵营</h2>
    <div class="soloRoles">${btn('side:run','我来逃跑',!hunting)+btn('side:hunt','我来抓捕',hunting)}</div>
-   <p>${hunting?'循墨迹追踪，靠近后自动抓捕。青色箭头标出追逐中的墨灵。':'先点「练习完毕」选择阵营技能。完成任务后，到灵门正面任一印台撤离。'}</p>
+   <p>${hunting?'沿任务点巡逻。小地图用红点标出 '+HUNTER_RADAR+' 米内没被遮挡的逃跑者。靠近后自动抓捕。':'先点「练习完毕」选择阵营技能。完成任务后，到灵门正面任一印台撤离。'}</p>
    <div class="soloRow"><label>${opponent}人数 <select id="bots">${opts([1,2,3],count)}</select></label>
    <label>难度 <select id="level">${opts(['正常','困难'],hard?'困难':'正常')}</select></label></div>
    ${hunting?`<div class="soloRow runnerSeats">${seats}</div>
@@ -451,10 +453,12 @@ export function launch(scene){
   ${gifts.map(x=>'<p><b>'+x+'</b>　'+giftGuide[x]+'</p>').join('')}${btn('back','返回')}`)
   const formal=!s||s.arena
   show(`<h2>山海行旅指南</h2><p>W 前进，A / D 转向，S 掉头，Tab 切换操控方式。空格上升，C 下降或下潜。${formal?'Q 短位移，R 阵营技能，T 查看冷却和用法':speedHelp}。Z 切换视角，X 俯瞰。Alt 释放鼠标。</p>
- <p>逃跑者靠近青色任务光圈，按住 E，符文题按 1～3。点「全部」选择追踪任务。多个光圈重叠时优先做圈内已追踪的任务，松开 E 再按可切换。靠近被封印的队友时，重新按住 E 优先救援。施法会中断交互。</p>
+ <p>常规局的任务数是逃方人数加 2，完成一项就补一项。追方能看到全部当前任务点。逃方共享在场队友周围 ${JOB_REACH} 米的任务，分头探路能发现更多。接货或跑完路线第一站后，下一站会持续显示。没有可做任务时，沿小地图金色弧线指示的方向探索。</p>
+ <p>点地图上的数字或右侧「列表」追踪任务，金色数字是导航目标。逃跑者靠近青色任务光圈，按住 E，符文题按 1～3。多个光圈重叠时优先做圈内已追踪的任务，松开 E 再按可切换。靠近被封印的队友时，重新按住 E 优先救援。施法会中断交互。</p>
  <p><b>解封</b>　首封 60 秒、二封 120 秒，到时自动重生。进入撤离也会解封。按 G 求救，队友救援和自救共用进度。按住 E 的最后一名队友松手时，协救部分保留七成。</p>
  <p><b>自救</b>　看墨环，每拍按一次 1、2 或 3，首封答对 12 次、二封 20 次即可独自脱困。每拍 1.5 秒，只剩一名逃跑者时每拍 1 秒。漏按只损失这一拍。按错会让封印和下一题都延后 2 秒，每次封印最多加 6 秒。自动解封更快或一样快时免加时。</p>
- <p>正式对局中，双方各有 40 米视野，纸替为 24 米。小地图和 M 图共享队友视野，失去目标后空心环停留 2 秒。抓捕者自动抓取球内最近一人，地面半径 ${GROUND_RADIUS} 米，腾空后 ${AIR_RADIUS} 米。成功后冷却 5 秒。三次被捕即淘汰。</p>
+ <p>小地图和 M 图共享队友视野。追方能发现 ${HUNTER_RADAR} 米内的目标，逃方为 40 米，纸替为 24 米。墙体和楼层会挡住视线。实心红点表示当前发现，丢失目标后，空心环在原地停留 2 秒。双方在场景中看见对手的距离仍为 40 米，纸替为 24 米。</p>
+ <p>抓捕者自动抓取球内最近一人，地面半径 ${GROUND_RADIUS} 米，腾空后 ${AIR_RADIUS} 米。成功后冷却 5 秒。三次被捕即淘汰。</p>
  <p>碰到己方道具自动使用，碰到敌方道具自动摧毁。地图上「毁」代表敌方道具。正式对局的照影符只提示 35 米内的可疑区域，持续 2 秒。</p><p>M 世界图，N 切换小地图和司南，G 标记，T 技能说明，Esc 菜单。抓捕者在 30 米内追逐无遮挡、无保护的目标时，移速乘 ${PURSUIT_RATE}。化影与弹射抓捕半径 3 米，风冲 4 米，御水深潜 5 米。最终阶段到门墙正面任一印台站满 3 秒，提前离开或换印保留 70% 进度。金光接引后可离开，躲过追捕 2 秒即可撤离。</p>
  ${gifts.map((x,i)=>'<p><b>'+x+'</b>　'+(formal?'逃 · '+talentGuide(i,false,conf.bindings)+'<br>抓 · '+talentGuide(i,true,conf.bindings):giftGuide[x])+'</p>').join('')}${btn('back','返回')}`)}
  function close(){dialog=bind='';if(!s)home();else{show('');last='';refresh()}}
@@ -472,14 +476,15 @@ export function launch(scene){
    ${gates.map((a,i)=>relayAllowed(s,a)?btn('relay:'+i,a.name+'　'+Math.round(dist(me(),a))+' 米'):'').join('')}${btn('back','取消')}`,'paper atlasInk')
    drawMap();return
   }
-  show(`<h2>山海图　<small>${instantTravel(s)?'点击地点瞬移':'点击地点标记 · 站在阵内可传送'}</small></h2>
+  const hint=instantTravel(s)?'点击地点瞬移':s.phase==='常规'?'点编号追踪 · '+(subject()?.h?'全图任务点':'虚线圈内共享任务'):'点击地点标记 · 站在阵内可传送'
+  show(`<h2>山海图　<small>${hint}</small></h2>
   <div class="worldMap"><canvas width="900" height="680" id="landMap"></canvas></div>
   ${gates.map((g,i)=>openGate(s,g)?btn('gate:'+i,g.name):'').join('')}${btn('back','返回')}`,'paper atlasInk')
   drawMap()
  }
  function drawMap(){
   const c=$('landMap'),p=subject();if(!c||!p)return
-  mapDots(c,s,p,false)
+  mapDots(c,s,p,false,p===me()&&!p.h?p.tracked:viewTrack)
   c.onclick=e=>{
    const a={x:(e.offsetX/c.clientWidth*900-450)*limitX/420,z:(e.offsetY/c.clientHeight*680-340)*limitZ/320}
    if(dialog==='relay'){
@@ -487,6 +492,8 @@ export function launch(scene){
     if(i>=0)action('relay:'+i)
     return
    }
+   const uid=mapJobAt(c,e)
+   if(uid!=null){action('track:'+uid);close();return}
    const i=spots.map((x,i)=>({i,d:Math.hypot(a.x-x.x,a.z-x.z)})).sort((x,y)=>x.d-y.d)[0].i
    if(p.body)return tell('请先收回纸替')
    if(instantTravel(s))command('jump',i);else command('mark',{spot:i,kind:0})
@@ -552,11 +559,12 @@ export function launch(scene){
      else audio.bell()
     }
    }
-   const jobs=visibleJobs(s,q),tracked=q===p&&!q.h?p.tracked:viewTrack
+   const jobs=visibleJobs(s,q).slice().sort((a,b)=>a.slot-b.slot),tracked=q===p&&!q.h?p.tracked:viewTrack
+   const search=searchBearing(s,q)
    const selected=jobs.find(a=>a.uid===tracked)
    const focus=q===p?interactionTarget(s,p):null
    const rescue=focus?.seal?focus:null
-   const j=rescue?null:focus||jobs.find(a=>a.owner===q.id)||selected||jobs.slice().sort((a,b)=>dist(a,q)-dist(b,q))[0]
+   const j=rescue?null:focus||mapGoal(jobs,q,tracked)
    const d=guided(q)?null:visibleDoors(s,q).slice().sort((a,b)=>dist(a,q)-dist(b,q))[0]
    const target=d?nearestPad(d,q):rescue||j||s.ps.find(a=>a.h===q.h&&a.seal)
    const prep=s.phase==='练习',run=s.phase==='撤离'
@@ -575,13 +583,15 @@ export function launch(scene){
    const markup=exploring(s)?tourBoard(q):`<div id="bar" class="hudbox"><meter min="0" max="${s.limit}" value="${s.red}"></meter>　${s.phase}　${clock(s.left)}　<meter min="0" max="${s.target}" value="${s.green}"></meter></div>
     <div id="callout">${esc(pauseHint)}${q.immune?'　保护 '+Math.ceil(q.immune)+'s':''}${q.jump?'　传送 '+Math.ceil(q.jump.time):''}${exitHint?'　'+exitHint:''}</div>
     <div id="party" class="hudbox">${team(q)} · ${gifts[q.g]}　${btn('guide','?')}${btn('menu','☰')}<br>${s.ps.filter(a=>a.h===q.h).map(a=>esc(a.name)+'　'+(a.out|| (a.seal?'解封 '+sealPercent(a)+'% · 最快 '+Math.ceil(soloTime(s,a)-1e-8)+' 秒':a.away?'离线':gifts[a.g]))).join('<br>')}<br>${btn('map','M 山海图')}${btn('nav','N')}<br><small>${fps} FPS　${migration?'恢复中 '+Math.ceil(Math.max(0,migration-performance.now())/1000)+'s':link?'联机':'本地'}</small></div>
-    <div id="quests" class="hudbox">${prep?q.gateView===q.warp?(q.h?'守住手印 · 屏风挡抓取':'向前走进印台 · 站满 3 秒<br>金光接引后可离开，再等 2 秒'):'赛前练习 · 可换阵营<br>点「练开门」前往双印门<br>按 M 换地点，准备后再选角':run?'已撤离 '+escaped+' / '+s.n+' 人<br>逃跑方需 '+required+' 人撤离获胜<p>'+exitInfo+'</p>':(q.h?'情报':'任务')+'　'+btn('more',showAll?'收起':'全部')+'<br>抓 '+s.red+' / '+s.limit+'　逃 '+s.green+' / '+s.target}
-    ${target?`<h3>${d?'撤离 · '+d.name:q.h?'任务区域':esc(target.title||'救援')}</h3>${direction(q,target)}　${q.h&&!d?'':esc(target.name||'')}`:''}
-    ${s.practiceSeed?'<p>抓获 '+q.hunts+' 次　·　种子 '+s.practiceSeed+'</p>'+(run&&!d?'灵门位置即将公开':!run&&!j?'任务情报延迟 10 秒，留意沿途墨迹':''):''}
+    <div id="quests" class="hudbox">${prep?q.gateView===q.warp?(q.h?'守住手印 · 屏风挡抓取':'向前走进印台 · 站满 3 秒<br>金光接引后可离开，再等 2 秒'):'赛前练习 · 可换阵营<br>点「练开门」前往双印门<br>按 M 换地点，准备后再选角':run?'已撤离 '+escaped+' / '+s.n+' 人<br>逃跑方需 '+required+' 人撤离获胜<p>'+exitInfo+'</p>':(q.h?'情报':'任务')+'　'+btn('more',showAll?'收起':'列表')+'<br>抓 '+s.red+' / '+s.limit+'　逃 '+s.green+' / '+s.target}
+    ${s.phase==='常规'?'<div class="jobIntel">'+(q.h?'全图任务':'团队共享 · '+JOB_REACH+' 米')+'　'+jobs.length+' 处</div>':''}
+    ${target?`<h3>${d?'撤离 · '+d.name:(j?.slot?'<b class="jobNumber">'+j.slot+'</b> ':'')+esc(target.title||'救援')}</h3>${direction(q,target)}　${esc(target.name||'')}`:''}
+    ${search?'<p>向'+compass(search)+'探索，留意小地图金弧</p>':''}
+    ${s.practiceSeed?'<p>抓获 '+q.hunts+' 次　·　种子 '+s.practiceSeed+'</p>'+(run&&!d?'灵门位置即将公开':''):''}
     ${rescue?'<p>按住 '+esc((conf.bindings.e||'e').toUpperCase())+' 救援 · 合计 '+sealPercent(rescue)+'%</p>':''}
     ${j&&!q.h?'<p>'+j.need+' 人 · '+j.points+' 分 · '+Math.floor(j.progress*100)+'%<br>'+jobHint(j,q)+'</p>':''}
     ${focus&&selected&&selected!==focus?'<p>追踪 · '+esc(selected.title)+'　'+direction(q,selected)+'</p>':''}
-    ${showAll?jobs.map(a=>btn('track:'+a.uid,(q.h?'区域':a.title)+' '+Math.round(dist(q,a))+'m',a.uid===tracked)).join(''):''}
+    ${showAll?'<div class="jobList">'+jobs.map(a=>btn('track:'+a.uid,'<b>'+a.slot+'</b> '+esc(q.h?a.name||a.title:a.title)+' <span>'+Math.round(dist(q,a))+'m</span>',a.uid===tracked)).join('')+'</div>':''}
     ${help?'<p>'+(arena(s)?talentGuide(q.g,q.h,conf.bindings):giftGuide[gifts[q.g]])+'</p>':''}${btn('help','T 技能说明')}</div>
     <div id="actionsInk" class="hudbox">
     ${p?.seal?sealPanel(s,p,conf.bindings.g||'g'):
@@ -697,7 +707,12 @@ export function launch(scene){
   if(k==='mark'){command('mark',{kind:n});close()}
  }
  root.onclick=e=>{const a=e.target.closest('[data-do]');if(a&&!editing)action(a.dataset.do)}
- $('sinan').onclick=$('inkRadar').onclick=()=>action('nav')
+ $('sinan').onclick=()=>action('nav')
+ $('inkRadar').onclick=e=>{
+  const uid=mapJobAt($('inkRadar'),e)
+  if(uid!=null&&s?.phase==='常规')action('track:'+uid)
+  else action('nav')
+ }
  function adjust(a){
   const id=a.id
   if(!Object.hasOwn(looks,id)&&!Object.hasOwn(levels,id))return false

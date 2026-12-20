@@ -1,11 +1,12 @@
 import * as T from 'three'
 import {inkMaterial} from './feedback.js'
 import {animateTraveller} from './ink-gel.js'
-import {visibleJobs,visibleDoors} from './balance-intel.js'
+import {visibleJobs,visibleDoors,JOB_REACH,taskScouts,searchBearing} from './balance-intel.js'
 import {guided,OPEN_SECONDS,GUIDE_SECONDS,colors,spots,gates,openGate,dist,radius,canCatch,clearLine,charms,gifts} from './match.js'
-import {landY,sea,limitX,limitZ,unit,cols,rows} from './frontier.js'
-import {nodes} from './terrain.js'
-import {arenaVision,observer,visibleAt,sightRadius,scenePlayers,visionMap,
+import {limitX,limitZ} from './frontier.js'
+import {drawTerrain} from './map-terrain.js'
+import {mapGoal,drawJobPins,drawSearch} from './map-jobs.js'
+import {arenaVision,observer,mapVisibleAt,mapSightRadius,scenePlayers,visionMap,
  visibleInk,inkPoint,skillView} from './vision.js'
 import {paintGate,drawGate} from './exit-art.js'
 import {paintSkills,drawSkills} from './talent-art.js'
@@ -81,7 +82,7 @@ function clean(){
   items.delete(k)
  }
 }
-export function paintWorld(b,s,p,radar,dt){
+export function paintWorld(b,s,p,radar,dt,tracked){
  for(const o of items.values())o.userData.used=false
  if(!s){clean();dots.length=0;document.getElementById('inkLabels')?.replaceChildren();return}
  if(!s.pause)time+=dt
@@ -115,7 +116,7 @@ export function paintWorld(b,s,p,radar,dt){
   }
  }
  if(!s.tutorial)for(const g of gates)if(openGate(s,g))pillar(b,'gate'+g.id,g,5,'#eda949',.45)
- for(const j of s.jobs)if(!p.h||j.special)pillar(b,'job'+j.uid,j,4,'#2be1ca',4)
+ for(const j of visibleJobs(s,p))pillar(b,'job'+j.uid,j,4,'#2be1ca',4)
  const doors=visibleDoors(s,p)
  for(const a of doors){
   if(a.pads)paintGate(item,b,a,time)
@@ -201,29 +202,13 @@ export function paintWorld(b,s,p,radar,dt){
    tag.textContent=str;Object.assign(tag.style,{left:x+'%',top:y+'%',color})
   })
  }
- if(radar)mapDots(radar,s,p,true)
-}
-let terrainMap
-function mapBackground(ctx,x,y){
- if(!terrainMap){
-  terrainMap=document.createElement('canvas')
-  terrainMap.width=cols-1;terrainMap.height=rows-1
-  const bg=terrainMap.getContext('2d')
-  for(let j=0;j<rows-1;j++)for(let i=0;i<cols-1;i++){
-   const h=landY(unit*i-limitX,unit*j-limitZ)
-   bg.fillStyle=h<sea?'#7dbdc4':h<sea+2?'#f0dfac':h<0?'#a6cda4':h<14?'#779f80':'#eee7d5'
-   bg.fillRect(i,j,1,1)
-  }
- }
- ctx.globalAlpha=.58
- ctx.drawImage(terrainMap,x({x:-limitX}),y({z:-limitZ}),x({x:limitX})-x({x:-limitX}),y({z:limitZ})-y({z:-limitZ}))
- ctx.globalAlpha=1
+ if(radar)mapDots(radar,s,p,true,tracked)
 }
 // The map shows the horizontal slice at each observer's eye height. Enemy
 // dots always use the exact 3D sight test; sampled rays are for shading only.
 const fields=new Map()
 function field(s,p){
- const r=sightRadius(p),last=fields.get(p.id)
+ const r=mapSightRadius(p),last=fields.get(p.id)
  const key=[s.phase,s.seed,s.doors.length,r].join('/')
  if(last?.key===key&&s.t>=last.t&&s.t-last.t<.1&&Math.hypot(p.x-last.x,p.y-last.y,p.z-last.z)<2)return last.points
  const points=[]
@@ -231,10 +216,10 @@ function field(s,p){
   const a=i*Math.PI/32,dx=Math.cos(a),dz=Math.sin(a)
   const at=d=>({x:p.x+d*dx,y:p.y,z:p.z+d*dz})
   let near=0,far=r
-  if(visibleAt(s,p,at(r-1e-6)))near=r
+  if(mapVisibleAt(s,p,at(r-1e-6)))near=r
   else for(let j=0;j<7;j++){
    const m=(near+far)/2
-   if(visibleAt(s,p,at(m)))near=m
+   if(mapVisibleAt(s,p,at(m)))near=m
    else far=m
   }
   points.push(at(near))
@@ -254,7 +239,17 @@ function mapSight(ctx,s,p,x,y,mini){
   (!mini||Math.hypot(p.x-q.x,p.z-q.z)<170))
  ctx.save()
  const w=mini?360:900,h=mini?360:680
- ctx.fillStyle='#18353940';ctx.fillRect(0,0,w,h)
+ ctx.fillStyle=mini?'#122f3435':'#122f3415';ctx.fillRect(0,0,w,h)
+ if(!mini&&!p.h&&s.phase==='常规'){
+  ctx.beginPath()
+  const rx=JOB_REACH*420/limitX,ry=JOB_REACH*320/limitZ
+  for(const a of taskScouts(s)){
+   ctx.moveTo(x(a)+rx,y(a))
+   ctx.ellipse(x(a),y(a),rx,ry,0,0,Math.PI*2)
+  }
+  ctx.fillStyle='#fff2bd44';ctx.fill()
+  ctx.setLineDash([4,3]);ctx.strokeStyle='#725427';ctx.lineWidth=1.5;ctx.stroke()
+ }
  ctx.lineWidth=mini?1.9:1.2
  ctx.setLineDash(mini?[6,4]:[3,2])
  if(crew.length){
@@ -264,18 +259,19 @@ function mapSight(ctx,s,p,x,y,mini){
    ctx.beginPath();ctx.rect(0,0,w,h);trace(p);ctx.clip('evenodd')
   }
   ctx.beginPath();crew.forEach(trace)
-  ctx.fillStyle='#70c9ff63';ctx.strokeStyle='#1f628b';ctx.fill();ctx.stroke();ctx.restore()
+  ctx.fillStyle='#70c9ff46';ctx.strokeStyle='#1f628b';ctx.fill();ctx.stroke();ctx.restore()
  }
  if(observer(p)){
   ctx.beginPath();trace(p)
-  ctx.fillStyle='#81f2bb85';ctx.strokeStyle='#13614c';ctx.fill();ctx.stroke()
+  ctx.fillStyle='#81f2bb47';ctx.strokeStyle='#13614c';ctx.fill();ctx.stroke()
  }
  ctx.restore()
 }
-function contacts(ctx,s,p,x,y,mini){
+function contacts(ctx,s,p,x,y,mini,avoid){
  for(const a of visionMap(s,p)){
   const u=x(a),v=y(a)
   if(mini&&Math.hypot(u-180,v-180)>158)continue
+  avoid.push({x:u,y:v,r:mini?14:9})
   const memory=a.life!==undefined
   ctx.save();ctx.translate(u,v)
   ctx.lineWidth=mini?3:2
@@ -296,35 +292,47 @@ function contacts(ctx,s,p,x,y,mini){
   ctx.restore()
  }
 }
-export function mapDots(c,s,p,mini){
+export function mapDots(c,s,p,mini,tracked){
  const limited=arenaVision(s)
  const ctx=c.getContext('2d')
  ctx.clearRect(0,0,c.width,c.height)
  const x=a=>mini?180+(a.x-p.x)*2:450+a.x*420/limitX,y=a=>mini?180+(a.z-p.z)*2:340+a.z*320/limitZ
- mapBackground(ctx,x,y)
+ drawTerrain(ctx,p,mini)
+ const jobs=visibleJobs(s,p),selected=mapGoal(jobs,p,tracked)
+ const avoid=[{x:x(p),y:y(p),r:mini?28:10}]
+ if(mini)avoid.push({x:180,y:20,r:16})
  if(limited)mapSight(ctx,s,p,x,y,mini)
  const dot=(a,color,text='',r=6)=>{
   ctx.fillStyle=color;ctx.beginPath();ctx.arc(x(a),y(a),r,0,Math.PI*2);ctx.fill()
   ctx.font='15px serif';if(!mini)ctx.fillText(text,x(a)+7,y(a)-6)
  }
- ctx.beginPath();ctx.strokeStyle='#688f8344'
- for(const a of Object.values(nodes))for(const b of a.links){ctx.moveTo(x(a.p),y(a.p));ctx.lineTo(x(b.p),y(b.p))}
- ctx.stroke()
- for(const a of spots)dot(a,'#647d72',mini?'':a.name,4)
+ if(!mini){
+  const labels=[]
+  ctx.save();ctx.font='600 14px serif';ctx.lineJoin='round'
+  for(const a of spots){
+   const u=x(a),v=y(a),w=ctx.measureText(a.name).width
+   if(labels.some(t=>u<t.right&&u+w>t.left&&Math.abs(v-t.y)<17))continue
+   labels.push({left:u-4,right:u+w+4,y:v})
+   ctx.beginPath();ctx.arc(u,v,3,0,Math.PI*2)
+   ctx.fillStyle='#345953';ctx.fill()
+   const left=u+w+6>900?u-w-6:u+6
+   ctx.strokeStyle='#fcf2dc';ctx.lineWidth=3;ctx.strokeText(a.name,left,v-5)
+   ctx.fillStyle='#254b45';ctx.fillText(a.name,left,v-5)
+  }
+  ctx.restore()
+ }
  if(!limited)for(const d of dots)if(s.effect!=='万墨归寂'&&time-d.t<d.life){
   const far=dist(d,p)>150,mid=dist(d,p)>50
   dot(far?{x:Math.round(d.x/60)*60,z:Math.round(d.z/60)*60}:d,d.color+(far?'04':mid?'12':'70'),'',far?30:mid?10:2)
  }
  if(!s.tutorial)for(const g of gates)if(openGate(s,g))dot(g,'#af5728','阵',9)
- for(const j of visibleJobs(s,p)){
-  dot(j,j.area?'#00736344':'#007363',j.area?'任务区':j.title,j.area?32:9)
- }
  for(const d of visibleDoors(s,p)){
   if(d.pads)drawGate(ctx,x,y,d,mini)
   else dot(d,'#bf780f','撤离',13)
  }
  if(limited)drawSkills(ctx,x,y,skillView(s,p,true),p,mini)
  for(const a of s.loot){
+  avoid.push({x:x(a),y:y(a),r:mini?16:12})
   const ch=charms[a.type],own=p.h===ch.hunterOwned
   dot(a,own?'#056952':'#a93325','',mini?15:11)
   dot(a,ch.color,'',mini?11:7)
@@ -335,7 +343,9 @@ export function mapDots(c,s,p,mini){
   ctx.lineWidth=2
   ctx.strokeStyle='#36595688'
   for(const r of [80,148]){ctx.beginPath();ctx.arc(180,180,r,0,Math.PI*2);ctx.stroke()}
-  ctx.font='bold 23px serif';ctx.fillStyle='#163f39';ctx.fillText('北',169,27)
+  drawSearch(ctx,searchBearing(s,p))
+  ctx.font='bold 22px serif';ctx.strokeStyle='#fff9dc';ctx.lineWidth=4;ctx.strokeText('北',169,27)
+  ctx.fillStyle='#163f39';ctx.fillText('北',169,27);ctx.lineWidth=2
   ctx.save();ctx.translate(180,180)
   ctx.rotate(Math.atan2(p.dir.x,-p.dir.z))
   ctx.beginPath();ctx.moveTo(0,-30);ctx.lineTo(10,9);ctx.lineTo(0,3);ctx.lineTo(-10,9);ctx.closePath()
@@ -348,9 +358,11 @@ export function mapDots(c,s,p,mini){
   const hunter=!p.h&&q.h,seen=p.h&&!q.h&&q.reveal
   if(q.h===p.h||seen||hunter&&mini){
    const color=hunter?'#c53825':seen?'#d77806':'#076755'
-   if(!mini)dot(q,color,q.name,7)
+   if(!mini){dot(q,color,q.name,7);avoid.push({x:x(q),y:y(q),r:9})}
    else{
     const dx=x(q)-180,dy=y(q)-180,d=Math.hypot(dx,dy)
+    const fraction=158/Math.max(158,d)
+    avoid.push({x:180+dx*fraction,y:180+dy*fraction,r:14})
     ctx.save()
     ctx.translate(180,180);ctx.rotate(Math.atan2(dx,-dy))
     ctx.translate(0,-Math.min(d,158))
@@ -364,8 +376,9 @@ export function mapDots(c,s,p,mini){
   }
   if(q.h!==p.h&&q.aim)dot(q.aim,'#bd2e24','瞬移')
  }
- if(limited)contacts(ctx,s,p,x,y,mini)
+ if(limited)contacts(ctx,s,p,x,y,mini,avoid)
  for(const m of s.marks)if(m.h===p.h)dot(m,'#782078',m.label)
+ drawJobPins(ctx,jobs,selected,x,y,mini,avoid)
 }
 function travellerModel(actor){
  // Remote players are outside the local flock's instanced eye renderer.

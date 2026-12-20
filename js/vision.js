@@ -9,24 +9,29 @@ const point=a=>({x:a.x,y:a.y,z:a.z})
 const distance2=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2+(a.z-b.z)**2
 export const arenaVision=s=>s?.arena===true&&(s.phase==='练习'||s.phase==='倒数'||s.phase==='常规'||s.phase==='撤离')
 export const sightRadius=p=>p.body?24:40
+// Long-range scouting supplies anonymous map dots only. Never use it
+// for scene actors, AI targeting, ink, abilities or pursuit speed.
+export const HUNTER_RADAR=72
+export const mapSightRadius=p=>p.h&&!p.body?HUNTER_RADAR:sightRadius(p)
 export const observer=p=>!!p&&!p.hidden&&!p.seal&&!p.out&&!p.away
 
 // A minimap and an ink cloud cast hundreds of short rays from the same eye.
-// Keep only static geometry intersecting a 40 m neighbourhood of its cell.
+// Include a half-cell of slack on each axis for observers near an edge.
+const reach=HUNTER_RADAR+12
 const ground={decks,spans:[...bridges,...docks],rooftops,obstacles}
 const sectors=new Map()
 function nearby(a){
  const x=Math.round(a.x/24),z=Math.round(a.z/24),key=x*1024+z
  const old=sectors.get(key)
  if(old&&old.walls===obstacles.length&&old.roofs===rooftops.length)return old
- const near=(p,r)=>Math.abs(p.x-x*24)<=52+r&&Math.abs(p.z-z*24)<=52+r
+ const near=(p,r)=>Math.abs(p.x-x*24)<=reach+r&&Math.abs(p.z-z*24)<=reach+r
  const zone={
   walls:obstacles.length,roofs:rooftops.length,
   obstacles:obstacles.filter(o=>near(o,o.r)),
   decks:decks.filter(d=>near(d.p,d.r)),
   rooftops:rooftops.filter(d=>near(d.p,Math.max(d.w,d.d))),
-  spans:ground.spans.filter(d=>Math.min(d.a.x,d.b.x)<=x*24+52+d.w&&Math.max(d.a.x,d.b.x)>=x*24-52-d.w&&
-    Math.min(d.a.z,d.b.z)<=z*24+52+d.w&&Math.max(d.a.z,d.b.z)>=z*24-52-d.w)
+  spans:ground.spans.filter(d=>Math.min(d.a.x,d.b.x)<=x*24+reach+d.w&&Math.max(d.a.x,d.b.x)>=x*24-reach-d.w&&
+    Math.min(d.a.z,d.b.z)<=z*24+reach+d.w&&Math.max(d.a.z,d.b.z)>=z*24-reach-d.w)
  }
  sectors.set(key,zone)
  return zone
@@ -34,7 +39,7 @@ function nearby(a){
 
 // A bridge may lie diagonally across a ray even when neither endpoint nor
 // the midpoint is above it. Intersect its sloping plane, then test its width.
-export function blockedFloor(a,b,zone=distance2(a,b)<=1600?nearby(a):ground){
+export function blockedFloor(a,b,zone=distance2(a,b)<=HUNTER_RADAR**2?nearby(a):ground){
  const dx=b.x-a.x,dz=b.z-a.z,dy=b.y-a.y,y=a.y+eye
  if(dy)for(const d of zone.decks){
   const t=(d.p.y-y)/dy
@@ -101,9 +106,11 @@ function direct(s,a,b){
  const zone=nearby(a)
  return !blockedByGate(s,a,b)&&!walls(a,b,zone)&&!blockedFloor(a,b,zone)
 }
-export function visibleAt(s,p,pos){
- return !!pos&&!pos.hidden&&(!arenaVision(s)||observer(p)&&distance2(p,pos)<=sightRadius(p)**2&&direct(s,p,pos))
+function inSight(s,p,pos,radius){
+ return !!pos&&!pos.hidden&&(!arenaVision(s)||observer(p)&&distance2(p,pos)<=radius**2&&direct(s,p,pos))
 }
+export const visibleAt=(s,p,pos)=>inSight(s,p,pos,sightRadius(p))
+export const mapVisibleAt=(s,p,pos)=>inSight(s,p,pos,mapSightRadius(p))
 export function teamSeeAt(s,p,pos){
  return s.ps.some(a=>a.h===p.h&&visibleAt(s,a,pos))
 }
@@ -155,8 +162,9 @@ export function scenePlayers(s,p,canCatch){
 const life=2
 function remember(s,h,previous){
  const old=new Map(previous.map(a=>[a.key,a])),next=[]
+ const lit=pos=>s.ps.some(p=>p.h===h&&mapVisibleAt(s,p,pos))
  for(const q of bodies(s,!h)){
-  if(!teamSees(s,{h},q))continue
+  if(q.disguise||!lit(q))continue
   const key=q.id
   old.delete(key)
   next.push({...point(q),key})
@@ -164,9 +172,9 @@ function remember(s,h,previous){
  for(const q of old.values()){
   const until=q.until??s.t+life
   if(until<=s.t)continue
-  const lit=teamSeeAt(s,{h},q)
-  if(q.dark&&lit)continue
-  next.push({...q,until,dark:!lit})
+  const checked=lit(q)
+  if(q.dark&&checked)continue
+  next.push({...q,until,dark:!checked})
  }
  return next
 }

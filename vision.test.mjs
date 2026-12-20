@@ -142,6 +142,7 @@ for(const key of ['away','seal','out']){
 // two ordinary-looking targets, and only one (shorter) sight source.
 {
  const {s,p,m,q}=match()
+ Object.assign(m,at(-70)) // Keep the other runner outside the hunter's map.
  p.disguise='茶罐'
  assert.equal(sees(s,q,p),false)
  assert.equal(sees(s,p,q),true)
@@ -166,11 +167,11 @@ for(const key of ['away','seal','out']){
   assert.equal(a.skillTime,undefined)
   assert.match(a.id,/^seen\//)
  }
- Object.assign(p.body,at(-30))
+ Object.assign(p.body,at(-50))
  const hidden=project(s,q)
  assert.equal(hidden.vision.contacts.length,1)
  assert.deepEqual(hidden.vision.map,[at(0),{...at(15),life:2}])
- assert.ok(!JSON.stringify(hidden).includes(String(at(-30).x)))
+ assert.ok(!JSON.stringify(hidden).includes(String(at(-50).x)))
 }
 
 {
@@ -232,9 +233,11 @@ for(const key of ['away','seal','out']){
 {
  const {s,p,m,q}=match()
  const painted=[],ctx=new Proxy({
+  measureText(text){return {width:text.length*14}},
   fill(){painted.push(this.fillStyle)},stroke(){painted.push(this.strokeStyle)}
  },{get:(o,k)=>o[k]??(()=>{})})
  const canvas={width:360,height:360,getContext:()=>ctx}
+ ctx.canvas=canvas
  globalThis.document={createElement:()=>canvas,getElementById:()=>null}
  const b={scene:new T.Scene(),camera:new T.PerspectiveCamera(),
   flock:{blobs:[{d:{gift:gifts[q.g]},body:new T.Group(),eyes:[]}]}}
@@ -269,6 +272,17 @@ for(const key of ['away','seal','out']){
   step(s,3)
   assert.equal(draw(s,true),0)
   assert.equal(painted.includes('#ffce69'),false)
+  // At 2 pixels/metre the 72 m hunter contact must fit inside the
+  // circular HUD and appear on the atlas without rendering an actor.
+  const hunt=match()
+  Object.assign(hunt.p,{h:true},at(-20))
+  Object.assign(hunt.q,{h:false},at(52))
+  hunt.m.out='淘汰'
+  const remote=project(hunt.s,hunt.p)
+  for(const mini of [true,false]){
+   assert.equal(draw(remote,mini),0)
+   assert.equal(painted.includes('#c3362a'),true)
+  }
  }finally{
   paintWorld(b,null)
   delete globalThis.document

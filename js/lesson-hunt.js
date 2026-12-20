@@ -1,7 +1,7 @@
 import {create,act,dist,warp,tick,canCatch,radius,clearLine} from './match.js'
 import {exitGate,gatePoint,gateWaypoint,blockedByGate} from './exit-gate.js'
 import {setupTalents} from './talents.js'
-import {sees,updateVision} from './vision.js'
+import {sees,updateVision,HUNTER_RADAR} from './vision.js'
 import {walkTo} from './lesson-run.js'
 
 const gate=()=>exitGate({id:'town',name:'枕河镇'})
@@ -63,6 +63,7 @@ function regular(c){
   defend(c)
  }else if(c.stage==='first'&&p.hunts){
   c.second=east.seal?west:east
+  p.tracked=c.second===west?2:1
   point(c,'second',mark(c.second))
  }else if(c.stage==='second'&&sees(s,p,c.second)){
   // 回潮 can pull a runner off the original task point.
@@ -114,7 +115,7 @@ export function huntView(c){
  if(regular){
   const left=Math.min(...s.jobs.map(j=>j.seconds*(1-j.progress)))
   const info=state+'　·　'+(started?'任务剩 '+seconds(left)+' 秒':'移动后开始')
-  const tip='跟箭头按 [w] 前进，进入红圈松手。抓捕冷却时无法连抓。'
+ const tip='小地图能看到 '+HUNTER_RADAR+' 米内无遮挡的红点。跟箭头按 [w] 前进，进入红圈松手。'
   if(stage==='first')return line('常规追捕，先拿 20 分',
    '短局抓满 40 分就开门。按 [w] 追上做任务的人，直道上可按 [q] 穿流。',info,tip)
   const close=inReach(c)
