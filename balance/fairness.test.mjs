@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {create,act,tick,final,newPractice,verdict,warp} from '../js/match.js'
+import {beginSeal} from '../js/rescue.js'
 import {visibleJobs,visibleDoors} from '../js/balance-intel.js'
 
 function room(n=1){
@@ -68,13 +69,15 @@ for(const hz of [20,40,60]){
  }
 }
 console.log('PASS 倒数、保护、追逐和冷却边界的席位次序与帧率对照')
-for(const [seal,progress,saves] of [[.04,0,0],[.05,.995,1],[1,.995,1]]){
+for(const [seal,progress,saves,runes=0] of [[.04,0,0],[.05,.995,1],[1,.995,1],[1,.495,1,6]]){
  const s=room(2),[h,a,b]=s.ps
- Object.assign(a,{seal,hits:1,rescue:progress})
+ a.hits=1
+ beginSeal(s,a,()=>1)
+ Object.assign(a,{seal,rescue:progress,runes})
  b.x=a.x+1
  act(s,b,'use',true)
  tick(s,.05)
- assert.equal(b.saves,saves,'natural expiry must not earn rescue credit')
+ assert.equal(b.saves,saves,'only completing the combined rescue earns credit')
  assert(!b.use&&!a.seal)
 }
 for(const [n,hard,defensive] of [[3,false,true],[3,true,true],[1,false,false],[1,true,true],[2,true,false]]){

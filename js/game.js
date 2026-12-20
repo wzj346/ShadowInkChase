@@ -3,6 +3,11 @@ import {season} from './season.js'
 import {visibleJobs,visibleDoors} from './balance-intel.js'
 import {balanceSession} from './balance-session.js'
 import {newHunt} from './match.js'
+import {arenaVision as arena,dangerNear,skillView} from './vision.js'
+import {resolveGateMove,nearestPad} from './exit-gate.js'
+import {talentHud,talentGuide,talentCards} from './talent-hud.js'
+import {relayAllowed} from './talents.js'
+import {helpSeconds,rescueFraction,runeCount,runeOpen} from './rescue.js'
 import {result as rankings,radar as chart} from './score.js'
 import * as T from 'three'
 import {NORMAL_SPEED,FAST_SPEED,PURSUIT_RATE} from './speed.js'
@@ -24,6 +29,29 @@ const opts=(a,i)=>a.map(x=>`<option ${x===i?'selected':''}>${esc(x)}</option>`).
 const clock=t=>Math.floor(Math.ceil(t)/60)+':'+String(Math.ceil(t)%60).padStart(2,'0')
 const team=p=>p.h?'抓捕者':'逃跑者'
 const point=p=>({x:p.x,y:p.y,z:p.z})
+const sealPercent=p=>Math.floor(rescueFraction(p)*100+1e-8)
+// Keep existing assistance, but don't assume a teammate will stay and help.
+const soloTime=(s,p)=>helpSeconds(s,p,Infinity)
+function sealPanel(s,p,mark){
+ const waiting=p.runeDelay>0,wrong=p.runeAnswer&&p.runeAnswer!==p.rune
+ const auto=Math.ceil(p.seal-1e-8),solo=soloTime(s,p),total=sealPercent(p)
+ const time=waiting?p.runeDelay:p.runeLeft
+ const ring=Math.round(time/(waiting?2:p.runeSpan)*100)
+ const symbol=waiting?'停':wrong?'×':p.runeAnswer?'✓':+p.rune
+ const prompt=waiting?'按错了 · 封印 +2 秒':wrong?(p.runePenalty>=6?'按错了 · 加时已满':'按错了 · 本拍未解'):
+  p.runeAnswer?'答对了 · 等下一拍':'按 '+(+p.rune)+' 解墨 · 每拍一次'
+ const hint=solo>=p.seal-1e-8?'即将自动解封':'自救最快 '+Math.ceil(solo-1e-8)+' 秒'
+ const help=p.helping?'队友施救中':p.lotusHelp?'牵莲已补 '+Math.round(p.lotusHelp*runeCount(p))+' 键':s.ps.some(a=>a!==p&&!a.h&&!a.out)?esc(mark.toUpperCase())+' 求救':'独自解封'
+ return `<div id="sealBeat" class="${waiting||wrong?'miss':p.runeAnswer?'hit':''}" data-rune-id="${+p.runeId}">
+  <div class="runeRing" aria-hidden="true" style="--arc:${ring}%"><b>${symbol}</b></div>
+  <div class="runeMain">
+   <div><strong>${prompt}</strong><span>${(Math.ceil(time*10-1e-8)/10).toFixed(1)} 秒${waiting?'后继续':''}</span></div>
+   <div><span>已解 ${+p.runes}/${runeCount(p)} · 合计 ${total}%</span><span>${help}</span></div>
+   <div class="runeProgress"><i style="width:${total}%"></i></div>
+  </div>
+  <div class="runeInfo"><span>${auto} 秒后自动解封</span><span>${hint}</span><span>进入撤离也会解封</span></div>
+ </div>`
+}
 function jobHint(j,p){
  if(j.owner===p.id)return '携宝中 · 到达终点后按住 E 交付'
  if(j.owner)return j.need>1?'在终点按住 E 协助交付':'队友运送中'
@@ -58,7 +86,7 @@ export function launch(scene){
  // glyph the physical digit takes priority, without deleting the old binding.
  function answering(e){
   const p=me()
-  return p&&['1','2','3'].includes(e.key)&&(p.seal||interactionTarget(s,p)?.code)
+  return p&&['1','2','3'].includes(e.key)&&(p.seal||tutor.field||interactionTarget(s,p)?.code)
  }
  document.body.insertAdjacentHTML('beforeend',`<div id="inkGame"><div id="inkLabels"></div><div id="board"></div><div id="screen"></div><div id="inkNotice"></div><canvas id="inkRadar" width="360" height="360" hidden></canvas></div>`)
  const root=$('inkGame'),screen=$('screen'),board=$('board')
@@ -71,13 +99,13 @@ export function launch(scene){
  const corrections=new Set(),rejectedSeats=new Set(),allowMovement=motionBudget()
  const me=()=>s?.ps.find(p=>p.id===id)
  function subject(){const p=me();if(tutor.active)return p;const list=s?.ps.filter(a=>!a.out&&(!p||p.h===a.h))||[];return p&&!p.out?p:list[watch%list.length]}
- const movable=()=>s&&!tutor.paused&&playing(s)&&me()&&active(me())&&!me().frozen&&!s.pause&&!migration
+ const movable=()=>s&&!tutor.paused&&playing(s)&&me()&&active(me())&&!me().frozen&&!me().burst&&!me().pull&&!s.pause&&!migration
  function tell(t){$('inkNotice').textContent=t;clearTimeout(notice);notice=setTimeout(()=>$('inkNotice').textContent='',2700)}
  const key=e=>mapped[e.key.toLowerCase()]||(conf.bindings[e.key.toLowerCase()]?'unbound':e.key.toLowerCase())
  function keys(){mapped={};for(const [old,k] of Object.entries(conf.bindings))mapped[k]=old}
  keys()
  const commandKeys=createKeyEdges()
- let markTimer=0,clickTimer=0,using=false
+ let markTimer=0,clickTimer=0,using=false,lastBell=0
  function cancelCommands(){
   commandKeys.clear()
   clearTimeout(markTimer);clearTimeout(clickTimer);markTimer=clickTimer=0
@@ -95,22 +123,36 @@ export function launch(scene){
   key:e=>({z:'v',x:'c',c:'x',b:'g'}[key(e)]||key(e)),
 
   competitive:()=>!!s&&!exploring(s),
+  arena:()=>arena(s),
   // Send a discontinuity with the first post-blink position. A separate command
   // could arrive a host tick early and leave a sweep across the whole jump.
   blink:()=>{tutor.blink();blinkSerial++;stamp=-Infinity},
   blockPointer(e){
    if(!s||!movable()||dialog||editing)return true
-   if(e.button===0)command('skill')
+   if(e.button===0&&!arena(s))command('skill')
    return false
   },
   before(dt){
    const p=subject()
    if(!p)return
-   if(!b.actor||p.g!==gift||viewKey!==p.id){
+   const select=!b.actor||p.g!==gift||viewKey!==p.id
+   const faceGate=(select||p.warp!==warp)&&s.phase==='练习'&&p.gateView===p.warp
+   if(select){
     b.select(gifts[p.g],p);gift=p.g;warp=p.warp;viewKey=p.id
    }
    if(!b.actor)return
-   if(p.warp!==warp){b.warp(p);warp=p.warp}
+   if(p.warp!==warp){
+    // Skills own the position during a dash. Keep held directions and
+    // pointer lock so the player can run straight out of it.
+    b.warp(p,arena(s)&&playing(s)&&!p.seal&&!p.frozen&&!p.out)
+    warp=p.warp
+   }
+   // A practice jump can arrive before the very first actor selection.
+   if(faceGate&&s.doors[0]){
+    const pad=nearestPad(s.doors[0],p)
+    b.view.yaw=Math.atan2(p.x-pad.x,p.z-pad.z)
+    b.actor.facing=b.view.yaw+Math.PI
+   }
    const a=b.actor
    a.inkState=p
    a.pursuing=!!p.pursuing;a.paused=!!s.pause;a.free=p.free
@@ -127,6 +169,7 @@ export function launch(scene){
    if(!movable())b.actor.p.copy(p)
    if(p===me()&&movable()&&!dialog&&p.warp===warp){
     const a=b.actor,dir=b.camera.getWorldDirection(new T.Vector3())
+    if(arena(s))a.p.copy(resolveGateMove(s,p,a.p))
     const data={...point(a.p),blinkSerial,dir:point(dir),fly:!!a.fly,lotus:!!a.waterJumps,dashing:!!(a.launch||b.flock.metal.moving),windRush:!!a.windRush,attached:b.attached,shade:!!a.shading,aim:b.target?point(b.target):null,fast:!!(a.flowing||b.flock.metal.moving||a.crossing||b.keys.has('shift')),warp}
     if(host===id)move(p,data)
     else if(performance.now()-stamp>42){link?.send({move:data},host);stamp=performance.now()}
@@ -149,7 +192,7 @@ export function launch(scene){
  const tutor=createLessons({b,board,bindings:()=>conf.bindings,show,btn,esc,direction,tell,
   enter(world){
    feedback.clear()
-   s=world;id=host=owner='旅人';ids=[id];dialog=last='';held=false
+   s=world;id=host=owner='旅人';ids=[id];dialog=last='';held=false;blinkSerial=0
    gift=me().g;warp=me().warp;viewKey=id
    paintWorld(b,null)
   },
@@ -161,7 +204,14 @@ export function launch(scene){
  })
  b.home();b.quality(conf.q)
  function move(p,d){
+  if(p?.burst||p?.pull)return
   if(!p||!active(p)||p.frozen||s.pause||!playing(s)||d.warp!==p.warp||![d.x,d.y,d.z,d.dir?.x,d.dir?.y,d.dir?.z].every(Number.isFinite)||Math.abs(d.x)>limitX||Math.abs(d.z)>limitZ||Math.abs(d.y)>500)return
+  if(arena(s)){
+   if(d.blinkSerial!==0)return
+   p.blinkSerial=0
+   Object.assign(p,point(resolveGateMove(s,p,d)),{dir:point(d.dir),fast:!!d.fast&&!p.veil})
+   return
+  }
   if(Number.isSafeInteger(d.blinkSerial)&&p.blinkSerial!==d.blinkSerial){
    if(p.blinkSerial!==undefined||d.blinkSerial>0)act(s,p,'blink')
    p.blinkSerial=d.blinkSerial
@@ -180,7 +230,8 @@ export function launch(scene){
   show(`<i class="stamp">遊</i><small>山 海 同 遊　·　壹</small><h1>徽墨计划</h1><p>一墨入山河　与友逐云间</p>
   ${tutor.homeButton()+btn('solo','单人游玩')}
   <div class="inkPairs">${btn('create','创建房间')+btn('join','加入房间')}</div>
-  ${btn('explore','联机自由探索')+btn('drills','天赋训练场')}
+  ${btn('explore','联机自由探索')}
+  <div class="inkPairs">${btn('field','实战教学')+btn('drills','天赋训练场')}</div>
   <div class="inkPairs">${btn('settings','游戏设置')+btn('guide','操作指南')}</div>`,'scroll')
  }
  function exploreMenu(){
@@ -209,7 +260,7 @@ export function launch(scene){
    `<label>墨灵${i+1} <select id="runner${i}">${opts(['随机',...gifts],gifts[g]||'随机')}</select></label>`).join('')
   show(`<small>单 人 游 玩　/　本地离线</small><h2>选择你的阵营</h2>
    <div class="soloRoles">${btn('side:run','我来逃跑',!hunting)+btn('side:hunt','我来抓捕',hunting)}</div>
-   <p>${hunting?'循墨迹追踪，靠近后自动抓捕。青色箭头标出追逐中的墨灵。':'摆脱墨卫，完成任务，在灵门开启后撤离。'}</p>
+   <p>${hunting?'循墨迹追踪，靠近后自动抓捕。青色箭头标出追逐中的墨灵。':'先点「练习完毕」选择阵营技能。完成任务后，到灵门正面任一印台撤离。'}</p>
    <div class="soloRow"><label>${opponent}人数 <select id="bots">${opts([1,2,3],count)}</select></label>
    <label>难度 <select id="level">${opts(['正常','困难'],hard?'困难':'正常')}</select></label></div>
    ${hunting?`<div class="soloRow runnerSeats">${seats}</div>
@@ -231,6 +282,7 @@ export function launch(scene){
  function sync(){link?.send({lobby:{host,backup,ai,hard,roles,ready}})}
  function newGame(){
   const hunt=!link&&!code&&hunting
+  help=false
   s=hunt?newHunt(id,runnerCount,hard,huntSeed,lineup):newPractice(ids.map(x=>({name:x,id:x,h:!!roles[x]})),ai,hard)
   huntTime=0;showAll=false;viewTrack=0
   blinkSerial=0;warp=gift=-1;dialog='';last='';viewKey='';refresh()
@@ -363,7 +415,7 @@ export function launch(scene){
  function settings(){
   dialog='settings'
   const scrollTop=screen.querySelector('.inkSettings')?.scrollTop||0
-  const labels={w:'前进',a:'左转',s:'后退',d:'右转',q:'天赋',r:'副技能',f:'起降',b:'附影技能',e:'交互',g:'标记',z:'视角',x:'俯瞰',c:'下潜',m:'地图',n:'导航',t:'说明',' ':'跳跃',shift:'加速'}
+  const labels={w:'前进',a:'左转',s:'后退',d:'右转',q:'位移 / 天赋',r:'阵营技能',f:'起降',b:'附影技能',e:'交互',g:'标记',z:'视角',x:'俯瞰',c:'下潜',m:'地图',n:'导航',t:'说明',' ':'跳跃',shift:'加速'}
   const sliders=group=>Object.entries(group).map(([id,label])=>
    `<label class="inkLevel">${label}<input id="${id}" type="range" ${group===looks?'min=".25" max="3" step=".05"':'min="0" max="1" step=".01"'} value="${conf[id]}"><output for="${id}">${levelText(id,conf[id])}</output></label>`).join('')
   const keyLabel=k=>k===' '?'空格':esc(String(k).toUpperCase())
@@ -397,11 +449,14 @@ export function launch(scene){
   if(exploring(s))return show(`<h2>同游指南</h2><p>W 前进，A / D 转向，S 掉头，空格上升，C 下降或下潜。${speedHelp}。Z 切换视角，X 俯瞰，Alt 释放鼠标。</p>
   <p>按 M 打开山海图，点击地点直接前往。点同伴旁的「会合」可传送到对方身边。按 G 报点，长按选择标记。N 切换司南，Esc 打开菜单。</p>
   ${gifts.map(x=>'<p><b>'+x+'</b>　'+giftGuide[x]+'</p>').join('')}${btn('back','返回')}`)
-  show(`<h2>山海行旅指南</h2><p>W 前进，A / D 转向，S 掉头，Tab 切换操控方式。空格上升，C 下降或下潜。${speedHelp}。Z 切换视角，X 俯瞰。Alt 释放鼠标。</p>
- <p>逃跑者靠近青色任务光圈，按住 E，符文题按 1～3。点「全部」选择追踪任务。多个光圈重叠时优先做圈内已追踪的任务，松开 E 再按可切换。靠近被封印的队友时，重新按住 E 优先救援。做任务和携宝时都可以使用天赋。</p>
- <p>红色箭头指向抓捕者。抓捕者自动抓取球内最近一人，地面半径 ${GROUND_RADIUS} 米，腾空后 ${AIR_RADIUS} 米。成功后冷却 5 秒。三次被捕即淘汰。</p>
- <p>碰到己方道具自动使用，碰到敌方道具自动摧毁。地图上「毁」代表敌方道具。抓捕方的金色「眼」显露逃跑者 6 秒，紫色「逃」定住逃跑方 2 秒。逃跑方的碧色「猎」定住抓捕方 2 秒。</p><p>M 世界图，N 切换小地图和司南，G 标记，T 技能说明，Esc 菜单。抓捕者在 30 米内追逐无遮挡、无保护的目标时，移速乘 ${PURSUIT_RATE}。化影与弹射抓捕半径 3 米，风冲 4 米，御水深潜 5 米。最终阶段在金色撤离区开启灵门 3 秒，提前离开保留 70% 进度。金光接引后可离开，躲过追捕 2 秒即可撤离。</p>
- ${gifts.map(x=>'<p><b>'+x+'</b>　'+giftGuide[x]+'</p>').join('')}${btn('back','返回')}`)}
+  const formal=!s||s.arena
+  show(`<h2>山海行旅指南</h2><p>W 前进，A / D 转向，S 掉头，Tab 切换操控方式。空格上升，C 下降或下潜。${formal?'Q 短位移，R 阵营技能，T 查看冷却和用法':speedHelp}。Z 切换视角，X 俯瞰。Alt 释放鼠标。</p>
+ <p>逃跑者靠近青色任务光圈，按住 E，符文题按 1～3。点「全部」选择追踪任务。多个光圈重叠时优先做圈内已追踪的任务，松开 E 再按可切换。靠近被封印的队友时，重新按住 E 优先救援。施法会中断交互。</p>
+ <p><b>解封</b>　首封 60 秒、二封 120 秒，到时自动重生。进入撤离也会解封。按 G 求救，队友救援和自救共用进度。按住 E 的最后一名队友松手时，协救部分保留七成。</p>
+ <p><b>自救</b>　看墨环，每拍按一次 1、2 或 3，首封答对 12 次、二封 20 次即可独自脱困。每拍 1.5 秒，只剩一名逃跑者时每拍 1 秒。漏按只损失这一拍。按错会让封印和下一题都延后 2 秒，每次封印最多加 6 秒。自动解封更快或一样快时免加时。</p>
+ <p>正式对局中，双方各有 40 米视野，纸替为 24 米。小地图和 M 图共享队友视野，失去目标后空心环停留 2 秒。抓捕者自动抓取球内最近一人，地面半径 ${GROUND_RADIUS} 米，腾空后 ${AIR_RADIUS} 米。成功后冷却 5 秒。三次被捕即淘汰。</p>
+ <p>碰到己方道具自动使用，碰到敌方道具自动摧毁。地图上「毁」代表敌方道具。正式对局的照影符只提示 35 米内的可疑区域，持续 2 秒。</p><p>M 世界图，N 切换小地图和司南，G 标记，T 技能说明，Esc 菜单。抓捕者在 30 米内追逐无遮挡、无保护的目标时，移速乘 ${PURSUIT_RATE}。化影与弹射抓捕半径 3 米，风冲 4 米，御水深潜 5 米。最终阶段到门墙正面任一印台站满 3 秒，提前离开或换印保留 70% 进度。金光接引后可离开，躲过追捕 2 秒即可撤离。</p>
+ ${gifts.map((x,i)=>'<p><b>'+x+'</b>　'+(formal?'逃 · '+talentGuide(i,false,conf.bindings)+'<br>抓 · '+talentGuide(i,true,conf.bindings):giftGuide[x])+'</p>').join('')}${btn('back','返回')}`)}
  function close(){dialog=bind='';if(!s)home();else{show('');last='';refresh()}}
  function menu(){
   dialog='menu';b.stop()
@@ -409,8 +464,14 @@ export function launch(scene){
   ${btn('back','继续同游',true)+btn('invite','复制邀请')+btn('settings','设置')+btn('guide','指南')+btn('quit','退出房间')}`)
   show(`<h2>对局菜单</h2>${btn('back','继续',true)+btn('settings','设置')+btn('guide','指南')+btn('layout','移动面板')+(owner===id?btn('pause',s.pause?'恢复':'暂停')+btn('end','结束本局'):'')+btn('quit','退出房间')}`)}
  function admin(cmd){if(id!==owner)return;if(host===id)manage(cmd);else link.send({admin:cmd},host)}
- function map(){
-  dialog='map';b.stop()
+ function map(relay=false){
+  dialog=relay?'relay':'map';b.stop()
+  if(relay){
+   show(`<h2>移阵　<small>选择驿点 · 站定 2.2 秒，落地 1 秒后可抓</small></h2>
+   <div class="worldMap"><canvas width="900" height="680" id="landMap"></canvas></div>
+   ${gates.map((a,i)=>relayAllowed(s,a)?btn('relay:'+i,a.name+'　'+Math.round(dist(me(),a))+' 米'):'').join('')}${btn('back','取消')}`,'paper atlasInk')
+   drawMap();return
+  }
   show(`<h2>山海图　<small>${instantTravel(s)?'点击地点瞬移':'点击地点标记 · 站在阵内可传送'}</small></h2>
   <div class="worldMap"><canvas width="900" height="680" id="landMap"></canvas></div>
   ${gates.map((g,i)=>openGate(s,g)?btn('gate:'+i,g.name):'').join('')}${btn('back','返回')}`,'paper atlasInk')
@@ -421,7 +482,13 @@ export function launch(scene){
   mapDots(c,s,p,false)
   c.onclick=e=>{
    const a={x:(e.offsetX/c.clientWidth*900-450)*limitX/420,z:(e.offsetY/c.clientHeight*680-340)*limitZ/320}
+   if(dialog==='relay'){
+    const i=gates.findIndex(g=>Math.hypot(a.x-g.x,a.z-g.z)<24&&relayAllowed(s,g))
+    if(i>=0)action('relay:'+i)
+    return
+   }
    const i=spots.map((x,i)=>({i,d:Math.hypot(a.x-x.x,a.z-x.z)})).sort((x,y)=>x.d-y.d)[0].i
+   if(p.body)return tell('请先收回纸替')
    if(instantTravel(s))command('jump',i);else command('mark',{spot:i,kind:0})
    close()
   }
@@ -448,8 +515,10 @@ export function launch(scene){
    if(s.phase==='练习')viewTrack=0
    if(!instantTravel(s))audio.bell()
    if(s.phase==='常规')b.view.dist=5.6
+   if(arena(s))blinkSerial=0
+   lastBell=0
   }
-  if(dialog){if(dialog==='map')drawMap();return}
+  if(dialog){if(dialog==='map'||dialog==='relay')drawMap();return}
   document.body.classList.toggle('inkLive',playing(s))
   $('inkRadar').hidden=!mini||!playing(s);$('sinan').style.visibility=mini?'hidden':''
   if(s.pause){
@@ -472,48 +541,56 @@ export function launch(scene){
    if(changed||screen.dataset.hash!==hash){
     screen.dataset.hash=hash
     show(`<small>选择天赋　·　<span id="time"></span></small><h2>${p?.ready?'天赋已选 · 等待队友':s.retry?'天赋冲突 · 请重选':'选择你的天赋'}</h2>
-    <div class="inkCards">${gifts.map((g,i)=>`<button data-do="gift:${i}" class="${i===p?.g?'chosen':''}"><i style="background:${colors[i]}">${g[1]}</i><b>${g}</b><p>${giftGuide[g]}</p></button>`).join('')}</div>
+    ${talentCards(!!p?.h,p?.g,conf.bindings)}
     ${s.practiceSeed?'逃生 AI　'+s.ps.filter(a=>!a.h).map(a=>gifts[a.g]).join('　')+'　·　种子 '+s.practiceSeed:s.ps.filter(a=>a.h===p?.h).map(a=>esc(a.name)+' · '+(a.ready?gifts[a.g]:'待选')).join('　')}`,'paper wideInk')
    }
   }else if(playing(s)&&q){
+   if(arena(s)&&!s.pause){
+    for(const e of skillView(s,q).effects)if(e.id>lastBell&&['门铃','铃响','拆铃'].includes(e.kind)){
+     lastBell=e.id
+     if(e.kind==='拆铃')audio.paper()
+     else audio.bell()
+    }
+   }
    const jobs=visibleJobs(s,q),tracked=q===p&&!q.h?p.tracked:viewTrack
    const selected=jobs.find(a=>a.uid===tracked)
    const focus=q===p?interactionTarget(s,p):null
    const rescue=focus?.seal?focus:null
    const j=rescue?null:focus||jobs.find(a=>a.owner===q.id)||selected||jobs.slice().sort((a,b)=>dist(a,q)-dist(b,q))[0]
    const d=guided(q)?null:visibleDoors(s,q).slice().sort((a,b)=>dist(a,q)-dist(b,q))[0]
-   const target=d||rescue||j||s.ps.find(a=>a.h===q.h&&a.seal)
+   const target=d?nearestPad(d,q):rescue||j||s.ps.find(a=>a.h===q.h&&a.seal)
    const prep=s.phase==='练习',run=s.phase==='撤离'
    const escaped=run?s.ps.filter(a=>a.out==='撤离').length:0
    let required=0
    if(run)while(required<s.n&&verdict(s,required)!=='逃跑方')required++
-   const danger=Math.min(...s.ps.filter(a=>a.h&&!a.out).map(a=>dist(q,a)))
+   const danger=arena(s)?dangerNear(s,q)?15:Infinity:Math.min(...s.ps.filter(a=>a.h&&!a.out).map(a=>dist(q,a)))
    board.style.boxShadow=!q.h&&danger<30?'inset 0 0 '+(80-danger*2)+'px #75241caa':''
    const event=s.events.find(e=>s.t<e.t&&e.t-s.t<=5)
    const warning=run?([120,60].find(v=>s.left>v&&s.left-v<=5)):null
    const pauseHint=q.frozen?'定身 '+q.frozen.toFixed(1)+' 秒':s.noticeTime?s.notice:prep&&s.practiceHit&&s.t-s.practiceHit.t<1.8?s.practiceHit.who+' 抓到 '+s.practiceHit.target:q.reveal?'已被照影 '+Math.ceil(q.reveal)+' 秒':q.alert?'你已被标记':warning?'传送阵即将关闭':s.locked?s.locked+'胜局已定':s.effect||(event&&s.phase==='常规'?event.title+' 即将发生':'')
    const remaining=t=>(Math.ceil((t-q.exit)*10-1e-8)/10).toFixed(1)
-   const exitHint=!run||q.h?'':guided(q)?'金光接引 · 可离开　'+remaining(EXIT_SECONDS)+' 秒':q.exitDoor?'开启灵门　'+remaining(OPEN_SECONDS)+' 秒':''
-   const exitInfo=q.h?'阻止接引中的逃跑者':guided(q)?'已开门 · 自由移动躲避追捕':q.exitDoor?'提前离开保留 70% 进度':q.exit?'已保留 '+q.exit.toFixed(1)+' 秒 · 回到任一灵门继续':'入圈开门 3 秒 · 接引 2 秒'
+   const exitHint=!(run||prep)||q.h?'':guided(q)?'金光接引 · 可离开　'+remaining(EXIT_SECONDS)+' 秒':q.exitDoor?'开启灵门　'+remaining(OPEN_SECONDS)+' 秒':''
+   const exitInfo=q.h?'守住正面双印 · 屏风挡抓取':guided(q)?'已开门 · 自由移动躲避追捕':q.exitDoor?'离印或换边保留 70% 进度':q.exit?'已保留 '+q.exit.toFixed(1)+' 秒 · 回到任一印台继续':'到墙前任一印台站 3 秒 · 接引 2 秒'
 
    const markup=exploring(s)?tourBoard(q):`<div id="bar" class="hudbox"><meter min="0" max="${s.limit}" value="${s.red}"></meter>　${s.phase}　${clock(s.left)}　<meter min="0" max="${s.target}" value="${s.green}"></meter></div>
     <div id="callout">${esc(pauseHint)}${q.immune?'　保护 '+Math.ceil(q.immune)+'s':''}${q.jump?'　传送 '+Math.ceil(q.jump.time):''}${exitHint?'　'+exitHint:''}</div>
-    <div id="party" class="hudbox">${team(q)} · ${gifts[q.g]}　${btn('guide','?')}${btn('menu','☰')}<br>${s.ps.filter(a=>a.h===q.h).map(a=>esc(a.name)+'　'+(a.out|| (a.seal?'封 '+Math.ceil(a.seal):a.away?'离线':gifts[a.g]))).join('<br>')}<br>${btn('map','M 山海图')}${btn('nav','N')}<br><small>${fps} FPS　${migration?'恢复中 '+Math.ceil(Math.max(0,migration-performance.now())/1000)+'s':link?'联机':'本地'}</small></div>
-    <div id="quests" class="hudbox">${prep?'练习 · 自由探索<br>按 M 选择练习地点':run?'已撤离 '+escaped+' / '+s.n+' 人<br>逃跑方需 '+required+' 人撤离获胜<p>'+exitInfo+'</p>':(q.h?'情报':'任务')+'　'+btn('more',showAll?'收起':'全部')+'<br>抓 '+s.red+' / '+s.limit+'　逃 '+s.green+' / '+s.target}
+    <div id="party" class="hudbox">${team(q)} · ${gifts[q.g]}　${btn('guide','?')}${btn('menu','☰')}<br>${s.ps.filter(a=>a.h===q.h).map(a=>esc(a.name)+'　'+(a.out|| (a.seal?'解封 '+sealPercent(a)+'% · 最快 '+Math.ceil(soloTime(s,a)-1e-8)+' 秒':a.away?'离线':gifts[a.g]))).join('<br>')}<br>${btn('map','M 山海图')}${btn('nav','N')}<br><small>${fps} FPS　${migration?'恢复中 '+Math.ceil(Math.max(0,migration-performance.now())/1000)+'s':link?'联机':'本地'}</small></div>
+    <div id="quests" class="hudbox">${prep?q.gateView===q.warp?(q.h?'守住手印 · 屏风挡抓取':'向前走进印台 · 站满 3 秒<br>金光接引后可离开，再等 2 秒'):'赛前练习 · 可换阵营<br>点「练开门」前往双印门<br>按 M 换地点，准备后再选角':run?'已撤离 '+escaped+' / '+s.n+' 人<br>逃跑方需 '+required+' 人撤离获胜<p>'+exitInfo+'</p>':(q.h?'情报':'任务')+'　'+btn('more',showAll?'收起':'全部')+'<br>抓 '+s.red+' / '+s.limit+'　逃 '+s.green+' / '+s.target}
     ${target?`<h3>${d?'撤离 · '+d.name:q.h?'任务区域':esc(target.title||'救援')}</h3>${direction(q,target)}　${q.h&&!d?'':esc(target.name||'')}`:''}
     ${s.practiceSeed?'<p>抓获 '+q.hunts+' 次　·　种子 '+s.practiceSeed+'</p>'+(run&&!d?'灵门位置即将公开':!run&&!j?'任务情报延迟 10 秒，留意沿途墨迹':''):''}
-    ${rescue?'<p>按住 E 救援 · '+Math.floor(rescue.rescue*100)+'%</p>':''}
+    ${rescue?'<p>按住 '+esc((conf.bindings.e||'e').toUpperCase())+' 救援 · 合计 '+sealPercent(rescue)+'%</p>':''}
     ${j&&!q.h?'<p>'+j.need+' 人 · '+j.points+' 分 · '+Math.floor(j.progress*100)+'%<br>'+jobHint(j,q)+'</p>':''}
     ${focus&&selected&&selected!==focus?'<p>追踪 · '+esc(selected.title)+'　'+direction(q,selected)+'</p>':''}
     ${showAll?jobs.map(a=>btn('track:'+a.uid,(q.h?'区域':a.title)+' '+Math.round(dist(q,a))+'m',a.uid===tracked)).join(''):''}
-    ${help||prep?'<p>'+giftGuide[gifts[q.g]]+'</p>':''}${btn('help','T 技能说明')}</div>
+    ${help?'<p>'+(arena(s)?talentGuide(q.g,q.h,conf.bindings):giftGuide[gifts[q.g]])+'</p>':''}${btn('help','T 技能说明')}</div>
     <div id="actionsInk" class="hudbox">
-    ${p?.seal?'封印中 '+Math.ceil(p.seal)+'s　救援 '+Math.round(p.rescue*100)+'%　按 '+p.rune+' 解墨 '+p.runes+'/'+(p.hits===1?12:20):
+    ${p?.seal?sealPanel(s,p,conf.bindings.g||'g'):
     p?.out||!p?'观战 · '+esc(q.name)+' '+btn('watch','下一位'):`
-    ${prep?'<div>'+gifts.map((g,i)=>btn('gift:'+i,g,i===p.g)).join('')+btn('rolePractice',team(p)+' ⇄')+btn('free','冷却 '+(p.free?'关':'开'))+btn('town','回村')+btn('finish',p.ready?'已准备':'练习完毕',true)+'</div>':''}
+    ${prep?'<div>'+gifts.map((g,i)=>btn('gift:'+i,g,i===p.g)).join('')+btn('rolePractice',team(p)+' ⇄')+btn('free','冷却 '+(p.free?'关':'开'))+btn('town','回村')+btn('gatePractice','练开门')+btn('finish',p.ready?'已准备':'练习完毕',true)+'</div>':''}
     ${focus?.code?'依次按 '+focus.code.split('').join(' · ')+'　已完成 '+Math.round(focus.code.length*focus.progress)+' / '+focus.code.length+'<br>':''}
-    ${p.pursuing?'追逐 ×'+PURSUIT_RATE+'　':''}${p.h?'自动抓捕 · '+radius(p)+' m　'+(p.cd?Math.ceil(p.cd)+'s':canCatch(p)?'就绪':'暂停'):'红标 · 抓捕者'}　Q ${gifts[q.g]} ${b.status()}　E 交互　G 标记　Esc 菜单
-    ${gates.some(g=>dist(p,g)<6)?btn('map',p.gateCd?'传送冷却 '+Math.ceil(p.gateCd):'传送阵'):''}`}</div>`
+    ${p.pursuing?'追逐 ×'+PURSUIT_RATE+'　':''}${p.h?'自动抓捕 · '+radius(p)+' m　'+(p.cd?Math.ceil(p.cd)+'s':canCatch(p)?'就绪':'暂停'):''}
+    ${arena(s)?talentHud(s,p,conf.bindings):'Q '+gifts[q.g]+' '+b.status()+'　E 交互　G 标记　Esc 菜单'}
+    ${!p.body&&gates.some(g=>dist(p,g)<6)?btn('map',p.gateCd?'传送冷却 '+Math.ceil(p.gateCd):'传送阵'):''}`}</div>`
    const t=document.createElement('template');t.innerHTML=markup
    for(const el of t.content.children){
     const old=$(el.id)
@@ -525,6 +602,7 @@ export function launch(scene){
   if($('time'))$('time').textContent=clock(s.pause||s.left)
  }
  function action(a){
+  if(a==='lessonSolo'&&tutor.field)hunting=me().h
   if(tutor.action(a))return
   if(a==='lessonSolo')a='solo'
   const [k,x]=a.split(':'),n=+x
@@ -598,9 +676,14 @@ export function launch(scene){
   if(k==='gift')command('choose',n)
   if(k==='free')command('free')
   if(k==='rolePractice')command('switch')
-  if(k==='town')command('jump',spots.findIndex(a=>a.id==='town'))
+  if(k==='town'||k==='gatePractice'){
+   if(me()?.body)return tell('请先收回纸替，再切换练习地点')
+   if(k==='town')command('jump',spots.findIndex(a=>a.id==='town'))
+   else command('gatePractice')
+  }
   if(k==='map')map()
-  if(k==='gate'){command('jump',instantTravel(s)?spots.indexOf(gates[n]):n);close()}
+  if(k==='gate'){if(me()?.body)return tell('请先收回纸替');command('jump',instantTravel(s)?spots.indexOf(gates[n]):n);close()}
+  if(k==='relay'&&dialog==='relay'){command('talent',n);close()}
   if(k==='track'){
    const p=me()
    if(p&&!p.out&&!p.h)command('track',n)
@@ -656,7 +739,7 @@ export function launch(scene){
   const down=e.type==='keydown',k=commandKeys.action(e,down&&answering(e)?e.key:key(e))
   const stop=()=>{e.stopImmediatePropagation();e.preventDefault()}
   if(tutor.active){
-   if(tutor.panel&&e.key!=='Escape'){e.stopImmediatePropagation();return}
+   if(tutor.panel&&e.key!=='Escape'&&!(tutor.sheet&&(['t','m','1','2','3','4'].includes(k)))){e.stopImmediatePropagation();return}
    if(tutor.key(k,down,e.repeat))stop()
    return
   }
@@ -683,7 +766,7 @@ export function launch(scene){
   if(['e','g','m','n','t','1','2','3','q','f','b','r'].includes(k)&&!commandKeys.accept(e,k)){
    // Skills can be rebound to a modifier with two physical keys. Forward
    // both edges so the scene pairs the last keyup with the right keydown.
-   if(!['e','q','f','b','r'].includes(k))stop()
+   if(arena(s)||!['e','q','f','b','r'].includes(k))stop()
    return
   }
   if(!down&&k==='e'&&using){using=false;command('use',false)}
@@ -694,9 +777,30 @@ export function launch(scene){
   const p=me()
   if(down&&!e.repeat&&['m','n','t'].includes(k)){stop();action(({m:'map',n:'nav',t:'help'})[k]);return}
   if(!p||p.out){stop();if(down&&k==='tab'&&!e.repeat)watch++;return}
-  if(p.seal){stop();if(down&&!e.repeat){if(k==='g')command('mark');if(+k)command('rune',+k)}return}
+  if(p.seal){
+   stop()
+   if(!down||e.repeat)return
+   if(k==='g')command('mark')
+   // Never apply a key meant for the visible digit to a newer host beat.
+   if(['1','2','3'].includes(k)&&runeOpen(p)&&Number($('sealBeat')?.dataset.runeId)===p.runeId){
+    command('rune',{id:p.runeId,key:+k})
+    if(host===id)refresh()
+   }
+   return
+  }
   if(['h','p','o','j','m','n','t'].includes(k)){stop();return}
   if(k==='v'||p.frozen||migration){stop();return}
+  if(arena(s)&&['q','r','f','b','e'].includes(k)){
+   stop()
+   if(!down||e.repeat)return
+   if(k==='e'){using=true;command('use',true)}
+   if(k==='q')command('dash')
+   if(k==='r'){
+    if(p.h&&p.g===4&&!p.skillCd&&!p.cast&&!p.jump&&!p.burst&&!(s.phase==='撤离'&&s.left<=60))map(true)
+    else command('talent')
+   }
+   return
+  }
   if(k==='g'){
    stop()
    if(down)markTimer=setTimeout(()=>{

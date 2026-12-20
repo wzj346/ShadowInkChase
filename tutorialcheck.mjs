@@ -91,10 +91,10 @@ async function playStory(){
   try{await until()}finally{for(const k of keys.toReversed())await page.keyboard.up(k)}
  }
  const walk=(...keys)=>hold(keys,()=>visible('#lessonToast:not(:empty)'))
- const approach=()=>hold(['w'],()=>page.waitForFunction(()=>{
+ const approach=(range=3)=>hold(['w'],()=>page.waitForFunction(range=>{
   const text=document.getElementById('lessonTarget').innerText
-  return parseInt(text.match(/\d+/)?.[0])<=3
- }))
+  return parseInt(text.match(/\d+/)?.[0])<=range
+ },{},range))
  const tap=k=>page.keyboard.press(k)
  const next=async n=>{await click('lessonNext');await waitForStep(n,0)}
  const collect=async()=>{await approach();await walk('e')}
@@ -109,22 +109,18 @@ async function playStory(){
  await shot('bridge')
  await walk('Shift','w')
  await next(1)
- await tap('f')
- await walk('Space')
+ await tap('t');await visible(button('lessonResume'));await tap('t')
+ await tap('q')
  await waitForStep(1,1)
- await shot('roof')
- await walk('w')
- await waitForStep(1,2)
- await hold(['c'],()=>page.waitForFunction(()=>document.getElementById('lessonInfo').innerText.match(/[0-9.]+/)?.[0]<5))
- await tap('f')
+ await shot('burst')
+ await tap('r')
  await next(2)
  await tap('n')
  await waitForStep(2,1)
+ await tap('m');await visible('#lessonMap');await tap('m')
  await shot('ink')
  await collect()
  await waitForStep(2,2)
- await collect()
- await waitForStep(2,3)
  await approach()
  for(const k of ['1','3','2'])await tap(k)
  await next(3)
@@ -132,7 +128,11 @@ async function playStory(){
  await walk('Shift','w')
  await next(4)
  await shot('rune')
- for(let i=0;i<12;i++)await tap(await page.$eval('#lessonInfo .lit',n=>n.innerText))
+ for(let i=0;i<12;i++){
+  await visible('#lessonInfo .lit')
+  await tap(await page.$eval('#lessonInfo .lit',n=>n.innerText))
+  await hidden('#lessonInfo .lit')
+ }
  await waitForStep(4,1)
  await collect()
  await next(5)
@@ -141,18 +141,20 @@ async function playStory(){
  await next(6)
  await collect()
  await waitForStep(6,1)
- await approach()
+ await approach(1)
  await shot('gate')
  await visible('#lessonEnd')
  assert.match(await page.$eval('#lessonEnd',el=>el.innerText),/已完成 7 \/ 7 章/)
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.inkOptions).bindings.b),'2')
  await page.waitForFunction(()=>document.querySelector('#lessonEnd').getAnimations().length===0)
  await shot('graduation')
- await click('lessonSolo')
- await visible(button('start'))
+ await click('fieldStart:run')
+ await visible('#lessonHUD[data-mode="field"][data-side="run"]')
+ await click('lessonMenu');await click('fieldHome')
+ await click('solo');await visible(button('start'))
  await hidden('#lessonHUD')
  assert.deepEqual(errors,[])
- console.log('PASS all 17 story steps without skips and transition to solo lobby')
+ console.log('PASS all 15 story steps without skips and transition to the full practice round')
 }
 async function checkMenus(){
  const profile=await openProfile()

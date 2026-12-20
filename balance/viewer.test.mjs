@@ -23,7 +23,7 @@ try{
  page.on('pageerror',e=>errors.push(e.message))
  await page.setViewport({width:1280,height:870})
  const root=resolve(process.env.INK_GAME_DIR||'.')
- const {duels,build}=JSON.parse(await readFile(join(root,'build','balance','summary.json'),'utf8'))
+ const {duels,build,configId}=JSON.parse(await readFile(join(root,'build','balance','summary.json'),'utf8'))
  const goldTime=gap=>{
   const r=duels.metalBonus.find(x=>x.gap===gap&&x.hunter==='御金'&&x.runner==='御金')
   assert.ok(r.caught>0)
@@ -33,7 +33,7 @@ try{
  await page.waitForSelector('.line')
  assert.ok((await page.$eval('#version',el=>el.innerText)).includes(build))
  assert.equal((await page.$$('.line')).length,5)
- assert.match(await page.$eval('#overview',el=>el.innerText),/自救慢一倍/)
+ assert.match(await page.$eval('#overview',el=>el.innerText),configId.startsWith('s2-')?/漏答符文[\s\S]*每 2 秒[\s\S]*每 3 秒/:/自救慢一倍/)
  await page.screenshot({path:join(dir,'overview.png')})
  await page.click('[data-page="duels"]')
  assert.equal((await page.$$('.matrix td')).length,25)

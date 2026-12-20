@@ -27,6 +27,23 @@ for(const [hunters,runners] of [[1,1],[1,2],[1,3],[2,4],[3,3]]){
  assert(!r.slots.some(p=>'name' in p||'id' in p))
 }
 assert.equal(summarize(rows).completed,rows.length)
+// These seeds leave time to finish the first seal before the phase changes.
+// Polling faster than the beat cannot accelerate it. Missing every other
+// question should double the solo or multi-runner time, without a wrong key.
+function firstSealDuration(row){
+ const first=row.events.find(e=>e.type==='seal')
+ assert(first,'fixture needs a sealed runner')
+ const release=row.events.find(e=>e.type==='release'&&e.slot===first.slot)
+ assert(release&&release.t<row.regular,'fixture needs a release before evacuation')
+ return release.t-first.t
+}
+for(const [baseline,beat] of [[runMatch(20261220,1,1),1],[rows[2],1.5]]){
+ const {seed,runners,step}=baseline
+ assert.match(baseline.configId,/^s2-/)
+ assert.equal(firstSealDuration(baseline),12*beat)
+ assert.equal(firstSealDuration(runMatch(seed,1,runners,{runeSeconds:step})),12*beat)
+ assert.equal(firstSealDuration(runMatch(seed,1,runners,{runeSeconds:2*beat})),24*beat)
+}
 for(const [i,row] of rows.entries()){
  const policy=i===2?'nearest':'random'
  const same=runMatch(row.seed,row.hunters,row.runners,{patrol:policy})

@@ -42,57 +42,52 @@ async function hold(keys,until){
   for(const key of pressed.reverse())await page.keyboard.up(key)
  }
 }
-async function doubleJump(key,delay){
- await tap(key)
- await frames(delay)
- await tap(key)
+const info=text=>page.waitForFunction(text=>document.querySelector('#lessonInfo')?.innerText.includes(text),{},text)
+const move=()=>tap('q')
+const skill=()=>tap('r')
+async function conceal(){
+ await skill()
+ await info('藏身')
+ // Pause the active ability through the real menu. Reopening the course
+ // should preserve the remaining duration instead of starting a fresh cast.
+ await tap('Escape')
+ await visible(button('lessonResume'))
+ const time=()=>page.$eval('#lessonInfo',el=>Number(el.textContent.match(/([\d.]+)\s*秒/)[1]))
+ const before=await time()
+ await frames(1350)
+ await tap('Escape')
+ await frames(100)
+ assert.ok(Math.abs(before-await time())<.7,'暂停期间藏器时间应冻结')
+ await skill()
 }
-async function aim(){
- await hold(['q'],()=>visible('#scope.valid'))
- await page.waitForSelector('#scope',{hidden:true})
+async function scout(){
+ await skill()
+ await info('纸替探路')
+ await hold(['w'],()=>info('探路完成'))
+ await skill()
 }
-async function descend(){
- await tap('f')
- await hold(['Space'],()=>frames(650))
- await hold(['c'],()=>frames(400))
- await tap('f')
+async function veil(){
+ await skill()
+ await info('假墨迹已延伸')
+ await skill()
 }
-async function shadowLeap(){
- await hold(['q'],async()=>{
-  // Let the camera settle, then click the trunk in the upper centre of the yard.
-  await frames(500)
-  await page.mouse.click(viewport.width/2,Math.round(viewport.height*.18))
- })
+async function fold(){
+ await skill()
+ await info('通行')
+ await tap('e')
+}
+async function relocate(){
+ await skill()
+ await visible(button('lessonRelay:0'))
+ await page.$eval('[data-do="lessonRelay:0"]',el=>el.click())
 }
 
 const courses=[
- ['御金',()=>tap('Space'),()=>doubleJump('Space',180),()=>hold(['q'],()=>frames(450))],
- ['御风',
-  async next=>{await tap('f');await hold(['Space'],next)},
-  async next=>{await tap('f');await hold(['w','Shift'],next)},
-  descend],
- ['御水',
-  next=>hold(['w'],next),
-  ()=>doubleJump('q',500),
-  async next=>{await tap('q');await frames(150);await hold(['w','Shift'],next)}],
- ['遁影',next=>hold(['q','w'],next),next=>hold(['q','w'],next),shadowLeap],
- ['空间',()=>tap('q'),aim,async()=>{
-   await tap('r')
-   await page.waitForFunction(()=>document.querySelector('#lessonInfo')?.textContent.includes('锚点剩'))
-   await tap('q')
-   await page.waitForFunction(()=>document.querySelector('#lessonInfo')?.textContent.includes('返回'))
-   await tap('Escape')
-   await visible(button('lessonResume'))
-   const before=await page.$eval('#lessonInfo',el=>el.textContent)
-   assert.match(before,/锚点剩/)
-   await frames(2400)
-   await tap('Escape')
-   await frames(120)
-   const after=await page.$eval('#lessonInfo',el=>el.textContent)
-   assert.match(after,/锚点剩/)
-   assert.ok(Number(before.match(/\d+/)[0])-Number(after.match(/\d+/)[0])<=1,'暂停期间锚点倒计时应冻结')
-   await tap('r')
-  }]
+ ['御金',move,conceal,skill],
+ ['御风',move,skill,skill],
+ ['御水',move,skill,skill],
+ ['遁影',move,scout,veil],
+ ['空间',move,fold,relocate]
 ]
 
 try{
@@ -114,10 +109,12 @@ try{
   for(const [index,exercise] of exercises.entries()){
    current=name+' '+(index+1)+'/3'
    const after=index===2?button('lessonHome'):step(chapter,index+1)
-   const next=()=>visible(after)
    await frames(100)
-   await exercise(next)
-   await next()
+   const instructions=await page.$eval('#lessonText',el=>el.innerText)
+   assert.ok(instructions.includes(index?'R':'Q'),instructions)
+   await exercise()
+   await visible(after)
+   if(index===2)assert.match(await page.$eval('#screen',el=>el.innerText),/已掌握/)
    console.log('PASS',current)
   }
   await click('lessonHome')

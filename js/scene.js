@@ -413,7 +413,8 @@ function jumpOrRise(){
   if(watery()&&flock.water.climb(player)){audio.splash();hint('逆瀑而上');return}
   if(player.swim&&!player.host)return;
   if(player.shading){shadeEnd(true);return}
-  if(gilded()){
+  if(match?.arena())flock.jump(player);
+  else if(gilded()){
     flock.metal.jump(player);
   }else if(!player.fly){
     if(windy())spaceSince=performance.now();
@@ -889,13 +890,13 @@ function bind(){
     }
     if(player&&control!=='drag'&&e.button===2)glance=true;
     if(player?.shading&&!player.host&&e.button===0&&mouse.locked()){leapShadow(e);return}
-    if(mouse.locked()&&watery()&&e.button===0)castBubble(e);
-    if(mouse.locked()&&gilded()&&e.button===0)lift(e);
+    if(!match?.arena()&&mouse.locked()&&watery()&&e.button===0)castBubble(e);
+    if(!match?.arena()&&mouse.locked()&&gilded()&&e.button===0)lift(e);
     if(mouse.locked())return;
     if(player&&control==='free'&&e.pointerType==='mouse'&&e.button===0&&!keys.has('alt')){
       if(player.shading&&!player.host)leapShadow(e);
-      if(gilded())lift(e);
-      if(watery())castBubble(e);
+      if(!match?.arena()&&gilded())lift(e);
+      if(!match?.arena()&&watery())castBubble(e);
       mouse.lock();return;
     }
     canvas.setPointerCapture(e.pointerId);touches.set(e.pointerId,new T.Vector2(e.clientX,e.clientY));
@@ -953,7 +954,7 @@ function bind(){
       if(e.type==='pointerup'&&performance.now()-g.at<95)g.b.vel.copy(g.vel);
       audio.whoosh();return;
     }
-    if(g.moved||e.type!=='pointerup')return;
+    if(g.moved||e.type!=='pointerup'||match?.arena())return;
     if(player?.shading&&!player.host&&e.button===0){leapShadow(e);return}
     if(g.pan)return;
     if(watery()&&e.button===0){castBubble(e);return}
@@ -1079,7 +1080,7 @@ function drive(dt){
     return;
   }
   if(flock.metal.moving)return;
-  if(spaceSince!==null&&windy()&&performance.now()-spaceSince>=340){
+  if(!match?.arena()&&spaceSince!==null&&windy()&&performance.now()-spaceSince>=340){
     spaceSince=null;
     if(!player.fly&&keys.has(' '))rideWind();
   }
@@ -1102,7 +1103,8 @@ function drive(dt){
     const b=player;
     if(watery()){
       if(keys.has(' ')&&!b.climbing&&cascadeAt(b))flock.water.climb(b);
-      flock.water.flow(b,dir,keys.has('shift'),dt);
+      if(!match?.arena()||b.swim)flock.water.flow(b,dir,keys.has('shift'),dt);
+      else b.flowing=false;
     }
     b.boosting=keys.has('shift');
     const speed=travelSpeed(b,b.boosting);
@@ -1117,7 +1119,7 @@ function drive(dt){
       const inward=b.glide.kind==='rim'&&Math.abs(x)>.1&&dir.dot(b.glide.deck.p.clone().sub(b.p))>.3*b.glide.deck.r;
       if(inward||z<-.5&&(!heading||!throttle))b.glide=b.shadowDir=null;
     }
-    const pace=speed;
+    const pace=match?.arena()&&b.inkState?.veil?Math.min(6,speed):speed;
     if(watery()&&!b.swim&&keys.has('x')&&!b.floor)b.vel.y=-22*b.sign;
     if(watery()&&b.chainWater&&!b.swim&&!b.climbing&&!b.boat&&b.cool<=0)flock.cast(b,null,true);
     if(b.windRush||b.launch)return;
@@ -1238,7 +1240,7 @@ function cameraStep(dt){
   const host=bond?.host||player?.host,lesson=match?.lesson();
   const closeEye=eye||chase&&orbit.state.actual<.67;
   for(const b of flock.blobs){
-    if(lesson&&b!==player){
+    if((lesson||match?.arena())&&b!==player||match?.arena()&&b.inkState?.disguise){
       b.root.visible=b.shadow.visible=false;
       continue;
     }
@@ -1247,7 +1249,7 @@ function cameraStep(dt){
     b.root.visible=!b.distant&&!b.host&&!obscuresHost&&!(closeEye&&(b===player||b===player?.host))&&!(scope&&b.p.distanceToSquared(view.center)<22);
   }
   // In chase view retract the camera instead of hiding structural sections.
-  for(const item of flock.items)item.obj.visible=!lesson&&(!scope||item.obj.position.distanceToSquared(view.center)>=22);
+  for(const item of flock.items)item.obj.visible=!lesson&&!match?.arena()&&(!scope||item.obj.position.distanceToSquared(view.center)>=22);
   const extent=scope?300:quality==='low'?160:245;
   for(const m of garden.parts){
     if(m.userData.dynamic){m.visible=true;continue}
@@ -1318,7 +1320,7 @@ export function update(ms){
   let dt=last?Math.min(.1,(ms-last)/1000):.016;last=ms;now+=dt;
   if(auto&&now>nextWatch)peek();
   match?.before(dt);if(!match?.frozen()){checkBorrow();drive(dt)}else if(player)player.vel.set(0,0,0);
-  companion.follow(first&&!high||match?.lesson()?null:player);
+  companion.follow(first&&!high||match?.lesson()||match?.arena()?null:player);
   const n=Math.ceil(dt/.025);
   if(!match?.lessonPanel()){
     for(let i=0;i<n;i++)flock.update(dt/n,now,selected,moveSpeed,selected?.p||view.target,quality==='low');
@@ -1387,6 +1389,6 @@ export function gameBridge(events){
    if(!b)return
    clearKeys();flock.seal.clearMark();endBorrow();follow(b,true);b.sign=1;b.fly=b.swim=b.boat=b.shading=false;b.vel.set(0,0,0);b.p.copy(p);view.center.copy(p);view.target.copy(p)
   },
-  warp(p){monitor.warp();resetFollow=true;clearKeys();flock.seal.clearMark();player.launch=player.windRush=null;player.chain=player.foldDebt=player.chainLeft=0;flock.metal.reset();player.sign=1;player.vel.set(0,0,0);player.p.copy(p);player.fly=player.boat=player.flowing=player.metalJump=false;player.waterJumps=player.jet=0;view.center.copy(p);view.target.copy(p)}
+  warp(p,keepInput=false){monitor.warp();resetFollow=true;if(!keepInput)clearKeys();flock.seal.clearMark();player.launch=player.windRush=null;player.chain=player.foldDebt=player.chainLeft=0;flock.metal.reset();player.sign=1;player.vel.set(0,0,0);player.p.copy(p);player.fly=player.boat=player.flowing=player.metalJump=false;player.waterJumps=player.jet=0;view.center.copy(p);view.target.copy(p)}
  }
 }

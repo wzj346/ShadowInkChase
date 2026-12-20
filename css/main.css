@@ -927,6 +927,83 @@ input[type=range]::-moz-range-thumb{width:15px;height:15px;border-radius:50%;bac
 #inkGame .travelMate{border-top:1px solid #d7c29455;margin-top:6px;padding-top:6px}
 #inkGame .tourTip{max-width:min(490px,82vw);margin:0 auto 6px;white-space:normal;color:#efcf89}
 
+/* 竞技天赋 · 朱砂画印，栏底细线表示冷却与施法进度。 */
+#inkGame .talentCards{gap:9px;margin:14px 0 18px}
+#inkGame .talentCards button{display:flex;flex-direction:column;align-items:stretch;position:relative;margin:0;padding:17px 14px 14px;border-top:3px solid var(--tone);overflow:hidden;background:linear-gradient(170deg,#ffffff6e,#fffdf322);text-align:left;transition:box-shadow .15s}
+#inkGame .talentCards button:hover,#inkGame .talentCards button:focus-visible{box-shadow:0 3px 12px #34241226,inset 0 0 0 1px var(--tone);color:#173832}
+#inkGame .talentCards button.chosen{background:linear-gradient(160deg,#245a50,#123a37);border-color:#d6ba85;color:#fff7dc}
+#inkGame .talentCards .chosen::after{content:'已选';position:absolute;right:7px;top:8px;writing-mode:vertical-rl;font:13px var(--serif);letter-spacing:2px;background:#a7422b;border:1px solid #f2d89f;color:#fff2d2;padding:4px 2px 2px;transform:rotate(5deg)}
+.schoolSeal{align-self:center;display:grid;place-items:center;border-radius:50% 48% 53% 46%;background:var(--tone);width:60px;height:60px;border:3px double #fff5d8}
+.schoolSeal svg{width:39px;height:39px;stroke:#fff6da;stroke-width:1.8px;stroke-linejoin:round;stroke-linecap:round;fill:none}
+.talentCards strong{font:700 21px/1.9 var(--serif);letter-spacing:.16em;text-align:center}
+.talentCards .skillHead{display:flex;align-items:center;flex-wrap:wrap;gap:6px;border-top:1px solid #a897734d;padding:9px 0 5px;font-weight:bold}
+.talentCards .skillHead:nth-last-child(2){margin-top:auto}
+#inkGame .skillHead small{margin-left:auto;letter-spacing:0;font:12px var(--sans)}
+.skillCopy{font:13px/1.65 var(--sans);opacity:.94;margin-bottom:10px}
+.skillCopy:last-child{min-height:3.3em;margin-bottom:0}
+.skillHead kbd,.castSlot kbd{font:600 13px/1.5 var(--sans);min-width:21px;padding:0 4px;text-align:center;background:var(--tone);color:#fff8e7;border-radius:4px}
+.chosen .skillHead kbd,.castSlot kbd{background:#ffe8ac;color:#163935}
+#inkGame #actionsInk:has(.talentBar){white-space:normal;width:max-content;padding:8px 13px;line-height:1.4}
+.talentBar,.castSlot{display:flex;align-items:center;gap:7px}
+.talentBar{flex-wrap:wrap;justify-content:center;margin:5px auto 1px;font:13px var(--sans)}
+.castSlot{color:#a1ffe1;position:relative;min-width:119px;padding:3px 7px 7px;background:#80eed815;border-radius:3px;overflow:hidden}
+.castSlot::after{content:'';position:absolute;inset:auto 0 0;height:3px;background:linear-gradient(to right,currentColor var(--filled),#fff2 var(--filled))}
+.castSlot b{font:700 16px var(--serif);color:#fff7df}
+.castSlot span{margin-left:auto;font-variant-numeric:tabular-nums}
+.castSlot.dim,.castSlot.dim b{color:#bbc8c6}
+.castSlot.dim kbd{background:#acc5bf}
+.castSlot.live,.talentHint{color:#ffda85}
+.talentHint{margin:6px auto 0;font:13px/1.4 var(--sans)}
+.skillKeys{margin-inline:5px}
+.skillKeys.urgent{color:#ffdb8c;font-weight:600}
+@media(max-width:990px),(max-height:580px){
+ #inkGame .paper:has(.talentCards){padding:15px 17px}
+ #inkGame .paper:has(.talentCards) h2{font-size:22px;margin:3px 0}
+ #inkGame .talentCards{gap:6px;grid-template-columns:repeat(5,minmax(0,1fr));margin:7px 0}
+ #inkGame .talentCards button{padding:9px}
+ .talentCards strong{font-size:18px}
+ .talentCards .skillHead{gap:4px;padding:4px 0}
+ .skillCopy{font-size:12px;line-height:1.5;margin-bottom:6px}
+ .schoolSeal{width:41px;height:41px}
+ .schoolSeal svg{width:28px;height:28px}
+}
+@media(max-width:785px){
+ #inkGame .talentCards{grid-template-columns:1fr}
+ #inkGame .talentCards button{display:grid;grid-template-columns:58px 1fr;align-items:center;column-gap:10px}
+ #inkGame .talentCards .chosen::after{writing-mode:horizontal-tb;top:auto;right:auto;bottom:9px;left:20px;font-size:11px;padding:1px 4px}
+ .talentCards strong{grid-column:1;grid-row:3/5;align-self:start;font-size:16px}
+ .talentCards .skillHead{margin:0;grid-column:2;border-top:0;padding:0 0 4px}
+ .talentCards .skillCopy{grid-column:2;min-height:0}
+ .schoolSeal{grid-column:1;grid-row:1/3;align-self:end;justify-self:center}
+}
+@media(max-height:570px),(max-width:850px){
+ #inkGame #actionsInk:has(.talentBar){padding:4px 7px;bottom:6px}
+ .talentBar,.talentHint{font-size:12px;gap:4px}
+ .castSlot{padding:1px 5px 5px;min-width:105px}
+ .castSlot b{font-size:14px}
+}
+
+/* 自救时，墨环显示本拍剩余时间，横条显示双方合计进度。 */
+#inkGame #actionsInk:has(#sealBeat){width:min(425px,96vw);background:#102c2af2;white-space:normal}
+#sealBeat{--rune:#ffcf7a;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;align-items:center;text-align:left;font:14px/1.5 var(--sans);font-variant-numeric:tabular-nums}
+#sealBeat.hit{--rune:#91ebc7}
+#sealBeat.miss{--rune:#ffae91}
+#sealBeat .runeRing{padding:4px;border-radius:50%;background:conic-gradient(var(--rune) var(--arc),#fff4d62b 0)}
+#sealBeat .runeRing b{display:grid;place-items:center;border-radius:50%;width:53px;height:53px;background:#143a38;color:var(--rune);font:700 28px/1 var(--serif)}
+#sealBeat .runeMain>div,#sealBeat .runeInfo{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#sealBeat .runeMain>div:first-child{color:var(--rune);margin-bottom:4px}
+#sealBeat strong{font-size:16px}
+#sealBeat .runeProgress{height:5px;margin-top:6px;border-radius:4px;background:#fff4d62b;overflow:hidden}
+#sealBeat .runeProgress i{height:100%;background:#85dfb6}
+#sealBeat .runeInfo{grid-column:1/-1;flex-wrap:wrap;color:#dddcc9;font-size:13px}
+@media(max-width:430px),(max-height:520px){
+ #sealBeat{gap:6px 9px;font-size:12px}
+ #sealBeat .runeRing b{width:40px;height:40px;font-size:22px}
+ #sealBeat strong{font-size:14px}
+ #sealBeat .runeInfo{font-size:12px}
+ #inkGame #actionsInk:has(#sealBeat){bottom:8px}
+}
+
 /* 初入墨境 */
 #inkGame .scroll{padding:clamp(18px,4vh,52px) clamp(18px,2.3vw,36px);width:clamp(330px,28vw,430px);max-width:94vw}
 #inkGame .scroll p{margin-bottom:2vh}
@@ -937,6 +1014,18 @@ input[type=range]::-moz-range-thumb{width:15px;height:15px;border-radius:50%;bac
 #inkGame .scroll em{display:inline-block;vertical-align:2px;color:#fff5d9;background:#a3432c;border-radius:3px;padding:1px 6px}
 #inkGame .scroll .chosen em{color:#53381b;background:#f3d49c}
 #lessonHUD{position:absolute;inset:0}
+#lessonSkills{position:absolute;left:50%;transform:translateX(-50%);top:73px;padding:5px 10px;border:1px solid #e7c99470;border-radius:5px;background:#102e30eb;color:#fff6df;text-align:center;max-width:48vw;white-space:nowrap}
+#lessonSkills .talentBar{justify-content:center}
+#lessonSkills .skillKeys,#lessonSkills .talentHint{display:none}
+#lessonSkills .skillKeys.urgent{display:inline}
+#lessonSkills .castSlot kbd{margin:0;color:#14423c;font-size:12px}
+#inkGame .lessonPaper:has(#lessonMap){width:min(900px,96vw)}
+#inkGame .lessonPaper #lessonMap{display:block;width:auto;height:min(50vh,66vw);max-width:100%;margin:auto}
+@media(max-width:760px),(max-height:570px){
+ #lessonSkills{top:68px;padding:3px 6px;max-width:54vw}
+ #lessonSkills .castSlot{padding:2px;gap:3px;font-size:11px}
+ #lessonSkills .skillKeys.urgent{display:none}
+}
 .lessonHead,.lessonCoach,#lessonToast{position:absolute;left:50%;transform:translateX(-50%);color:#fff6df}
 .lessonHead,.lessonSpeech,#lessonToast:not(:empty),#inkGame .lessonTools button{background:linear-gradient(105deg,#102e30f7,#19433fed);border:1px solid #e7c994a6;box-shadow:0 5px 18px #09222735}
 .lessonHead{top:16px;padding:7px 22px 9px;text-align:center;border-radius:6px;white-space:nowrap;min-width:204px}
@@ -971,6 +1060,28 @@ input[type=range]::-moz-range-thumb{width:15px;height:15px;border-radius:50%;bac
 .lessonList{display:grid;grid-template-columns:1fr 1fr}
 .lessonList small{display:block}
 #inkGame .lessonPaper button:focus-visible{outline:2px solid #a5462c;outline-offset:2px}
+#inkGame .paper.fieldPaper{width:min(580px,94vw)}
+#inkGame .fieldList{display:grid;gap:10px;margin:16px 0}
+#inkGame .fieldList button{display:grid;grid-template-columns:46px 1fr 24px;gap:15px;align-items:center;text-align:left;padding:15px 18px;margin:0;border:1px solid #b2a586;font:14px/1.6 var(--sans)}
+.fieldList button span:nth-child(2){display:grid;gap:3px}
+#inkGame .fieldList b{font:700 21px var(--serif);letter-spacing:.12em}
+#inkGame .fieldList small{font:15px/1.5 var(--sans);color:inherit}
+.fieldList i{font:24px var(--serif)}
+.fieldRole{background:#285850;color:#fff8e2;font:24px var(--serif);border:3px double #e9d7af;text-align:center;padding:7px 0}
+.fieldList button+button .fieldRole{background:#913f2d}
+#inkGame .fieldNote{font:14px/1.6 var(--sans);color:#605541}
+#fieldRoutes:not(:empty){display:flex;gap:10px;margin-top:7px}
+#inkGame #fieldRoutes button{pointer-events:auto;font:600 14px/1.5 var(--sans);padding:4px 14px;margin:0}
+#lessonHUD[data-mode=field] .lessonHead strong{font-variant-numeric:tabular-nums;letter-spacing:.04em}
+@media(max-width:540px),(max-height:580px){
+ #inkGame .fieldList button{padding:9px;grid-template-columns:37px 1fr 16px;gap:9px;font-size:12px}
+ #inkGame .fieldList small{font-size:13px}
+ #inkGame .fieldList b{font-size:18px}
+ #lessonHUD[data-mode=field] .lessonHead strong{font-size:13px}
+ #lessonHUD[data-mode=field] .lessonTitle{font-size:15px;letter-spacing:0}
+ #lessonHUD[data-mode=field] .lessonSpeech{line-height:1.45}
+ #lessonHUD[data-mode=field] #lessonText{font-size:14px}
+}
 #inkGame .talentList button{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;margin:6px 0;padding:12px}
 .talentList b{font-size:19px;white-space:nowrap}
 .talentList span{font:13px/1.6 var(--sans);opacity:.9}

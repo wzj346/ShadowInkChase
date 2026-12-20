@@ -1,5 +1,6 @@
 import * as T from 'three'
 import * as audio from './audio.js'
+import {dangerNear} from './vision.js'
 const poems=['星河倾落，万点流光。','天幕流锦，夜染青霓。','银汉无声，星海入梦。','金乌暂隐，天地失辉。','赤月临空，万山沉影。','云生千嶂，山隐浮烟。','雨霁初晴，长虹卧水。','万盏浮灯，寄愿长空。','白鹤衔云，振羽千山。','海上生明月，天涯共此时。']
 export function season(b,tell,settings=()=>({})){
  const sky=new T.Group();b.scene.add(sky)
@@ -39,8 +40,6 @@ export function season(b,tell,settings=()=>({})){
    }
    cloud.instanceMatrix.needsUpdate=true;if(cloud.instanceColor)cloud.instanceColor.needsUpdate=true
   }
-  // Same boolean and 35 m horizontal threshold as before. Nothing about
-  // direction, precise range or opponent identity leaves this scope.
-  audio.tension(s.ps.some(q=>q.h!==p.h&&!q.out&&Math.hypot(p.x-q.x,p.z-q.z)<35))
+  audio.tension(dangerNear(s,p))
  }
 }

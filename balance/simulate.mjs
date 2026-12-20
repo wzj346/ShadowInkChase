@@ -6,6 +6,7 @@ import {createHash} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
 import {act,active,create,dist,gifts,start,tick} from '../js/match.js'
+import {runeOpen} from '../js/rescue.js'
 import {crossings,nearest,nodes,route,v} from '../js/terrain.js'
 import {sea} from '../js/frontier.js'
 import {speedFor} from '../js/speed.js'
@@ -13,7 +14,7 @@ import {createRecorder} from '../js/balance-log.js'
 import {summarize} from './stats.mjs'
 
 const source=createHash('sha256')
-for(const path of ['match','terrain','frontier','speed','balance-log','balance-intel'].map(x=>'../js/'+x+'.js').concat('./simulate.mjs')){
+for(const path of ['match','rescue','terrain','frontier','speed','balance-log','balance-intel'].map(x=>'../js/'+x+'.js').concat('./simulate.mjs')){
  source.update(readFileSync(new URL(path,import.meta.url),'utf8').replaceAll('\r\n','\n'))
 }
 const build='sim-'+source.digest('hex').slice(0,12)
@@ -103,8 +104,13 @@ function assign(s,team,previous){
 function runnerInput(s,p,state,job,dt,runeSeconds){
  if(p.out)return
  if(p.seal){
+  // Poll on a fixed cadence. Never bank inputs between beats or answer a
+  // locked question again. Only the match clock can finish a beat.
   state.answer+=dt
-  if(state.answer>=runeSeconds){act(s,p,'rune',p.rune);state.answer-=runeSeconds}
+  if(state.answer+1e-8>=runeSeconds){
+   state.answer-=runeSeconds
+   if(runeOpen(p))act(s,p,'rune',{id:p.runeId,key:p.rune})
+  }
   return
  }
  state.answer=0
@@ -141,7 +147,7 @@ export function runMatch(seed,hunters,runners,{hard=false,step=.25,runeSeconds=.
   const team=s.ps.slice(0,runners),bots=s.ps.slice(runners)
   draft(team);draft(bots);start(s)
   const states=team.map(()=>({answer:0,key:0}))
-  const configId='s1-'+step+'-'+runeSeconds+'-'+(hard?'hard':'normal')+'-'+patrol
+  const configId='s2-'+step+'-'+runeSeconds+'-'+(hard?'hard':'normal')+'-'+patrol
   const recorder=createRecorder(s,{build,configId,matchId:[build,configId,hunters+'v'+runners,seed].join('-')})
   const frameLimit=Math.ceil((s.left+181)/step)
   let assigned=new Map(),signature='',regular=null,frames=0
@@ -180,6 +186,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  }})
  if(o.help){
   console.log('node balance/simulate.mjs [--seed 20261219] [--count 10] [--teams 1v2,1v3,2v4,3v3] [--step .25] [--rune-seconds .75] [--patrol auto|random|nearest] [--hard] [--jsonl]')
+  console.log('--rune-seconds sets how often a sealed runner checks for an open question. The host still scores at most one answer per beat.')
  }else{
   const seed=Number(o.seed),count=Number(o.count),teams=o.teams.split(',')
   if(!Number.isInteger(count)||count<1||!Number.isInteger(seed)||seed<0||seed+count-1>0xffffffff)throw new RangeError('Invalid seed range')

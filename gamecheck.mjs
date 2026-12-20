@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import puppeteer from 'puppeteer'
 import {pathToFileURL} from 'node:url'
 import {spawn} from 'node:child_process'
-import {mkdtempSync} from 'node:fs'
+import {existsSync,mkdtempSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 const dir=mkdtempSync(join(tmpdir(),'huimo-game-'))
@@ -11,9 +11,15 @@ const tour=process.argv.includes('--tour')
 const port=tour?18477:18476
 const local=tour||process.argv.includes('--multi')?spawn(process.execPath,['serve.mjs'],{env:{...process.env,PORT:port}}):null
 if(local)await new Promise((resolve,reject)=>{local.stdout.once("data",resolve);local.once("exit",()=>reject(new Error("Room server failed to start")));local.stderr.pipe(process.stderr)})
-const browser=await puppeteer.launch({headless:true,args:[...(process.getuid?.()===0?['--no-sandbox']:[]),'--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--disable-background-timer-throttling','--disable-renderer-backgrounding']}).catch(err=>{local?.kill();throw err})
+const chrome=process.platform==='win32'&&process.env.ProgramFiles&&join(process.env.ProgramFiles,'Google','Chrome','Application','chrome.exe')
+const browser=await puppeteer.launch({headless:true,executablePath:process.env.PUPPETEER_EXECUTABLE_PATH||(chrome&&existsSync(chrome)?chrome:undefined),
+ args:[...(process.getuid?.()===0?['--no-sandbox']:[]),'--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--disable-background-timer-throttling','--disable-renderer-backgrounding']}).catch(err=>{local?.kill();throw err})
 const errors=[]
 const wait=ms=>new Promise(r=>setTimeout(r,ms))
+const slot=(page,index,pattern)=>page.waitForFunction((i,pattern)=>{
+ const text=document.querySelectorAll('#actionsInk .castSlot')[i-1]?.innerText||''
+ return new RegExp(pattern).test(text.replace(/\s+/g,''))
+},{polling:80},index,pattern.source)
 async function page(){
  const p=await browser.newPage();await p.setViewport({width:900,height:640})
  p.setDefaultTimeout(65000)
@@ -73,7 +79,10 @@ try{
   await q.go('rolePractice')
   await q.waitForFunction(()=>document.querySelector('#actionsInk')?.innerText.includes('自动抓捕'))
   await q.waitForFunction(()=>document.querySelector('#callout')?.innerText.includes('抓到'),{polling:100})
-  console.log('automatic multiplayer capture PASS')
+  await slot(q,2,/听岚/)
+  await q.keyboard.press('r');await slot(q,2,/听岚\d+s/)
+  await q.go('free');await slot(q,2,/听岚就绪/)
+  console.log('multiplayer practice capture, R and cooldown toggle PASS')
   await q.go('finish');await p.go('finish');await q.waitForSelector('.inkCards');await q.go('gift:1')
  }else{
  await p.evaluate(()=>localStorage.inkOptions=JSON.stringify({bindings:{v:'y',b:'l'}}))
@@ -84,27 +93,39 @@ try{
  await p.go('bind:b');await p.keyboard.press('v')
  assert.equal(await p.evaluate(()=>JSON.parse(localStorage.inkOptions).bindings.b),'v')
  await p.go('back')
- await p.go('solo');await p.go('start');await p.go('rolePractice')
- await p.waitForFunction(()=>document.querySelector('#actionsInk')?.innerText.includes('自动抓捕'))
- await p.waitForFunction(()=>document.querySelector('#actionsInk')?.innerText.includes('自动抓捕 · 4 m'))
- const action=label=>p.waitForFunction(label=>document.querySelector('#actionsInk')?.innerText.includes(label),{},label)
- await p.go('gift:4');await action('短闪 10.0m')
- await p.keyboard.press('r');await action('回锚')
- await p.keyboard.press('q');await action('短闪 8.0m')
- await p.keyboard.press('r');await action('R 设锚')
- await p.keyboard.down('q');await p.waitForSelector('#scope',{visible:true})
- await p.waitForFunction(()=>document.querySelector('#scope').classList.contains('valid'))
- await p.keyboard.up('q');await p.waitForSelector('#scope',{hidden:true})
- await p.go('gift:3');await action('Q 遁影')
- await p.keyboard.down('q');await action('自动抓捕 · 3 m');await p.keyboard.up('q')
- await p.go('gift:0');await action('空格踏金')
- await p.keyboard.press('q');await action('弹射 26m/s')
- await p.go('gift:1');await p.waitForFunction(()=>!document.querySelector('#wind-tools').hidden)
- await action('风冲就绪');await p.keyboard.press('q');await action('风冲 2')
- console.log('space, anchor, shade, metal launch and wind rush PASS')
- await p.keyboard.press('f');await p.keyboard.down('Space')
- await p.waitForFunction(()=>document.querySelector('#actionsInk')?.innerText.includes('自动抓捕 · 6 m'))
- await p.keyboard.up('Space')
+ await p.go('solo');await p.go('start')
+ await slot(p,1,/短冲就绪/);await slot(p,2,/藏器/)
+ await p.go('gatePractice');await wait(450)
+ await p.screenshot({path:join(dir,'practice-gate.png')})
+ const callout=text=>p.waitForFunction(text=>document.querySelector('#callout')?.innerText.includes(text),{polling:40,timeout:15000},text)
+ await p.keyboard.down('w')
+ try{await callout('开启灵门')}catch(error){
+  console.log(await p.$eval('#board',el=>el.innerText))
+  await p.screenshot({path:join(dir,'practice-failure.png')})
+  throw error
+ }finally{await p.keyboard.up('w')}
+ await callout('金光接引')
+ await p.waitForFunction(()=>document.querySelector('#board')?.innerText.includes('撤离练习完成'))
+ assert.match(await p.$eval('#bar',el=>el.innerText),/练习/)
+ await p.go('town')
+ await slot(p,2,/藏器(茶罐|墨匣|灯笼)/)
+ await p.keyboard.press('r');await slot(p,2,/收回/)
+ await p.keyboard.press('r');await slot(p,2,/藏器\d+s/)
+ await p.go('rolePractice');await slot(p,2,/铃索/)
+ await p.go('gift:4');await slot(p,2,/移阵选驿点/)
+ await p.keyboard.press('q');await slot(p,1,/短闪\d(\.\d)?s/)
+ await p.keyboard.press('r');await p.go('relay:0')
+ await slot(p,2,/移阵6\ds/)
+ await p.go('free');await slot(p,2,/移阵选驿点/)
+ await p.go('free');await p.go('rolePractice')
+ await slot(p,2,/折径/)
+ await p.go('town');await p.go('gift:3');await slot(p,2,/纸替就绪/)
+ await p.keyboard.press('r');await slot(p,1,/疾影暂停/)
+ await p.keyboard.press('r');await slot(p,2,/纸替\d+s/)
+ await p.go('gift:1');await slot(p,1,/越障就绪/)
+ await p.keyboard.press('q');await slot(p,1,/越障[45]\.\ds/)
+ await p.screenshot({path:join(dir,'ink-practice.png')})
+ console.log('gate, disguise, relay, free cooldown, decoy and vault PASS')
  await p.go('finish')}
  await p.bringToFront();await p.waitForSelector('.inkCards');await p.go('gift:2');await wait(8500);console.log(await p.$eval('#inkGame',el=>el.innerText.slice(0,150)));await p.waitForFunction(()=>document.querySelector('#bar')?.innerText.includes('常规'))
  // On a guest this highlight can only appear after the host returns its state.
@@ -116,7 +137,24 @@ try{
  await runner.waitForSelector('[data-do="'+choice+'"].chosen')
  await runner.go('more')
  console.log(runner===p?'solo tracking PASS':'remote tracking round trip PASS')
- await p.waitForFunction(()=>!document.querySelector('#inkRadar').hidden&&document.querySelector('#inkRadar').getContext('2d').getImageData(0,0,360,360).data.some((a,i,d)=>i%4===0&&a===197&&d[i+1]===56&&d[i+2]===37),{polling:300})
+ if(runner!==p){
+  await runner.bringToFront()
+  for(const [key,slot] of [['r',2],['q',1]]){
+   await runner.keyboard.press(key)
+   await runner.waitForFunction(i=>{
+    const el=document.querySelectorAll('#actionsInk .castSlot')[i-1]
+    return el?.classList.contains('dim')&&/\ds/.test(el.innerText)
+   },{polling:100},slot)
+  }
+  await p.bringToFront()
+  console.log('remote talent and dash acknowledged by host PASS')
+ }
+ // The player arrow is permanent. The old unconditional enemy arrow must be gone.
+ await p.waitForFunction(()=>{
+  const c=document.querySelector('#inkRadar'),data=c.getContext('2d').getImageData(0,0,360,360).data
+  const contains=(r,g,b)=>data.some((a,i,d)=>i%4===0&&a===r&&d[i+1]===g&&d[i+2]===b)
+  return !c.hidden&&contains(16,79,131)&&!contains(197,56,37)
+ },{polling:300})
  await p.keyboard.press('n');await p.waitForFunction(()=>document.querySelector('#inkRadar').hidden)
  await p.keyboard.press('n');await p.waitForFunction(()=>!document.querySelector('#inkRadar').hidden)
  assert(!(await p.$eval('#board',el=>el.innerText)).includes('伪装'))

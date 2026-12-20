@@ -50,7 +50,7 @@ for(let trial=0;trial<1000;trial++){
   for(let t=0;t<65&&game.phase==='常规'&&dist(j,a)<1&&game.jobs.includes(j);t++)tick(game,.1)
  }
  assert.equal(game.phase,'撤离')
- const d=game.doors[0]
+ const d=game.doors[0].pads[trial%2]
  a.x=d.x;a.y=d.y;a.z=d.z
  for(let t=0;t<51;t++)tick(game,.1)
  assert.equal(game.win,'逃跑方')
@@ -61,6 +61,9 @@ console.log('PASS 1000 complete solo objective → exit → scores')
 // A standard match without scenery changes from ambient events.
 function fixture(){
  const s=launch(2)
+ // Synthetic geometry and legacy freeze/reveal items. Arena equivalents
+ // are tested on the actual island surfaces in talents.test.mjs.
+ s.arena=false
  s.ps.splice(3)
  const [a,b,h]=s.ps
  for(const p of s.ps)Object.assign(p,{ai:false,x:0,y:43,z:0,immune:0,sample:null})

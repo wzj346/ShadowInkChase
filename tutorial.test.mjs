@@ -3,6 +3,7 @@ import {test} from 'node:test'
 import {sea} from './js/frontier.js'
 import {act,dist,guided} from './js/match.js'
 import {advance,answer,chapters,checkpoint,feedback,recaps,story} from './js/tutorial.js'
+import {knownEnemies,sees} from './js/vision.js'
 import {readProgress} from './js/tutorial-ui.js'
 
 test('损坏、重复及过期的存档条目不会覆盖有效的教学进度',()=>{
@@ -10,18 +11,8 @@ test('损坏、重复及过期的存档条目不会覆盖有效的教学进度',
  for(const raw of ['null','truncated','{}','{"story":[1,-1],"done":42}'])assert.deepEqual(readProgress(raw),empty)
  const mixed=JSON.stringify({story:[5,0],drills:[[0,1],[3,2],[2,10]],done:['story/0/0','story/0/0','drill/4/2','drill/99/0']})
  assert.deepEqual(readProgress(mixed),{story:[5,0],drills:[[0,1]],done:['story/0/0','drill/4/2']})
-})
-
-test('定向弹射途中和空间锚点有效期内允许超过 55 米，墨印过期后恢复迷路保护',()=>{
- for(const chapter of [0,4]){
-  const c=checkpoint('drill',chapter,2)
-  c.b={actor:{floor:false,launch:chapter===0?{speed:32}:null,p:{x:0,y:0,z:0}},flock:{seal:{remaining:chapter===4?30:0}}}
-  c.p.x+=81
-  assert.equal(advance(c,.05),'playing')
-  c.b.flock.seal.remaining=0;c.b.actor.launch=null
-  c.b.actor.floor=true
-  assert.equal(advance(c,.05),'lost')
- }
+ const old={story:[2,3],done:['story/0/2','story/1/1','story/2/3','drill/4/1','story/4/0']}
+ assert.deepEqual(readProgress(null,JSON.stringify(old)),{story:[2,2],drills:[],done:['story/0/2','story/2/2']})
 })
 
 // Supply only the movement and camera samples normally read from the scene.
@@ -49,8 +40,8 @@ function hold(c,down){
  act(c.s,c.p,'use',down)
 }
 
-test('七章 17 步均可独立进入，走动、转向与跳跃由实际状态判定',()=>{
- assert.deepEqual(story.map(ch=>ch.length),[4,3,4,1,2,1,2])
+test('七章 15 步均可独立进入，走动、转向与跳跃由实际状态判定',()=>{
+ assert.deepEqual(story.map(ch=>ch.length),[4,2,3,1,2,1,2])
  assert.equal(chapters.length,story.length)
  assert.equal(recaps.length,story.length)
  const walk=start(0)
@@ -92,33 +83,28 @@ test('过桥落水与迷路会触发重试，重开不保留上次冲刺',()=>{
  assert.equal(run(bridge),'done')
 })
 
-test('御风需升够高度、在空中穿环、最后实际落地',()=>{
+test('御风必须实际落圈，破阵必须命中墨卫',()=>{
  const up=start(1)
- up.p.fly=up.b.actor.fly=true
- up.p.y=7.9
- assert.equal(run(up),'playing')
- up.p.y=8
- assert.equal(run(up),'done')
- const gate=start(1,1)
- move(gate)
- gate.p.fly=gate.b.actor.fly=false
- assert.equal(run(gate),'playing')
- gate.p.fly=gate.b.actor.fly=true
- assert.equal(run(gate),'done')
- const land=start(1,2)
- land.p.fly=land.b.actor.fly=false
- assert.equal(run(land),'playing')
- land.p.y=-4
- land.b.actor.floor=true
- assert.equal(run(land),'done')
+ move(up);assert.equal(run(up),'playing')
+ move(up,up.step.spawn)
+ act(up.s,up.p,'dash');assert.equal(run(up,.6),'playing')
+ assert(up.p.burst&&up.p.fly)
+ assert.equal(run(up,.65),'done')
+ const attack=start(1,1)
+ act(attack.s,attack.p,'talent')
+ assert.equal(run(attack,.3),'playing')
+ assert.equal(run(attack,.1),'done');assert.ok(attack.q.frozen)
 })
 
 test('切换小地图后拾墨，等待十分钟不换任务，远处按键与松手均不计时',()=>{
  const map=start(2)
  assert.equal(map.radar,false)
  map.radar=true
- assert.equal(run(map),'done')
- for(const index of [1,2]){
+ assert.equal(sees(map.s,map.p,map.s.ps[2]),false)
+ assert.equal(knownEnemies(map.s,map.p).length,1)
+ assert.equal(run(map,1.5),'done')
+ const index=1
+ {
   const c=start(2,index),job=c.s.jobs[0]
   if(index===1){
    assert.equal(run(c,601),'playing')
@@ -145,8 +131,8 @@ test('切换小地图后拾墨，等待十分钟不换任务，远处按键与�
  }
 })
 
-test('墨纹必须靠近，输错清零，按 1、3、2 得到第三份积分',()=>{
- const c=start(2,3)
+test('墨纹必须靠近，输错清零，按 1、3、2 得到第二份积分',()=>{
+ const c=start(2,2)
  assert.equal(answer(c,1),false)
  move(c)
  assert.equal(answer(c,1),true)
@@ -158,7 +144,7 @@ test('墨纹必须靠近，输错清零，按 1、3、2 得到第三份积分',(
  }
  assert.equal(answer(c,2),true)
  assert.equal(run(c),'done')
- assert.equal(c.s.green,30)
+ assert.equal(c.s.green,20)
  assert.equal(feedback(c)[0],1)
 })
 
@@ -179,25 +165,35 @@ test('墨卫会沿街追上落单者，重试后可以跑到灯下逃脱',()=>{
  assert.equal(run(fast),'done')
 })
 
-test('自救等待不会自动脱身，答错不扣次数，答对 12 次回到练习地点',()=>{
+test('多人局真实自救节拍、加时、重按、自动解封和协救速度',()=>{
+ assert.equal(run(start(4),60),'expired')
+ const wrong=start(4)
+ assert.equal(answer(wrong,1),false)
+ assert.equal(answer(wrong,2),undefined)
+ assert.equal(run(wrong,1.45),'playing')
+ assert.equal(wrong.p.runePenalty,2)
+ assert.equal(wrong.p.runes,0)
+ assert.equal(answer(wrong,1),undefined)
+ assert.equal(run(wrong,2),'playing')
+ assert.equal(wrong.p.runeLeft,1.5)
  const c=start(4)
- assert.equal(run(c,65),'playing')
- for(let i=0;i<11;i++){
+ for(let i=0;i<12;i++){
   assert.equal(answer(c,c.p.rune),true)
-  assert.equal(run(c),'playing')
+  assert.equal(answer(c,c.p.rune),undefined)
+  assert.equal(run(c,i===0?1.45:1.5),i===11?'done':'playing')
  }
- assert.equal(answer(c,c.p.rune%3+1),false)
- assert.equal(feedback(c)[0],11/12)
- assert.equal(answer(c,c.p.rune),true)
- assert.equal(run(c),'done')
+ assert(Math.abs(c.elapsed-18)<1e-6)
  assert.equal(c.p.seal,0)
  assert.equal(dist(c.p,c.step.spawn),0)
+ const helper=start(4,1)
+ move(helper);hold(helper,true)
+ assert.equal(run(helper,10),'done')
+ assert(helper.elapsed<c.elapsed)
 })
 
-test('同伴不会自行解封，救援松手损失三成进度，补足后计一次救人',()=>{
+test('协救松手损失三成进度，补足后计一次救人',()=>{
  const c=start(4,1)
- assert.equal(run(c,65),'playing')
- assert.ok(c.q.seal)
+ assert.equal(run(start(4,1),61),'expired')
  move(c)
  hold(c,true)
  assert.equal(run(c,5),'playing')
@@ -218,7 +214,7 @@ test('换边后在四米外不能抓捕，追近时自动封印对方并进入�
  c.p.x=c.q.x-4.1
  assert.equal(run(c),'playing')
  c.p.x=c.q.x-3.7
- assert.equal(run(c),'done')
+ assert.equal(advance(c,.025),'done')
  assert.deepEqual([c.p.hunts,c.p.cd,c.q.hits,c.s.red],[1,5,1,20])
  assert.ok(c.q.seal)
 })
@@ -233,6 +229,11 @@ test('补齐十分触发撤离，等待不超时，离开门区只扣一次三�
  assert.equal(last.s.phase,'撤离')
  assert.equal(feedback(last)[0],1)
  const c=start(6,1)
+ assert.equal(c.s.doors[0].pads.length,2)
+ const d=c.s.doors[0]
+ move(c,{...d.pads[0],x:d.x-1})
+ run(c,1);assert.equal(c.p.exit,0)
+ move(c,c.step.spawn)
  assert.equal(run(c,601),'playing')
  move(c)
  assert.equal(run(c,2),'playing')

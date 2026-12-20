@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>谁看见了谁 · 徽墨计划攻防推演</title>
+<style>
+*{box-sizing:border-box}
+:root{--paper:#f6f3e8;--ink:#193c39;--green:#156357;--red:#a9412a;--dim:#566a62;--border:#cecfc1;--song:"Songti SC","SimSun",serif}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.8 "Microsoft YaHei","PingFang SC",sans-serif}
+header,main,footer{width:min(1160px,92%);margin:auto}
+header,nav,.brand,.row,.tabs,.tool,.seal,.read,.zone,.legend,.matchup{display:flex;align-items:center;gap:12px}
+header,.row,.zone{justify-content:space-between}
+header{height:75px;border-bottom:1px solid var(--border)}
+nav{gap:28px}nav a,a{color:var(--green);text-decoration:none;font-size:15px}
+.brand{font:700 20px var(--song);letter-spacing:.16em}
+.seal{color:white;letter-spacing:0;font:700 22px var(--song);width:33px;height:34px;justify-content:center;background:var(--red);border:2px solid var(--paper);outline:1px solid var(--red);transform:rotate(-5deg)}
+h1,h2,h3,p{margin:0}h1,h2,h3{font-family:var(--song);line-height:1.32;letter-spacing:.04em}
+h1{font-size:clamp(33px,4.7vw,54px)}h2{font-size:clamp(27px,3.8vw,38px)}h3{font-size:25px}
+button,input{font:inherit;cursor:pointer;color:inherit;accent-color:var(--green);touch-action:manipulation}
+button{line-height:1.5;border:none;padding:8px 15px;background:transparent;font-weight:600;font-size:15px;border-radius:4px}
+a:hover,button:hover{color:var(--red)}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #c67137;outline-offset:3px}
+.tabs{background:#e8e8dc;gap:4px;border:1px solid var(--border);padding:4px;border-radius:7px;width:max-content;max-width:100%}
+.tabs [aria-pressed=true]{background:var(--green);color:white}
+.top{margin:33px 0 23px;align-items:end}
+.note,.caption,.legend,footer{font-size:14px;color:var(--dim)}
+.note{font-size:16px;margin-top:8px}
+.kicker{font-size:13px;letter-spacing:.13em;font-weight:700;color:var(--red);margin-bottom:5px}
+.board{display:grid;grid-template-columns:1.93fr 1fr;gap:3.5%;align-items:center}
+canvas,svg{display:block;width:100%;height:auto;border-radius:5px}
+.mapframe{background:#102b31;position:relative;border-radius:6px;overflow:hidden}
+#fog{touch-action:pan-y}
+.tool{gap:16px;background:#e4e7da;border-radius:5px;padding:12px 15px;margin-top:10px;font-size:15px}
+.tool input{min-width:30px;flex:1;width:100%;margin:0}
+output{min-width:4.6em;text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
+.step{padding:5px 11px;background:#faf8f0;border:1px solid var(--border);display:inline-block;white-space:nowrap}
+.legend{gap:14px;flex-wrap:wrap;margin-top:8px;font-size:13px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+i.dot{width:10px;height:10px;background:var(--c);border-radius:100%;display:inline-block}
+aside{padding:8px 0}
+aside .caption{margin:13px 0}
+.read{padding:12px 0;border-block:1px solid var(--border);margin:18px 0;flex-wrap:wrap}
+.read b{font-size:23px;color:var(--green);font-family:var(--song)}
+.read b.stale{color:var(--red)}
+.shortcut{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.shortcut button{font-size:14px;padding:6px 11px;border:1px solid #a8b5a7}
+.shortcut button[aria-pressed=true]{color:white;background:#245e56}
+.explain{background:#e5ebdf;padding:14px 18px;margin-top:20px;font-size:15px;border-left:3px solid #608e7c}
+.chapter{margin-top:52px;padding-top:25px;border-top:1px solid #b0beb0}
+.chapter .row{align-items:end;margin-bottom:21px}
+.schools{display:grid;grid-template-columns:repeat(5,1fr);margin:23px 0 0;border-block:1px solid var(--border)}
+.schools button{display:flex;align-items:center;justify-content:center;gap:10px;padding:15px 0;font:700 20px var(--song);border-radius:0;position:relative}
+.schools button+button{border-left:1px solid var(--border)}
+.schools [aria-pressed=true]{background:#e4e9dd;box-shadow:inset 0 -3px var(--green)}
+.glyph{display:grid;place-items:center;width:34px;height:34px;color:var(--c);border:1px solid var(--c);border-radius:50%;font:700 18px var(--song)}
+#mobility{margin:16px 0;color:var(--dim);font-size:15px}
+.matchup{display:grid;grid-template-columns:1fr 1fr;gap:22px;align-items:stretch}
+article{border:1px solid var(--border);padding:24px;border-radius:4px;position:relative;overflow:hidden;background:#faf8ef;border-top:3px solid var(--c)}
+article .kicker,article b{color:var(--c)}
+article .caption{margin:8px 0 13px;color:var(--c);font-variant-numeric:tabular-nums}
+article p+p{margin-top:12px}
+article .break{border-top:1px solid var(--border);padding-top:12px}
+article h3{font-size:31px}
+#gate{background:#163f40}
+#gateText{margin-bottom:12px}
+#modeHint{font-size:14px;color:var(--dim);margin-top:12px}
+.zone{flex-wrap:wrap;border-bottom:1px solid var(--border);padding:13px 0;font-size:14px}
+.zone b{font-size:17px;color:var(--red)}
+.caption{line-height:1.72}
+details{margin:18px 0 0;border-block:1px solid var(--border);padding:13px 0}
+summary{cursor:pointer;color:var(--green);font-weight:bold}details p{margin:10px 0;font-size:15px}
+footer{border-top:1px solid var(--border);margin:40px auto 20px;padding:16px 0}
+@media(max-width:950px){
+ .board{grid-template-columns:1.55fr 1fr;gap:3%}
+ button{font-size:14px;padding:7px 10px}
+ .shortcut button{font-size:13px;padding:5px 7px}
+ aside{font-size:15px}article{padding:16px}.tool{gap:8px}
+ .top,.chapter .row{align-items:start;flex-direction:column}
+}
+@media(max-width:760px){
+ header{height:57px}nav{gap:14px}nav a{font-size:13px}.brand{font-size:16px;letter-spacing:.06em}.seal{width:26px;height:27px;font-size:18px}
+ .board,.matchup{grid-template-columns:minmax(0,1fr);gap:16px}
+ .top{margin:20px 0 12px;gap:16px}.note{font-size:14px}.tool{padding:9px 10px;font-size:14px}
+ .chapter{margin-top:33px;padding-top:18px}.chapter .row{margin-bottom:14px}
+ .schools button{flex-direction:column;font-size:17px;padding:10px 2px;gap:6px}.glyph{width:29px;height:29px;font-size:16px}
+ aside{padding:0}.read{margin:10px 0}.legend{gap:4px 12px}.matchup article{font-size:15px}
+ footer.row{flex-wrap:wrap}.explain{margin-top:15px;font-size:14px}
+ .tabs{width:100%}.tabs button{flex:auto;padding:8px 4px}
+}
+@media(max-width:390px){.brand{gap:7px}nav{gap:8px}.step{padding:4px 6px}.legend{font-size:12px}.brand{font-size:14px}.tabs button{font-size:13px}}
+</style></head>
+<body>
+<header><div class="brand"><span class="seal" aria-hidden="true">徽</span>徽墨计划</div>
+<nav><a href="#vision">视野</a><a href="#roles">天赋</a><a href="#doors">守门</a></nav></header>
+<main>
+<section id="vision">
+<div class="row top"><div><div class="kicker">攻防推演　/　第二版设计稿　·　尚未实装</div><h1>谁看见了谁？</h1>
+<p class="note">拖动时间，观察同一名对手经过两名队友的视野，再绕到墙后。</p></div>
+<div class="tabs" id="views" role="group" aria-label="地图视角"><button>仅看自己</button><button>团队共享</button><button>复盘全图</button></div></div>
+<div class="board">
+<div><div class="mapframe">
+<svg id="fog" viewBox="0 0 840 500" role="img" aria-label="两人共享视野示意，视野被两段墙壁裁切">
+<defs>
+ <linearGradient id="ground" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#214447"/><stop offset="1" stop-color="#153238"/></linearGradient>
+ <pattern id="lines" width="50" height="50" patternUnits="userSpaceOnUse"><path fill="none" d="M50 0H0V50" stroke="#c8dbb6" stroke-width="1" opacity=".12"/></pattern>
+ <pattern id="river" width="55" height="17" patternUnits="userSpaceOnUse"><path d="M1 8q13 -8 27 0t27 0" stroke="#97cdc9" stroke-width="1" fill="none" opacity=".32"/></pattern>
+ <path id="water" d="M320 -25Q462 99 436 232T476 510H352Q299 361 336 224T216 -25Z"/>
+ <g id="tree"><ellipse cx="3" cy="5" rx="11" ry="8" fill="#0a292e"/><path d="M0 -17L-10 3 -6 2 -14 13 0 9 14 13 6 2 10 3Z" fill="#305853" stroke="#728770" stroke-width="1.1"/><path d="M-6 2L0 -1 6 2M0 -15V10" stroke="#91a58d" fill="none" stroke-width="1.2"/></g>
+ <g id="house"><rect x="-25" y="-15" width="56" height="40" fill="#112e36"/><path d="M-27 -19H27V19H-27Z" fill="#495f56" stroke="#b9b191"/><path d="M-28 -20L-18 0H18L28 -20M-28 20L-18 0M18 0L28 20" fill="none" stroke="#b9b191" stroke-width="2"/></g>
+ <g id="wall"><path d="M-3 3H20V231H-3Z" fill="#0d2932"/><rect width="14" height="225" fill="#dec399" stroke="#f7e3b6" stroke-width="2"/><path d="M2 7H12M2 218H12M2 52H12M2 115H12M2 177H12" stroke="#76573d" stroke-width="3"/></g>
+ <g id="actor"><path d="M-15 3C-15 -17 10 -21 15 -3S-12 17 -15 3Z" stroke="#fff9e8" stroke-width="2.4"/><g fill="#fff7e7"><ellipse cx="-4" cy="-2" rx="1.6" ry="3"/><ellipse cx="4" cy="-2" rx="1.6" ry="3"/></g></g>
+</defs>
+<rect width="840" height="500" fill="url(#ground)"/>
+<use href="#water" fill="#122f3c"/><use href="#water" fill="url(#river)"/>
+<path d="M-22 156Q126 63 184 142T292 325L492 325Q595 316 650 412T860 433M199 528Q276 394 250 281M530 325Q559 163 480 -22M704 -19Q764 99 750 224" stroke="#a5a174" stroke-width="24" opacity=".19" fill="none"/>
+<path d="M314 308H461V342H314Z" fill="#786b54" stroke="#b3a07a" stroke-width="2"/><path d="M321 324H459" fill="none" stroke="#332e2c" stroke-dasharray="2 9" stroke-width="30" opacity=".5"/>
+<g id="decor"></g><rect width="840" height="500" fill="url(#lines)"/>
+<g id="sight"></g><g id="walls"></g>
+<path id="route" d="" fill="none" stroke="#ffdba0" stroke-width="3" stroke-dasharray="5 6"/>
+<g font-size="20" fill="#e8e3c9" text-anchor="middle" stroke="#123036" stroke-width="5" paint-order="stroke" font-family="SimSun,serif"><text x="114" y="115">茶摊</text><text x="389" y="381">石桥</text><text x="575" y="113">小院</text></g>
+<g id="people"></g>
+<g transform="translate(797 37)" fill="#d9dbc2"><path d="M0 -21L8 2L0 -3L-8 2Z"/><text y="23" font-size="17" text-anchor="middle">北</text></g>
+<path d="M27 467V474H127V467" stroke="#d4dbc8" stroke-width="2" fill="none"/><text x="77" y="459" font-size="17" fill="#d4dbc8" text-anchor="middle">20 米</text>
+</svg></div>
+<div class="tool"><button class="step" id="prev" aria-label="前半秒">− 0.5</button><input type="range" min="0" max="9" step=".1" id="time" aria-label="经过时间" value="4"><button class="step" id="next" aria-label="后半秒">+ 0.5</button><output id="now" for="time"></output></div>
+<div class="legend"><span><i class="dot" style="--c:#208762"></i>本人视野</span><span><i class="dot" style="--c:#38748b"></i>队友视野</span><span><i class="dot" style="--c:#ae3b26"></i>敌人实点</span><span>◎ 最后目击</span></div>
+</div>
+<aside>
+<div class="kicker">个人半径 40 米　/　墙壁遮挡</div><h3 id="visionTitle"></h3>
+<div class="read" aria-live="polite"><b id="state"></b><span id="source"></span></div>
+<p id="visionText"></p>
+<div class="shortcut" id="moments" role="group" aria-label="关键时刻"><button>初见</button><button>重叠</button><button>接力</button><button>丢失</button><button>消失</button></div>
+<p class="caption">试试在「接力」切换个人与共享视角。复盘全图仅供设计比较。图中两堵米色墙参与遮挡，树屋是地标插图。</p>
+</aside></div>
+<div class="explain"><b>小地图共享情报，场景仍按本人视线显示。</b> 队友在墙后发现敌人，我可以绕过去堵路，却不能隔墙看见轮廓或获得追逐加速。两人分开能照亮更多路线，也更难及时救援。</div>
+</section>
+<section class="chapter" id="roles">
+<div class="kicker">五系十招　/　每人一项短距离移动与一项阵营技能</div>
+<h2>选一系，看看双方在争什么</h2><p class="note">同一系的两张卡分别属于两个阵营。实战可自由搭配，双方无需镜像选角。</p>
+<div id="schools" class="schools" role="group" aria-label="天赋选择"></div>
+<div id="mobility"></div><div id="cards" class="matchup" aria-live="polite"></div>
+<div class="explain" id="rule"></div>
+</section>
+<section class="chapter" id="doors">
+<div class="row"><div><div class="kicker">灵门　/　俯视几何对照</div><h2>能守住一边，能守住两边吗？</h2></div>
+<div class="tabs" id="plans" role="group" aria-label="灵门布局"><button>现行圆区</button><button>窄口单门</button><button>正面双印</button></div></div>
+<div class="board">
+<div>
+<svg id="gate" viewBox="0 0 720 400" role="img" aria-label="灵门与抓捕范围俯视对照"></svg>
+<div class="tool"><label for="guard">守方横移</label><input id="guard" type="range" min="-10" max="10" value="-8" step=".25"><output id="pos" for="guard"></output></div>
+<div class="legend"><span><i class="dot" style="--c:#ae3b26"></i>地面 4 米抓圈</span><span><i class="dot" style="--c:#bb8a2b"></i>合法开门区</span><span>仅计算同层、静止站位</span></div>
+</div>
+<aside>
+<h3 id="gateText"></h3><p id="gateIntro"></p>
+<div class="zone"><span>可抓到的开门区域</span><b id="caught"></b></div>
+<div class="shortcut" id="locations" role="group" aria-label="守方位置"><button>守左边</button><button>站中间</button><button>守右边</button></div>
+<p id="modeHint"></p>
+</aside></div>
+<div class="explain"><b>位置和时间要一起看。</b> 先开门 3 秒，再进入可自由移动的 2 秒接引。自动抓人的冷却也恰好是 5 秒。对照测试中，两名逃者同时到达旧门。纸替若耗掉抓方整段冷却，两人就能当面走掉。所以抓假身只给 0.4 秒辨认动作。</div>
+<details><summary>如果三名抓方各守一门，怎么办？</summary><p>先用相同门数测试门形。若仍能站住不动封死所有路线，再试 3 对 3 的第四门。初始开三门，抓方领先时剩 75 秒开放候补门，其余情况剩 120 秒开放，双方提前 12 秒知道地点。1 抓 3 逃保留原有两门或三门。</p>
+<p>离线几何初筛发现，45 个陆地候选点均可在平台边缘找到朝向岛心的候选门墙。视线、造型、行走与守门胜率仍需实测。图中百分比按平面面积采样，不代表胜率。</p></details>
+</section></main>
+<footer class="row"><span>徽墨计划 · 设计推演　/　基于 c7d4c45　·　未接入游戏</span><a href="#vision">回到视野 ↑</a></footer>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const kit=[
+ [
+  "御金",
+  "短冲",
+  "朝准星方向弹射 0.4 秒，26 米/秒，4 秒恢复。",
+  "金",
+  [
+   "藏器",
+   "让追手错过你",
+   "0.7 秒变化 · 维持 9 秒 · 冷却 34 秒",
+   "站在合适的空位，变成与当地摆设相同的茶罐、墨匣或小灯。静止时不生成新墨迹，移动或交互立即现形。",
+   "断视线后藏进茶摊。对方若折返检查，提早解除，留短冲走另一边。",
+   "沿旧墨迹扫过可疑道具。贴近后照常自动抓，尾端墨纹每 3 秒泛一次光。"
+  ],
+  [
+   "铃索",
+   "决定哪条路值得守",
+   "布设 1.2 秒 · 2 条上限 · 每 26 秒补 1 条",
+   "在地面横拉一条 6 米长的金线。触发时全队只看见线头闪烁 2 秒，踩线者定身 0.55 秒。",
+   "横放在桥口之后，自己守能赶到的转角。放得远就当报警器用。",
+   "看见线头可绕行、越过或花 1.2 秒拆除。拆除只有断线声，不报敌人位置。"
+  ]
+ ],
+ [
+  "御风",
+  "越障",
+  "起飞 1.2 秒，水平最多 20 米/秒，升高至多 6 米，落地后 6 秒恢复。",
+  "风",
+  [
+   "破阵",
+   "替队友抢半步",
+   "前摇 0.35 秒 · 射程 14 米 · 冷却 32 秒",
+   "发出一道宽 2.4 米的直线风压，首名命中的抓方眩晕 0.8 秒，期间不能移动、施法或自动抓。",
+   "等抓方冲向正在解封的队友，侧面出手。近身已进抓圈再抬手通常太迟。",
+   "听见尖啸，看见地面的风线就横移或躲到墙后。骗空后有一段安全追击时间。"
+  ],
+  [
+   "听岚",
+   "判断哪条路刚有人走",
+   "听风 0.6 秒 · 扇形 100° / 60 米 · 冷却 24 秒",
+   "朝一个方向听过去 3 秒的冲刺、落地与施法声。返回最多两处半径 8 米的旧声源，持续 2 秒，不给人名。",
+   "追到岔口时对准一边。另一边没有声音，也可能是有人刻意放慢。",
+   "步行绕开，或者派分身沿大路冲刺。听风听得到假脚步，也会被完整隔层挡住。"
+  ]
+ ],
+ [
+  "御水",
+  "穿流",
+  "持续 0.48 秒，地面 22 米/秒，3 秒恢复。保留快速游泳，不叠加强化。",
+  "水",
+  [
+   "牵莲",
+   "决定谁先脱困",
+   "救援距离 18 米 · 引导 1.5 秒 · 冷却 32 秒",
+   "视线内接通被封队友，首封代按 4 键，二封代按 6 键，至少留最后一键。也可对脚下施放，铺一段抹去新墨迹的水路。",
+   "队友正自救就远程补键。对方守得太紧，可以先铺水路，替接近的队友遮住脚印。",
+   "观察水线来源，挡住视线或逼施法者移动。水路不藏人，留在视野里依然会被看见。"
+  ],
+  [
+   "回潮",
+   "把对手拉离掩体",
+   "前摇 0.45 秒 · 射程 16 米 · 冷却 24 秒",
+   "沿 2 米宽水线把首个目标朝自己牵引最多 4 米。不能拉穿墙、拉下崖或拉到距自己不足 6 米的位置。",
+   "预判对方要踩的印台，瞄准他准备停步的那一刻。命中后还得自己跟进。",
+   "侧移越出水线，或靠墙切断牵引。只有真的离开有效区才损失开门进度。"
+  ]
+ ],
+ [
+  "遁影",
+  "疾影",
+  "沿可行走表面疾行 0.75 秒，28 米/秒，5 秒恢复。保留翻桥，不开放跨空影跃。",
+  "影",
+  [
+   "纸替",
+   "让对方追错人",
+   "分身 8 秒 · 离本体最多 50 米 · 冷却 38 秒",
+   "留下可被抓的本体，玩家改为操控纸替。纸替能跑、跳、留痕和侦察。被抓、取消、超距或到时，控制权回到原处。",
+   "把本体藏在遮挡后，让纸替跑向守门人。看到对方走远就收回，自己去另一侧。",
+   "别追着一个目标跑到底。纸替不能开门或救人，回头搜起点可能直接抓到真身。"
+  ],
+  [
+   "藏锋",
+   "让对方误判你已离开",
+   "准备 0.6 秒 · 持续 6 秒 · 冷却 32 秒",
+   "放出一条沿原方向延伸的假墨迹，自己慢走且不留新迹，压低接近警告。身体仍可被看见。",
+   "在岔路处让墨迹继续向前，自己折回拦下一名来救援的人。",
+   "让队友看住另一侧。发现本体就能共享红点。解除时有 0.6 秒破影声和禁抓时间。"
+  ]
+ ],
+ [
+  "空间",
+  "短闪",
+  "沿合法方向闪 8 米，6 秒恢复。抓方落地后 0.5 秒禁抓，逃方没有额外保护。",
+  "空",
+  [
+   "折径",
+   "把一条捷径留给谁",
+   "跨度 28 米 · 持续 8 秒 · 冷却 42 秒",
+   "在两个可见、安全的落脚点之间开一道单向折径。总共允许两次通行，敌我都能用。",
+   "让携宝者用完两次名额单独过桥。也可以先送一名普通队友，再决定第二次留给谁。",
+   "看清出口再跟。也可以抢用第二次通行，把开路的人留在原地。"
+  ],
+  [
+   "移阵",
+   "提前换防，赌下一处目标",
+   "起手锁 25 秒 · 读条 2.2 秒 · 冷却 65 秒",
+   "选择公开驿点转场。两端预警，落地后 1 秒不能抓。无法直达敌人、报警位置、开门位或封印。",
+   "等两条不同的线索指向同一侧再交。赶到时若已经接引，通常太晚。",
+   "用假动静诱使他离开。看见驿点亮起就从另一条路转移，原来的防区会空出来。"
+  ]
+ ]
+];
+const palette=['#865a20','#19735b','#246489','#6a497e','#9d4933'];
+function select(id,n){[...$(id).children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===n)))}
+function bind(id,fn){[...$(id).children].forEach((b,i)=>b.onclick=()=>fn(i))}
+function actor(x,y,c,txt){
+ return '<g transform="translate('+x+' '+y+')"><use href="#actor" fill="'+c+'"/><text text-anchor="middle" y="-27" font-weight="bold" font-size="21" fill="#fffade" stroke="#17393a" stroke-width="5" paint-order="stroke">'+txt+'</text></g>';
+}
+const walls=[[64,15,66.8,60],[134,33,136.8,78]];
+const own=[38,53],ally=[103,52];
+const path=[[31,32],[52,56],[70,67],[86,64],[109,64],[127,73],[140,85],[151,77],[141,64],[140,48]];
+const point=t=>{
+ const i=Math.min(8,Math.floor(t)),a=path[i],b=path[i+1];
+ return [a[0]+(b[0]-a[0])*(t-i),a[1]+(b[1]-a[1])*(t-i)];
+};
+$('decor').innerHTML=[[10,30],[24,34],[8,17],[12,41],[86,13],[89,8],[90,16],[142,51],[157,78],[53,87],[37,82],[21,87],[112,87],[110,93],[119,90],[144,18],[37,16],[93,95]].map(([x,y])=>'<use href="#tree" x="'+x*5+'" y="'+y*5+'"/>').join('')+
+ [[17,12],[28,12],[117,14],[106,14],[45,90],[153,42]].map(([x,y])=>'<use href="#house" x="'+x*5+'" y="'+y*5+'"/>').join('');
+$('walls').innerHTML=walls.map(([x,y])=>'<use href="#wall" x="'+x*5+'" y="'+y*5+'"/>').join('');
+$('route').setAttribute('d','M'+path.map(([x,y])=>x*5+','+y*5).join('L'));
+function limit(p,dx,dy){
+ let far=40;
+ for(const w of walls){
+  const tx=(w[0]-p[0])/(dx||1e-10),ux=(w[2]-p[0])/(dx||1e-10);
+  const ty=(w[1]-p[1])/(dy||1e-10),uy=(w[3]-p[1])/(dy||1e-10);
+  const a=Math.max(0,Math.min(tx,ux),Math.min(ty,uy));
+  const b=Math.min(Math.max(tx,ux),Math.max(ty,uy));
+  if(a<=b)far=Math.min(far,a);
+ }
+ return far;
+}
+function lit(p,q){
+ const x=q[0]-p[0],y=q[1]-p[1],d=Math.hypot(x,y);
+ return !d||d<=limit(p,x/d,y/d)+1e-7;
+}
+function field(p,c){
+ let points=[];
+ for(let i=0;i<720;i++){
+  const x=Math.cos(i*Math.PI/360),y=Math.sin(i*Math.PI/360),d=limit(p,x,y);
+  points.push(((p[0]+x*d)*5).toFixed(1)+','+((p[1]+y*d)*5).toFixed(1));
+ }
+ return '<polygon fill="'+c+'" fill-opacity=".28" stroke="'+c+'" stroke-width="2" stroke-dasharray="6 5" points="'+points.join(' ')+'"/>';
+}
+const ownShape=field(own,'#8aebaa'),allyShape=field(ally,'#7ecfea');
+let view=1;
+const moments=[0,2,4,6,9];
+function vision(){
+ const t=Number($('time').value),q=point(t),mine=lit(own,q),theirs=view!==0&&lit(ally,q);
+ select('views',view);select('moments',moments.indexOf(t));
+ $('now').textContent=t.toFixed(1)+' 秒';
+ $('route').style.display=view===2?'':'none';
+ $('sight').innerHTML=(view?'<defs><mask id="separate" maskUnits="userSpaceOnUse" x="0" y="0" width="840" height="500"><rect width="840" height="500" fill="white"/>'+ownShape.replaceAll('#8aebaa','#000').replace('opacity=".28"','opacity="1"')+'</mask></defs><g mask="url(#separate)">'+allyShape+'</g>':'')+ownShape;
+ const icon=(p,c,label)=>actor(p[0]*5,p[1]*5,c,label);
+ let a=icon(own,'#12553c','我')+icon(ally,'#23598b','队友');
+ let age=0,last;
+ // Reconstruct history from the route, including when rewinding the slider.
+ if(!mine&&!theirs){
+  for(let s=1;s<200&&s<=Math.round(t*100);s++){
+   const k=point((Math.round(t*100)-s)/100);
+   if(lit(own,k)||(view!==0&&lit(ally,k))){age=s/100;last=k;break}
+  }
+ }
+ if(mine||theirs||view===2)a+=icon(q,'#b53d29',mine||theirs?'对手':'实际位置');
+ if(last){
+  a+='<g transform="translate('+last[0]*5+' '+last[1]*5+')" opacity="'+(1-age*.4)+'"><circle r="16" stroke="#ffb16f" stroke-dasharray="6 3" stroke-width="4" fill="none"/><circle r="8" fill="none" stroke="#fff4c4" stroke-width="1.5"/></g>';
+ }
+ $('people').innerHTML=a;
+ $('state').className=mine||theirs?'':'stale';
+ $('state').textContent=mine||theirs?'实时可见':last?'最后目击':'已失去位置';
+ $('source').textContent=mine&&theirs?'两人同时看见':mine?'本人目击':theirs?'仅队友目击':last?'还剩 '+(2-age).toFixed(1)+' 秒':'无有效情报';
+ $('visionTitle').textContent=['只有我自己看得见的范围','队友也能替我看住岔口','复盘可见真实路线'][view];
+ $('visionText').textContent=view===2?'金色虚线是对手的完整路线，文字状态按共享地图计算。对局中不会展示暗处路线。':
+ mine&&theirs?'两块视野重叠，只报一个敌点。只要还有一人保持目击，实点就会继续移动。':
+ mine?'对手在你的视野里。你能直接看见对手，开启共享时，同伴在地图上也能看到这个点。':
+ theirs?'你已经看不见对手。队友仍能看见，所以地图继续更新。现场没有穿墙轮廓，追逐加速也不会传给你。':
+ last?'最后的观察者丢失目标。空心环停在最后看见的位置，2 秒后消失。对手此时可以折返。':
+ view&&t>=8?'即使走回 40 米之内，隔墙也不会重新亮点。切到「复盘全图」，看看对手去了哪里。':
+ '当前地图没有有效目击，对手已经消失。可以去查看旧墨迹或等队友绕到另一侧。';
+}
+function seek(t){$('time').value=t;vision()}
+bind('views',i=>{view=i;vision()});bind('moments',i=>seek(moments[i]));
+$('prev').onclick=()=>seek(+$('time').value-.5);$('next').onclick=()=>seek(+$('time').value+.5);$('time').oninput=vision;
+vision();
+
+const rules=[
+ '藏器只允许在已验收的空位变化，脚底与身体碰撞保持原样，解除时也不推人。铃索遇到纸替会报警并消耗掉，不能揭示真身。',
+ '0.8 秒足够逃者跑出 12.8 米。正常追逐时双方速度只差 3.2 米/秒，抓方需要约 4 秒才追得回来。中控后 6 秒内不会再被连续定身、眩晕或牵引。',
+ '远救每次封印限收一次，最后一键仍需队友自己按。没有可救的人时可铺一条 12 米长、3 米宽的水路，维持 4 秒。铺路和救援共用冷却。',
+ '每人只有一个视野来源。操控纸替时，本体不再开图，纸替贡献 24 米视野。本体仍能被发现和抓获。抓住纸替只花 0.4 秒辨认，不计分。',
+ '移阵先由空间抓方独占，落点离手印至少 32 米，离封印至少 20 米。撤离阶段最后 60 秒停用。折径的出入口必须互相可见，不能穿过门墙。'
+];
+$('schools').innerHTML=kit.map((a,i)=>'<button><span aria-hidden="true" class="glyph" style="--c:'+palette[i]+'">'+a[3]+'</span>'+a[0]+'</button>').join('');
+function school(n){
+ select('schools',n);
+ const k=kit[n];
+ $('mobility').innerHTML='<b>共同移动 · '+k[1]+'</b>　'+k[2];
+ $('cards').innerHTML=k.slice(4).map(([name,tag,stats,desc,play,counter],i)=>
+  '<article style="--c:'+(i?'#a9412a':'#156357')+'"><div class="kicker">'+(i?'抓方':'逃方')+'　/　'+tag+'</div><h3>'+name+'</h3><p class="caption">'+stats+'</p><p>'+desc+'</p><p><b>用法</b>　'+play+'</p><p class="break"><b>如何反制</b>　'+counter+'</p></article>').join('');
+ $('rule').innerHTML='<b>限制与取舍</b>　'+rules[n];
+}
+bind('schools',school);school(3);
+
+let plan=2;
+const widths=[4,2,8];
+function placement(i){$('guard').value=(i-1)*widths[plan];gate()}
+function layout(i){plan=i;select('plans',i);placement(i===2?0:1)}
+const labels=[
+ ['从哪边进都算','以半径 6 米的圆区作现行对照。守在正中也够不到最外圈，逃方可以从背后切入。','这里固定使用 4 米抓圈。高度、增益和移动都会改变实战结果。'],
+ ['站在中间就能全守住','把唯一的操作区缩成 6 × 4 米。中心到最远的角只有 3.61 米，守方站着就能抓到四个角。','入口方向明确，但单人撤离没有选边的余地。'],
+ ['同一面墙，两处能开','任选一侧手印就能独自开门。两印相距 16 米，中间的屏风让守方需要选边。试试把守方移到中间。','中间站位在屏风前端。静止守一侧能盖住一枚印，主动绕路仍能赶去打断另一侧。']
+];
+const X=u=>360+18*u,Y=w=>80+18*w;
+function label(x,y,s,size=20,color='#f7eace'){
+ return '<text x="'+x+'" y="'+y+'" text-anchor="middle" fill="'+color+'" font-size="'+size+'" font-weight="600" stroke="#163b3c" stroke-width="6" paint-order="stroke">'+s+'</text>';
+}
+function arrow(x,y,a,b){
+ return '<path d="M'+x+' '+y+'L'+a+' '+b+'" fill="none" stroke="#9bdccb" stroke-width="3" marker-end="url(#tip)"/>';
+}
+function circle(x,y,r,fill,stroke){return '<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="3"/>'}
+function gate(){
+ const u=+$('guard').value,w=plan===0?5:plan===1?2:2+6.6*Math.max(0,Math.min(1,(2-Math.abs(u))/1.5));
+ const x=X(u),y=Y(w);
+ select('locations',[-widths[plan],0,widths[plan]].indexOf(u));
+ $('pos').textContent=u===0?'正中':(u<0?'左 ':'右 ')+Math.abs(u)+' 米';
+ const [title,intro,hint]=labels[plan];
+ $('gateText').textContent=title;$('gateIntro').textContent=intro;$('modeHint').textContent=hint;
+ let s='<defs><marker id="tip" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto"><path d="M0 0L5 2.5L0 5Z" fill="#9bdccb"/></marker><pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M0 36V0H36" fill="none" stroke="#afd9ca" stroke-opacity=".17"/></pattern></defs><rect width="720" height="400" fill="url(#grid)"/>';
+ let padNames=''; const gold='#f4d27a',tint='#d8a62570';
+ if(!plan){
+  s+=circle(360,Y(5),108,tint,gold);
+  for(let i=0;i<8;i++){
+   const a=i*Math.PI/4,dx=Math.cos(a),dy=Math.sin(a);
+   s+=arrow(360+162*dx,Y(5)+157*dy,360+117*dx,Y(5)+117*dy);
+  }
+  s+=label(360,376,'四周均可入圈');
+ }else{
+  s+='<rect width="720" height="80" fill="#112f35"/>'+label(360,45,'墙背 · 无效',19,'#c6d5ce');
+  if(plan===1){
+   s+='<rect x="306" y="80" width="108" height="72" fill="'+tint+'" stroke="'+gold+'" stroke-width="3"/>';
+   s+=arrow(360,309,360,200)+label(360,354,'正面开门 · 仅一处')+label(500,154,'6 × 4 米',19);
+  }else{
+   for(const sign of [-1,1]){
+    const px=X(sign*8);
+    s+=circle(px,Y(2),27,tint,gold)+arrow(px+sign*75,309,px+sign*12,207);
+    padNames+=label(px,191,sign<0?'左印':'右印');
+   }
+   s+=label(360,361,'正面开门 · 任选一印');
+  }
+ }
+ // A 4 m disk cannot reach either end of the back wall from a slot.
+ // Truncate rays at the back wall and the screen in the same local frame.
+ let pts=[];
+ for(let i=0;i<360;i++){
+  const a=i*Math.PI/180,dx=Math.cos(a),dy=Math.sin(a);
+  let r=4;
+  if(plan&&dy<0)r=Math.min(r,-w/dy);
+  if(plan===2&&dx*u<0&&w-u*dy/dx<=8)r=Math.min(r,-u/dx);
+  pts.push((x+18*dx*r).toFixed(2)+','+(y+18*dy*r).toFixed(2));
+ }
+ s+='<polygon points="'+pts.join(' ')+'" fill="#ff795846" stroke="#ff9778" stroke-dasharray="6 4" stroke-width="2.6"/>';
+ if(plan){
+  s+='<path d="M162 75H558'+(plan===2?'M360 75V224':'')+'" stroke="#e0c59c" stroke-width="10"/><path d="M162 75H558" stroke="#886f55" stroke-width="2" stroke-dasharray="18 4"/>';
+  if(plan===2)s+=label(412,211,'屏风',18);
+ }
+ s+=circle(x,y,16,'#b33f26','#fffade');
+ s+=label(x,y+6,'抓',17,'#fff2e1').replace('#163b3c','#b33f26');
+ $('gate').innerHTML=s+padNames;
+ // Cell centres, spaced at 10 cm. The area statistic is not an outcome model.
+ let total=0,caught=0;
+ for(let i=-100;i<100;i++)for(let j=-10;j<110;j++){
+  const a=(i+.5)/10,b=(j+.5)/10;
+  const inside=plan===0?a*a+(b-5)**2<=36:plan===1?Math.abs(a)<=3&&b>=0&&b<=4:(Math.abs(a)-8)**2+(b-2)**2<=2.25;
+  if(!inside)continue;
+  total++;
+  if((a-u)**2+(b-w)**2>16)continue;
+  if(plan===2&&a*u<0&&w-u*(b-w)/(a-u)<=8)continue;
+  caught++;
+ }
+ $('caught').textContent=Math.round(100*caught/total)+'%';
+}
+bind('plans',layout);bind('locations',placement);$('guard').oninput=gate;layout(2);
+</script></body></html>

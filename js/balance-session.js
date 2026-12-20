@@ -4,7 +4,7 @@ import {createRecorder} from './balance-log.js'
 // it to the match snapshot, host migration data or the invitation URL.
 const key='inkBalance.v1'
 const maxMatches=40
-const build='V22-08b8488-bal1'
+const build='V24-arena1'
 function saved(){
  try{
   const a=JSON.parse(localStorage.getItem(key))

@@ -57,9 +57,10 @@ if(!isMainThread){
   ...[1,3].map(r=>[1,r,seed+10000,2*count,'holdout']),
   [1,1,seed+40000,count,'hard',{hard:true}],
   [1,3,seed+40000,Math.ceil(count/2),'hard',{hard:true}],
-  // Same seeds as above. Slow responses are not an independent sample.
-  ...[[1,1],[1,3],[3,3]].map(([h,r])=>[h,r,seed,count,'slow',{runeSeconds:1.5}]),
-  [1,1,seed+40000,count,'hardSlow',{hard:true,runeSeconds:1.5}]
+  // Skip every other opening beat. The old 1.5 s cadence no longer misses
+  // any questions in a multi-runner game. Keep the same seeds as above.
+  ...[[1,1],[1,3],[3,3]].map(([h,r])=>[h,r,seed,count,'slow',{runeSeconds:r===1?2:3}]),
+  [1,1,seed+40000,count,'hardSlow',{hard:true,runeSeconds:2}]
  ]
  // Isolate each seeded RNG, bound CPU use and preserve the file order.
  const results=[]

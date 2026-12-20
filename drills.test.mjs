@@ -1,199 +1,126 @@
 import assert from 'node:assert/strict'
-import {Ray,Scene} from 'three'
 import {drills} from './js/tutorial-drills.js'
-import {gifts} from './js/match.js'
-import {ground,v} from './js/terrain.js'
-import {sea} from './js/frontier.js'
-import {landing} from './js/sight.js'
-import {aimSpace} from './js/space.js'
-import {shadowLeap,shadowTarget} from './js/shadow.js'
+import {checkpoint,advance} from './js/tutorial.js'
+import {act,dist,gates,gifts} from './js/match.js'
+import {ground} from './js/terrain.js'
+import {visibleAt} from './js/vision.js'
 
-globalThis.window={}
-globalThis.localStorage={getItem:()=>null,setItem(){}}
-const {createFlock,travelSpeed}=await import('./js/flock.js')
-const flock=createFlock(new Scene(),null)
 const dt=.025
-let time=0,actor,step,ctx,dir
-
-// As in the scene, the character starts at rest and the detector sees the
-// frame after moving. Re-entering any step discards all previous progress.
 function enter(g,i){
- flock.metal.reset()
- flock.water.reset()
- flock.seal.clearMark()
- if(actor)flock.stop(actor)
- actor=flock.blobs.find(a=>a.d.gift===gifts[g]&&!a.pet)
- flock.stop(actor)
- step=drills[g][i]
- actor.p.copy(step.spawn)
- dir=v().copy(step.face||step.target).sub(actor.p).setY(0).normalize()
- const wet=actor.p.y===sea
- const floor=ground(actor.p)
- if(wet)assert.ok(floor.y<sea-.38)
- else assert.equal(floor.y,actor.p.y)
- Object.assign(actor,{sign:1,mode:'player',cool:0,floor:!wet,swim:wet})
- ctx={step,target:step.target,b:{actor,flock},p:{g,...actor.p},dt,memory:{},pressed:new Set(step.keys),down:new Set(step.keys),blink:false,elapsed:0}
- assert.equal(step.check(ctx),false,step.title+' 只按键不应过关')
- ctx.pressed.clear()
+ const c=checkpoint('drill',g,i),{p,step}=c
+ assert.equal(c.s.arena,true)
+ assert.equal(p.g,g)
+ assert.equal(p.h,i===2)
+ assert.equal(ground(p)?.y,p.y)
+ assert.ok(p.dir.z<-.99,step.title+' 训练场初始朝向')
+ assert.equal(c.s.phase,'常规')
+ for(const field of ['title','text','hint','demo'])assert.ok(step[field].trim())
+ for(const key of step.keys)assert.ok(step.text.includes('['+key+']'))
+ assert.equal(step.check(c),false,step.title+' 不能自动完成')
+ assert.equal(run(c,.1),false,step.title+' 静止不能完成')
+ return c
 }
-function tick(n=1){
- let passed=false
- for(let j=0;j<n;j++){
-  flock.update(dt,time+=dt,actor,1,actor.p)
-  ctx.elapsed+=dt
-  Object.assign(ctx.p,actor.p)
-  if(step.check(ctx))passed=true
-  const [fraction,message]=step.feedback(ctx)
-  assert.ok(fraction>=0&&fraction<=1&&message.trim(),step.title+' 进展提示')
-  ctx.blink=false
-  ctx.pressed.clear()
+function run(c,seconds){
+ for(let n=0;n<Math.round(seconds/dt);n++){
+  const result=advance(c,dt)
+  const [ratio,label]=c.step.feedback(c)
+  assert.ok(ratio>=0&&ratio<=1&&label.trim(),c.step.title+' 进度越界 '+ratio)
+  if(result==='done')return true
+  assert.equal(result,'playing',c.step.title)
  }
- return passed
+ return false
 }
-function aim(){
- const origin=actor.p.clone().add(v(0,1.55,0))
- const ray=new Ray(origin,dir.clone().setY(-Math.tan(.15)).normalize())
- const spot=aimSpace(ray,actor,landing(ray,actor))
- assert.ok(spot&&actor.p.distanceTo(spot.p)>6.5)
- return spot
+function press(c,key,relay){
+ c.pressed.add(key)
+ act(c.s,c.p,{q:'dash',r:'talent',e:'use'}[key],key==='e'?true:relay)
 }
-function cross(){
- const spot=aim()
- actor.aiming=true
- ctx.b.target=spot.p
- assert.ok(!tick())
- if(step===drills[4][1])assert.match(step.feedback(ctx)[1],/松开/)
- actor.aiming=false
- ctx.b.target=null
- ctx.blink=flock.seal.cross(actor,spot)
- assert.ok(ctx.blink)
- return tick()
-}
+const pass=(c,time)=>assert.ok(run(c,time),c.step.title+' 未完成，'+c.step.feedback(c)[1])
 
 assert.equal(drills.length,gifts.length)
-for(const course of drills){
- assert.ok(course.length>=3)
- for(const s of course){
-  for(const key of ['title','text','hint','demo'])assert.ok(s[key].trim())
-  for(const key of s.keys)assert.ok(s.text.includes('['+key+']'))
- }
+for(const [g,course] of drills.entries()){
+ assert.equal(course.length,3)
+ let c=enter(g,0)
+ Object.assign(c.p,{x:c.target.x,z:c.target.z})
+ assert.ok(!run(c,.1),'走进圈内不能替代位移')
+ c=enter(g,0)
+ c.p.dir.z=1
+ press(c,'q')
+ assert.ok(!run(c,1.4),'背向目标位移不应完成')
+ assert.ok(c.p.moveCd>0)
+ Object.assign(c.p,{x:c.target.x,z:c.target.z})
+ assert.ok(!run(c,.1),'位移落空后再走到目标不应完成')
+ c=enter(g,0)
+ press(c,'q')
+ pass(c,1.4)
+ assert.ok(c.p.moveCd>0&&dist(c.p,c.target)<.1)
 }
 
-enter(0,0)
-flock.metal.jump(actor)
-assert.ok(tick(5))
-enter(0,1)
-flock.metal.jump(actor)
-assert.ok(!tick(36),'一次起跳后落地不能算连跳')
-flock.metal.jump(actor)
-assert.ok(!tick(12))
-flock.metal.jump(actor)
-assert.ok(tick())
-enter(0,2)
-assert.ok(flock.metal.launch(actor,dir,false))
-assert.ok(!tick(24),'未蓄力的首次弹射起速不足')
-enter(0,2)
-assert.ok(flock.metal.launch(actor,dir.clone().negate(),true))
-assert.ok(!tick(24),'朝错误方向弹射不能过关')
-enter(0,2)
-assert.ok(flock.metal.launch(actor,dir.clone().setY(-Math.tan(.15)),true))
-assert.ok(!tick(),'起步时还未到达')
-assert.ok(tick(24)&&actor.floor)
+let c=enter(0,1)
+press(c,'r');assert.ok(!run(c,1)&&c.p.disguise)
+c.p.x+=.4
+assert.ok(!run(c,.2)&&!c.p.disguise,'自行现形不能算主动收回')
+press(c,'r');assert.ok(!run(c,.2),'冷却中再按一次不能补记主动收回')
+c=enter(0,1)
+press(c,'r');assert.ok(!run(c,1)&&c.p.disguise)
+press(c,'r');pass(c,.1)
+c=enter(0,2)
+press(c,'r');assert.ok(!run(c,1.3)&&c.s.traps[0].arm>0)
+assert.ok(!run(c,.8)&&!c.q.frozen)
+pass(c,3)
+assert.ok(c.q.frozen&&c.s.traps.length===0,'应由真正触线完成')
 
-enter(1,0)
-flock.wind.flight(actor)
-assert.ok(!tick())
-actor.vel.y=travelSpeed(actor,false)
-assert.ok(tick(15))
-enter(1,1)
-flock.wind.flight(actor)
-actor.vel.copy(dir).multiplyScalar(travelSpeed(actor,false))
-assert.ok(!tick(50),'慢飞到光环不能过关')
-actor.boosting=true
-actor.vel.copy(dir).multiplyScalar(travelSpeed(actor,true))
-assert.ok(tick(4))
-enter(1,2)
-flock.wind.flight(actor)
-actor.vel.y=6
-assert.ok(!tick(20))
-flock.wind.flight(actor)
-assert.ok(!tick(40),'未主动下降不能过关')
-flock.wind.flight(actor)
-actor.vel.y=6
-assert.ok(!tick(20))
-actor.vel.y=-6
-assert.ok(!tick(10))
-flock.wind.flight(actor)
-assert.ok(tick(40)&&actor.floor)
+c=enter(1,1)
+c.p.dir.z=1
+press(c,'r');assert.ok(!run(c,.6)&&!c.q.frozen,'未命中不能过关')
+c=enter(1,1)
+press(c,'r');pass(c,.5)
+assert.ok(c.q.frozen&&c.q.resist)
+c=enter(1,2)
+assert.ok(!visibleAt(c.s,c.p,c.q)&&!c.target,'听岚不应直接显示目标')
+press(c,'r');pass(c,.8)
+assert.ok(c.s.effects.some(e=>e.kind==='听岚'&&e.h))
 
-enter(2,0)
-actor.vel.copy(dir).multiplyScalar(travelSpeed(actor,false))
-assert.ok(tick(54))
-enter(2,1)
-flock.cast(actor,dir,true)
-assert.ok(!tick(3))
-flock.cast(actor,dir,true)
-assert.ok(!tick(15),'冷却中的第二下不能算连跳')
-flock.cast(actor,dir,true)
-assert.ok(tick())
-enter(2,2)
-flock.water.flow(actor,dir,true,dt)
-actor.vel.copy(dir).multiplyScalar(travelSpeed(actor,true))
-assert.ok(!tick(),'水面加速不能算空中穿流')
-flock.water.flow(actor,dir,false,dt)
-flock.cast(actor,dir,true)
-assert.ok(!tick(6))
-flock.water.flow(actor,dir,true,dt)
-const fast=travelSpeed(actor,true)
-actor.vel.set(dir.x*fast,actor.vel.y,dir.z*fast)
-assert.ok(tick())
+c=enter(2,1)
+press(c,'r');assert.ok(!run(c,.5))
+c.p.x+=.6
+assert.ok(!run(c,1.5)&&!c.q.lotusHelp,'移动打断不能过关')
+c=enter(2,1)
+press(c,'r');pass(c,2)
+assert.equal(c.q.lotusHelp,4/12)
+assert.ok(c.q.seal>0)
+c=enter(2,2)
+const distance=dist(c.p,c.q)
+press(c,'r');pass(c,1)
+assert.equal(distance-dist(c.p,c.q),4)
 
-enter(3,0)
-flock.cast(actor,dir,true)
-assert.ok(!tick(15))
-actor.vel.copy(dir).multiplyScalar(travelSpeed(actor,false))
-assert.ok(tick(15))
-enter(3,1)
-flock.cast(actor,dir,true)
-actor.vel.copy(dir).multiplyScalar(travelSpeed(actor,false))
-assert.ok(!tick(6))
-assert.ok(tick(12)&&actor.cling)
-enter(3,2)
-flock.cast(actor,dir,true)
-const tree=shadowTarget(actor,new Ray(actor.p.clone().setY(2),dir),[])
-assert.ok(tree&&!tree.host)
-assert.ok(!shadowLeap(actor,null,flock.burst)&&!tick())
-ctx.blink=shadowLeap(actor,tree,flock.burst)
-assert.ok(tick())
+c=enter(3,1)
+press(c,'r');assert.ok(!run(c,.2))
+press(c,'r');assert.ok(!run(c,.2),'原地收回不算探路')
+c=enter(3,1)
+press(c,'r');c.p.z-=6
+assert.ok(!run(c,8.1)&&!c.p.body,'超时回归不算主动收回')
+press(c,'r');assert.ok(!run(c,.1))
+c=enter(3,1)
+press(c,'r')
+for(let i=0;i<20;i++){c.p.z-=.32;assert.ok(!run(c,dt))}
+assert.ok(c.memory.explored&&c.p.body)
+press(c,'r');pass(c,.1)
+assert.ok(!c.p.body&&dist(c.p,c.step.spawn)<.01)
+c=enter(3,2)
+press(c,'r');assert.ok(!run(c,1.2)&&c.p.veil>0)
+assert.ok(c.memory.trace&&c.p.fake)
+press(c,'r');pass(c,.1)
+assert.ok(!c.p.veil&&c.p.lock>0)
 
-enter(4,0)
-assert.ok(!cross(),'远距瞬移不能算短闪')
-ctx.blink=!flock.cast(actor,dir,true).blocked
-assert.ok(tick(),'跨越距离未恢复时仍可短闪')
-enter(4,0)
-ctx.blink=!flock.cast(actor,dir,true).blocked
-assert.ok(tick())
-enter(4,1)
-ctx.blink=!flock.cast(actor,dir,true).blocked
-assert.ok(!tick(),'短闪不能算开镜瞬移')
-assert.ok(cross())
-enter(4,2)
-assert.ok(!cross()&&!flock.seal.remaining,'跨越不会自动设锚')
-assert.ok(flock.seal.set(actor)&&!tick())
-assert.match(step.feedback(ctx)[1],/30 秒/)
-assert.ok(!cross())
-assert.ok(!tick(1201),'过期不能算回锚')
-assert.ok(!flock.seal.back(actor))
-assert.ok(flock.seal.set(actor)&&!tick())
-ctx.blink=flock.seal.back(actor)
-assert.ok(!tick(),'原地设锚再回锚不算成功')
-assert.ok(flock.seal.set(actor)&&!tick())
-ctx.blink=!flock.cast(actor,dir,true).blocked
-assert.ok(ctx.blink&&!tick())
-assert.match(step.feedback(ctx)[1],/返回/)
-ctx.pressed.add('r')
-assert.ok(!tick(4),'按下但未松开不能算回锚')
-ctx.blink=flock.seal.back(actor)
-assert.ok(tick())
-flock.dispose()
-console.log('五种天赋的 15 个独立练习通过实景选址、动作与误触检查')
+c=enter(4,1)
+press(c,'r');assert.ok(!run(c,.2))
+assert.equal(c.s.paths[0].uses,2)
+press(c,'e');pass(c,.1)
+assert.equal(c.s.paths[0].uses,1)
+c=enter(4,2)
+press(c,'r',-1);assert.ok(!run(c,.1)&&!c.p.cast)
+press(c,'r',c.step.relay)
+assert.ok(!run(c,2)&&c.s.effects.some(e=>e.kind==='移阵预警'))
+pass(c,.4)
+assert.ok(dist(c.p,gates[c.step.relay])<.01&&c.p.lock>0)
+console.log('通过五系 15 项竞技练习，含真实施法、命中、位移、交互与误触检查')

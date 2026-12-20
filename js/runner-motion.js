@@ -3,6 +3,7 @@ import {clamp,crossings,ground,nearest,nodes,obstacles,v,pushOut} from './terrai
 import {landY,limitX,limitZ,sea} from './frontier.js'
 import {speedFor} from './speed.js'
 import {blinkPoint,recover} from './space.js'
+import {gateWaypoint,resolveGateMove} from './exit-wall.js'
 
 const dist=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z)
 const vec=p=>v(p.x,p.y,p.z)
@@ -42,9 +43,9 @@ function ends(p,s){
  return [{n:s.from,lip:s.a},{n:s.to,lip:s.b}]
 }
 const leg=(p,{lip,n})=>lip?dist(p,lip)+dist(lip,n.p):dist(p,n.p)
-function plan(p,goal,points,avoid){
+function plan(p,goal,points,avoid,arena){
  const direct=dist(p,goal)
- if(flight(p))return direct
+ if(!arena&&flight(p))return direct
  const here=ground(p)?.s,there=ground(goal)?.s
  if(here&&here===there&&!here.wild)return direct
  let best=Infinity,a,b,tree
@@ -74,7 +75,7 @@ function plan(p,goal,points,avoid){
  return best
 }
 
-export function routeDistance(p,goal,avoid){return plan(p,goal,null,avoid)}
+export function routeDistance(p,goal,avoid,arena=false){return plan(p,goal,null,avoid,arena)}
 
 // A shortest route normally crosses the centre of each island. If a known
 // stationary hunter guards it, connect the lips directly and go around their
@@ -115,7 +116,7 @@ function waypoint(p,m,goal){
  if(!m.goal||dist(m.goal,goal)>.25){
   m.goal=vec(goal)
   m.path=[]
-  plan(p,goal,m.path,m.guard)
+  plan(p,goal,m.path,m.guard,m.arena)
   if(m.guard)m.path=detour(m.path,p,goal,m.guard)
  }
  while(m.path.length&&dist(p,m.path[0])<.01)m.path.shift()
@@ -204,10 +205,11 @@ function ability(p,m,target,u,dt,hard,evade){
 
 // Small collision steps prevent tunnelling even on a delayed host frame.
 // Nudge along the obstacle tangent when pushOut cancels all forward motion.
-function stride(p,u,step){
+function stride(p,u,step,state){
  if(step<=0)return
  const n=Math.ceil(step/.18)
  const q=vec(p),next=v(),delta=step/n
+ if(state?.arena&&state.doors?.length)q.copy(resolveGateMove(state,q,q))
  for(let i=0;i<n;i++){
   let side=1
   for(let attempt=0;attempt<3;attempt++){
@@ -223,6 +225,7 @@ function stride(p,u,step){
     next.copy(q)
     next.y=Math.min(420,q.y+delta)
    }
+   if(state?.arena)next.copy(resolveGateMove(state,q,next))
    const {x,z}=next
    pushOut(next)
    if(x!==next.x||z!==next.z){
@@ -241,12 +244,14 @@ function stride(p,u,step){
  p.x=q.x;p.y=q.y;p.z=q.z
 }
 
-export function moveRunner(p,brain,goal,dt,{evade=false,hard=false}={}){
+export function moveRunner(p,brain,goal,dt,{evade=false,hard=false,state}={}){
  if(!brain.motion||brain.motion.warp!==p.warp||brain.motion.g!==p.g){
   brain.motion={warp:p.warp,g:p.g,cool:0,chain:0}
  }
  const m=brain.motion
- if(!flight(p)&&(m.guard?(!brain.avoid||dist(m.guard,brain.avoid)>1):brain.avoid)){
+ m.arena=!!state?.arena
+ const flying=!m.arena&&flight(p)
+ if(!flying&&(m.guard?(!brain.avoid||dist(m.guard,brain.avoid)>1):brain.avoid)){
   m.guard=brain.avoid&&vec(brain.avoid)
   m.goal=null
  }
@@ -254,24 +259,28 @@ export function moveRunner(p,brain,goal,dt,{evade=false,hard=false}={}){
  if(!p.fast)m.burst=null
  // Do not compute a new path halfway through a committed dash. Replanning
  // from the old position could cut diagonally off the next bridge.
- const target=m.burst?goal:flight(p)?airTarget(p,m,goal,evade):evade?escape(p,goal):waypoint(p,m,goal)
+ const walls=state?.arena&&state.doors?.length
+ let target=m.burst?goal:flying?airTarget(p,m,goal,evade):evade?escape(p,goal):waypoint(p,m,goal)
+ if(walls&&!m.burst)for(const door of state.doors)target=gateWaypoint(door,p,target)
  const u=vec(target).sub(p).normalize()
- p.fly=flight(p);p.shade=p.g===3;p.fast=true
- ability(p,m,target,u,dt,hard,evade)
+ p.fly=flying;p.shade=!m.arena&&p.g===3;p.fast=true
+ // Competitive abilities are scheduled by the authoritative match.
+ if(!m.arena)ability(p,m,target,u,dt,hard,evade)
  const burst=m.burst
  p.dashing=!!burst&&p.g===0
  p.windRush=!!burst&&p.fly
- const mode={p,d:{gift:p.g===2?'御水':''},swim:p.y<sea-.1,flowing:p.g===2,fly:p.fly,shading:p.shade}
+ const mode={p,d:{gift:p.g===2?'御水':''},swim:p.y<sea-.1,flowing:!m.arena&&p.g===2,fly:p.fly,shading:p.shade}
  const speed=speedFor(mode,true,sea)
  if(burst){
   u.copy(burst.direction)
   const t=Math.min(dt,burst.left)
-  stride(p,u,burst.speed*t)
+  stride(p,u,burst.speed*t,state)
   burst.left-=t
   if(burst.left<1e-8)m.burst=null
  }else{
   const travel=Math.min(dist(p,target),dt*speed,p.fly&&u.y>.75?18*dt/u.y:Infinity)
-  stride(p,u,travel)
+  stride(p,u,travel,state)
  }
  p.dir={x:u.x,y:u.y,z:u.z}
+ if(m.arena)m.next=target
 }

@@ -1,5 +1,8 @@
 import {groupLogs} from './stats.mjs'
 const {duels:D,groups,checks,step,seed,count,build,configId}=__RESULTS__
+const timedRunes=configId.startsWith('s2-')
+const cadence=timedRunes?'每 0.75 秒查看一次，单人每 1 秒、多人每 1.5 秒最多答对一题':'每 0.75 秒答对一题'
+const slower=timedRunes?'单人开局改为每 2 秒查看一次，多人开局改为每 3 秒查看一次。多人局只剩一名逃者时仍每 3 秒查看一次。':'将每题用时从 0.75 秒延长到 1.50 秒。'
 const $=id=>document.getElementById(id)
 const pct=x=>x==null?'—':(100*x).toFixed(1)+'%'
 const ratio=(n,d)=>d?pct(n/d):'—'
@@ -44,18 +47,18 @@ $('overview').innerHTML=`<section>
  ${table(['阵容','配对数','逃跑胜局 · 随机 → 近门','改为抓捕胜','改为逃跑胜','无人撤离 · 随机 → 近门'],
  checks.filter(c=>!['slow','hardSlow'].includes(c.batch)).map(c=>[trialName(c),c.n,c.oldWins+' → '+c.nearWins,c.toHunter,c.toRunner,c.oldWipes+' → '+c.nearWipes]))}
  <aside>困难单人局共 ${soloHard.n} 对，逃跑方胜率从 ${rates(soloHard)[0]} 变为 ${rates(soloHard)[1]}。正常难度的单人局保留原巡逻方式，给新玩家多一点空间。两档难度都保留逃跑方领先时的 5 秒出口情报优势。</aside></section>
- <section>${title('如果自救慢一倍','在相同种子下，只把自救时每答对一键的用时从 0.75 秒延长到 1.50 秒。表中为逃跑方胜率，计算时排除平局。慢速复跑和原样本共享开局。')}
+ <section>${title(timedRunes?'漏答符文对胜率的影响':'如果自救慢一倍','默认自救时'+cadence+'。慢速组'+slower+'表中为逃跑方胜率，计算时排除平局。慢速复跑和原样本共享开局。')}
  ${table(['阵容','每档配对数','随机巡逻 · 快 → 慢','近门防守 · 快 → 慢','慢速无人撤离 · 随机 → 近门'],
  slow.map(c=>{
   const before=rates(c.options.hard?soloHard:initial.find(x=>x.label===c.label)),after=rates(c)
   return [c.label+(c.options.hard?' · 困难':''),c.n,before[0]+' → '+after[0],before[1]+' → '+after[1],c.oldWipes+' → '+c.nearWipes]
  }))}
- <p class="note">自救按键数、封印期限和救援规则全程不变。脚本始终答对，没有队友协救，因此这个实验只能说明结果对输入速度是否敏感。</p>
+ <p class="note">两组采用相同的封印与救援规则。脚本只要作答就会答对，没有模拟错按加时或队友协救。</p>
  </section>
  <section>${title('比赛在哪个环节发生变化','常规阶段恰好持平或最终平局时，不计入翻盘率。半数撤离的胜方由常规领先方决定。')}
  ${table(['阵容','没有追逐','没有抓捕','追逐转抓捕','恰半撤离','翻盘 / 有领先方','翻盘率'],
  groups.map(g=>[g.label,g.noEncounter,g.noCapture,ratio(g.converted,g.chases),g.half,g.comebacks+' / '+g.leadGames,ratio(g.comebacks,g.leadGames)]))}
- <aside>共执行 ${n.toLocaleString()} 局。墨卫用游戏内 AI，逃跑者沿路网分工、选择最近的门，默认每 0.75 秒一键自救。逃跑脚本没有主动绕人、角色碰撞、队友救援、瞬移或金属弹射。每步推进 ${step} 秒。每对对局共享开局，不能当两份独立样本。</aside>
+ <aside>共执行 ${n.toLocaleString()} 局。墨卫用游戏内 AI，逃跑者沿路网分工、选择最近的门，默认自救时${cadence}。逃跑脚本没有主动绕人、角色碰撞、队友救援、瞬移或金属弹射。每步推进 ${step} 秒。每对对局共享开局，不能当两份独立样本。</aside>
  </section>`
 $('version').textContent='徽墨计划　·　'+build+'　/　'+configId+'　·　起始种子 '+seed+'　·　复测 '+holds.first+'　·　困难 '+hard.first
 for(const tab of document.querySelectorAll('nav button')){

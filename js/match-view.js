@@ -5,6 +5,10 @@ import {visibleJobs,visibleDoors} from './balance-intel.js'
 import {guided,OPEN_SECONDS,GUIDE_SECONDS,colors,spots,gates,openGate,dist,radius,canCatch,clearLine,charms,gifts} from './match.js'
 import {landY,sea,limitX,limitZ,unit,cols,rows} from './frontier.js'
 import {nodes} from './terrain.js'
+import {arenaVision,observer,visibleAt,sightRadius,scenePlayers,visionMap,
+ visibleInk,inkPoint,skillView} from './vision.js'
+import {paintGate,drawGate} from './exit-art.js'
+import {paintSkills,drawSkills} from './talent-art.js'
 const items=new Map(),dots=[]
 let time=0
 function item(key,make,b){
@@ -81,7 +85,8 @@ export function paintWorld(b,s,p,radar,dt){
  for(const o of items.values())o.userData.used=false
  if(!s){clean();dots.length=0;document.getElementById('inkLabels')?.replaceChildren();return}
  if(!s.pause)time+=dt
- const tags=[]
+ const tags=[],limited=arenaVision(s)
+ if(limited)dots.length=0
  function label(a,text,color){
   const v=new T.Vector3(a.x,a.y+1.6,a.z).project(b.camera)
   if(v.z>1||v.z<0||Math.abs(v.x)>1||Math.abs(v.y)>1)return
@@ -105,20 +110,25 @@ export function paintWorld(b,s,p,radar,dt){
   const d=dist(p,a)
   if(d<42){
    const title=(own?'己方 · ':'敌方 · ')+ch.name
-   const info=own?(s.pulse?'冷却 '+s.pulse.toFixed(1)+' 秒':'使用 · '+ch.hint):'碰触摧毁'
+   const info=own?(s.pulse?'冷却 '+s.pulse.toFixed(1)+' 秒':'使用 · '+(limited?'探查 35 米内可疑区域':ch.hint)):'碰触摧毁'
    label({...a,y:a.y+1.1},d<15?title+' · '+info:title,own?'#a6ffdf':'#ffad9f')
   }
  }
  if(!s.tutorial)for(const g of gates)if(openGate(s,g))pillar(b,'gate'+g.id,g,5,'#eda949',.45)
  for(const j of s.jobs)if(!p.h||j.special)pillar(b,'job'+j.uid,j,4,'#2be1ca',4)
  const doors=visibleDoors(s,p)
- for(const a of doors)pillar(b,'exit'+a.id,a,s.radius,'#ffd165',12)
+ for(const a of doors){
+  if(a.pads)paintGate(item,b,a,time)
+  else pillar(b,'exit'+a.id,a,s.radius,'#ffd165',12)
+ }
+ const visiblePlayers=scenePlayers(s,p,canCatch)
+ if(limited)paintSkills(item,b,skillView(s,p),p,time,visiblePlayers)
  for(const [i,m] of s.marks.entries())if(m.h===p.h)pillar(b,'mark'+i,m,1,'#ff8256',10)
- for(const q of s.ps){
-  if(q.out)continue
-  if(p!==q&&(p.h===q.h||p.h&&q.reveal))label(q,q.name+' · '+Math.round(dist(q,p))+'m',q.h===p.h?'#fff7c9':'#ff9588')
+ for(const q of visiblePlayers){
+  if(q.out||limited&&q.disguise)continue
+  if(p!==q&&(p.h===q.h||!limited&&p.h&&q.reveal))label(q,q.name+(q.body?' · 纸替':'')+' · '+Math.round(dist(q,p))+'m',q.h===p.h?'#fff7c9':'#ff9588')
   if(q.jump&&q.jump.time>0)label(q.jump.to,'传送将至','#ffe290')
-  if(q.aim&&q.h!==p.h)label(q.aim,'瞬移落点','#ffc98f')
+  if(!limited&&q.aim&&q.h!==p.h)label(q.aim,'瞬移落点','#ffc98f')
   const color=colors[q.g]
   const a=b.flock.blobs.find(a=>a.d.gift===gifts[q.g]&&!a.pet)
   if(a&&p!==q){
@@ -130,10 +140,6 @@ export function paintWorld(b,s,p,radar,dt){
    o.visible=p!==q||!b.eye
    if(s.practiceSeed&&p.h&&q.ai&&!q.h)pursuitCue(b,p,q,o)
   }
-  if(guided(q)){
-   const door=doors.find(d=>d.id===q.exitDoor)
-   if(door)guideBeam(b,q,door)
-  }
   if(q.exitDoor&&p.h===q.h){
    const arc=pillar(b,'timer'+q.id,q,.8,'#ffeab7',.08)
    const ratio=guided(q)?(q.exit-OPEN_SECONDS)/GUIDE_SECONDS:q.exit/OPEN_SECONDS
@@ -141,7 +147,7 @@ export function paintWorld(b,s,p,radar,dt){
   }
   if(q.seal)pillar(b,'seal'+q.id,q,1.25,'#452649',2.4)
   if(q.jump)for(const a of [q.jump.to,q.jump.from])pillar(b,'cast'+q.id+a.id,a,5,'#ffde9a',6)
-  if(q.aim&&p.h!==q.h)pillar(b,'aim'+q.id,q.aim,2,color,3)
+  if(!limited&&q.aim&&p.h!==q.h)pillar(b,'aim'+q.id,q.aim,2,color,3)
   if(q.frozen)pillar(b,'ice'+q.id,q,1,'#88deff',2.1)
   if(q.h&&dist(q,p)<65){
    const sphere=item('sphere'+q.id,()=>{
@@ -157,9 +163,19 @@ export function paintWorld(b,s,p,radar,dt){
    sphere.visible=q.catchEnabled??canCatch(q);sphere.position.copy(q);sphere.position.y+=.42
    sphere.scale.setScalar(radius(q));sphere.rotation.y=time*.38
   }
-  if(!s.pause&&!q.immune&&s.effect!=='万墨归寂'&&(!dots.length||!dots.some(d=>d.id===q.id&&time-d.t<.13))){
+  if(!limited&&!s.pause&&!q.immune&&s.effect!=='万墨归寂'&&(!dots.length||!dots.some(d=>d.id===q.id&&time-d.t<.13))){
    dots.push({id:q.id,x:q.x,y:q.y+.23,z:q.z,color,t:time,life:q.power?8:q.fast?6:q.still?5:4,w:q.power?1:q.fast?.6:Math.min(1,.18+(q.still||0)/32)})
   }
+ }
+ // Extraction beams are an explicit public warning. Keep them independent
+ // of the hidden player's label, model, direction and individual timer.
+ for(const q of s.ps)if(!q.out&&guided(q)){
+  const door=doors.find(d=>d.id===q.exitDoor)
+  if(door)guideBeam(b,q,door)
+ }
+ if(s.vision)for(const [i,q] of s.vision.beams.entries()){
+  const door=doors.find(d=>d.id===q.exitDoor)
+  if(door)guideBeam(b,{...q,id:'beam/'+i},door)
  }
  while(dots.length>1100)dots.shift()
  const cloud=item('dots',()=>{
@@ -168,11 +184,12 @@ export function paintWorld(b,s,p,radar,dt){
  },b)
  let n=0
  const m=new T.Matrix4(),c=new T.Color()
- for(const d of dots){
-  const a=1-(time-d.t)/d.life
+ for(const sample of limited?visibleInk(s,p):dots){
+  const d=limited?{...inkPoint(sample),w:sample[6]/100,color:colors[sample[5]]}:sample
+  const a=limited?(sample[3]-s.t*100)/sample[4]:1-(time-d.t)/d.life
   if(a<=0)continue
   const w=d.w*a*(1-Math.min(.4,dist(p,d)/500))*(s.effect==='墨潮涌动'?1.8:1)
-  cloud.setMatrixAt(n,m.makeScale(w,w*.68,w).setPosition(d.x,d.y,d.z));cloud.setColorAt(n++,c.set(d.color))
+  cloud.setMatrixAt(n,m.makeScale(w,w*.68,w).setPosition(d.x,d.y+(limited?.23:0),d.z));cloud.setColorAt(n++,c.set(d.color))
  }
  cloud.count=s.effect==='万墨归寂'?0:n;cloud.instanceMatrix.needsUpdate=true;if(n)cloud.instanceColor.needsUpdate=true
  clean()
@@ -202,11 +219,90 @@ function mapBackground(ctx,x,y){
  ctx.drawImage(terrainMap,x({x:-limitX}),y({z:-limitZ}),x({x:limitX})-x({x:-limitX}),y({z:limitZ})-y({z:-limitZ}))
  ctx.globalAlpha=1
 }
+// The map shows the horizontal slice at each observer's eye height. Enemy
+// dots always use the exact 3D sight test; sampled rays are for shading only.
+const fields=new Map()
+function field(s,p){
+ const r=sightRadius(p),last=fields.get(p.id)
+ const key=[s.phase,s.seed,s.doors.length,r].join('/')
+ if(last?.key===key&&s.t>=last.t&&s.t-last.t<.1&&Math.hypot(p.x-last.x,p.y-last.y,p.z-last.z)<2)return last.points
+ const points=[]
+ for(let i=0;i<64;i++){
+  const a=i*Math.PI/32,dx=Math.cos(a),dz=Math.sin(a)
+  const at=d=>({x:p.x+d*dx,y:p.y,z:p.z+d*dz})
+  let near=0,far=r
+  if(visibleAt(s,p,at(r-1e-6)))near=r
+  else for(let j=0;j<7;j++){
+   const m=(near+far)/2
+   if(visibleAt(s,p,at(m)))near=m
+   else far=m
+  }
+  points.push(at(near))
+ }
+ if(fields.size>16)fields.clear()
+ fields.set(p.id,{x:p.x,y:p.y,z:p.z,t:s.t,key,points})
+ return points
+}
+function mapSight(ctx,s,p,x,y,mini){
+ const trace=q=>{
+  const a=field(s,q)
+  ctx.moveTo(x(a[0]),y(a[0]))
+  for(let i=1;i<a.length;i++)ctx.lineTo(x(a[i]),y(a[i]))
+  ctx.closePath()
+ }
+ const crew=s.ps.filter(q=>q.h===p.h&&q!==p&&observer(q)&&
+  (!mini||Math.hypot(p.x-q.x,p.z-q.z)<170))
+ ctx.save()
+ const w=mini?360:900,h=mini?360:680
+ ctx.fillStyle='#18353940';ctx.fillRect(0,0,w,h)
+ ctx.lineWidth=mini?1.9:1.2
+ ctx.setLineDash(mini?[6,4]:[3,2])
+ if(crew.length){
+  // Fill the union once, clipping away the owner's field to avoid stacking.
+  ctx.save()
+  if(observer(p)){
+   ctx.beginPath();ctx.rect(0,0,w,h);trace(p);ctx.clip('evenodd')
+  }
+  ctx.beginPath();crew.forEach(trace)
+  ctx.fillStyle='#70c9ff63';ctx.strokeStyle='#1f628b';ctx.fill();ctx.stroke();ctx.restore()
+ }
+ if(observer(p)){
+  ctx.beginPath();trace(p)
+  ctx.fillStyle='#81f2bb85';ctx.strokeStyle='#13614c';ctx.fill();ctx.stroke()
+ }
+ ctx.restore()
+}
+function contacts(ctx,s,p,x,y,mini){
+ for(const a of visionMap(s,p)){
+  const u=x(a),v=y(a)
+  if(mini&&Math.hypot(u-180,v-180)>158)continue
+  const memory=a.life!==undefined
+  ctx.save();ctx.translate(u,v)
+  ctx.lineWidth=mini?3:2
+  ctx.beginPath();ctx.arc(0,0,mini?10:6,0,Math.PI*2)
+  if(memory){
+   ctx.globalAlpha=Math.max(0,Math.min(1,a.life/2))
+   ctx.strokeStyle='#673f15';ctx.lineWidth+=2;ctx.stroke()
+   ctx.lineWidth-=2;ctx.strokeStyle='#ffce69';ctx.stroke()
+  }else{
+   ctx.fillStyle='#c3362a';ctx.fill();ctx.strokeStyle='#fff9ed';ctx.stroke()
+   if(Math.abs(a.y-p.y)>2.5){
+    ctx.scale(1,a.y>p.y?-1:1)
+    const d=mini?14:9
+    ctx.beginPath();ctx.moveTo(-5,d);ctx.lineTo(5,d);ctx.lineTo(0,d+6);ctx.closePath()
+    ctx.stroke();ctx.fill()
+   }
+  }
+  ctx.restore()
+ }
+}
 export function mapDots(c,s,p,mini){
+ const limited=arenaVision(s)
  const ctx=c.getContext('2d')
  ctx.clearRect(0,0,c.width,c.height)
  const x=a=>mini?180+(a.x-p.x)*2:450+a.x*420/limitX,y=a=>mini?180+(a.z-p.z)*2:340+a.z*320/limitZ
  mapBackground(ctx,x,y)
+ if(limited)mapSight(ctx,s,p,x,y,mini)
  const dot=(a,color,text='',r=6)=>{
   ctx.fillStyle=color;ctx.beginPath();ctx.arc(x(a),y(a),r,0,Math.PI*2);ctx.fill()
   ctx.font='15px serif';if(!mini)ctx.fillText(text,x(a)+7,y(a)-6)
@@ -215,7 +311,7 @@ export function mapDots(c,s,p,mini){
  for(const a of Object.values(nodes))for(const b of a.links){ctx.moveTo(x(a.p),y(a.p));ctx.lineTo(x(b.p),y(b.p))}
  ctx.stroke()
  for(const a of spots)dot(a,'#647d72',mini?'':a.name,4)
- for(const d of dots)if(s.effect!=='万墨归寂'&&time-d.t<d.life){
+ if(!limited)for(const d of dots)if(s.effect!=='万墨归寂'&&time-d.t<d.life){
   const far=dist(d,p)>150,mid=dist(d,p)>50
   dot(far?{x:Math.round(d.x/60)*60,z:Math.round(d.z/60)*60}:d,d.color+(far?'04':mid?'12':'70'),'',far?30:mid?10:2)
  }
@@ -223,7 +319,11 @@ export function mapDots(c,s,p,mini){
  for(const j of visibleJobs(s,p)){
   dot(j,j.area?'#00736344':'#007363',j.area?'任务区':j.title,j.area?32:9)
  }
- for(const d of visibleDoors(s,p))dot(d,'#bf780f','撤离',13)
+ for(const d of visibleDoors(s,p)){
+  if(d.pads)drawGate(ctx,x,y,d,mini)
+  else dot(d,'#bf780f','撤离',13)
+ }
+ if(limited)drawSkills(ctx,x,y,skillView(s,p,true),p,mini)
  for(const a of s.loot){
   const ch=charms[a.type],own=p.h===ch.hunterOwned
   dot(a,own?'#056952':'#a93325','',mini?15:11)
@@ -242,6 +342,8 @@ export function mapDots(c,s,p,mini){
   ctx.fillStyle='#104f83';ctx.strokeStyle='#ffffff';ctx.fill();ctx.stroke();ctx.restore()
  }else dot(p,'#285d9e',p.name,8)
  for(const q of s.ps){
+  if(limited&&q.h!==p.h)continue
+  if(limited&&q.body&&!q.out)dot(q.body,'#584776','本体',6)
   if(q.out||q===p)continue
   const hunter=!p.h&&q.h,seen=p.h&&!q.h&&q.reveal
   if(q.h===p.h||seen||hunter&&mini){
@@ -262,6 +364,7 @@ export function mapDots(c,s,p,mini){
   }
   if(q.h!==p.h&&q.aim)dot(q.aim,'#bd2e24','瞬移')
  }
+ if(limited)contacts(ctx,s,p,x,y,mini)
  for(const m of s.marks)if(m.h===p.h)dot(m,'#782078',m.label)
 }
 function travellerModel(actor){

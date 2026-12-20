@@ -1,21 +1,33 @@
 // Decisions live outside of players and snapshots. Only the offline hunter
 // mode calls this module. All interactions go through the normal match rules.
 import {moveRunner,routeDistance} from './runner-motion.js'
+import {helpSeconds,runeOpen} from './rescue.js'
+import {FAST_SPEED} from './speed.js'
+import {PAD_RADIUS,blockedByGate} from './exit-wall.js'
+import {arenaVision,knownEnemies,sees} from './vision.js'
+import {ground} from './terrain.js'
+import {lotusTarget,validProp,nearbyPath,nearbyTrap} from './talents.js'
 
 const squads=new WeakMap()
 const free=p=>!p.seal&&!p.out&&!p.frozen
+const committed=p=>p.burst||p.cast||p.pull||p.jump||p.cutting
 const position=p=>({x:p.x,y:p.y,z:p.z})
-const runeDelay=s=>s.hard?1.1:1.55
+const keyDelay=s=>s.hard?.36:.58
+const rescueReach=3.8
 const focusKey=goal=>goal?.uid??goal?.id
 function stop(p,b){
  p.fast=p.fly=p.shade=p.windRush=p.dashing=p.lotus=false
  if(b.motion)b.motion.burst=null
 }
 function perception(s,p,b,hunters,{dist,clearLine}){
- const seen=hunters.find(q=>dist(p,q)<(s.hard?64:48)&&clearLine(p,q))
+ const shared=arenaVision(s)
+ const seen=shared?knownEnemies(s,p).sort((a,b)=>dist(a,p)-dist(b,p))[0]:
+  hunters.find(q=>dist(p,q)<(s.hard?64:48)&&clearLine(p,q))
+ b.inSight=!!(shared&&seen&&sees(s,p,seen))
  if(b.avoid?.until<s.t)b.avoid=null
  if(seen){
-  b.threat={...position(seen),until:s.t+(s.hard?2.4:1.5)}
+  // Keep only a stationary last sighting; never a reference to a hidden rival.
+  b.threat={...position(seen),until:s.t+(shared?2:s.hard?2.4:1.5)}
   if(!b.post||dist(seen,b.post)>3||s.t-b.post.last>3){
    b.post={...position(seen),since:s.t}
    if(b.avoid&&dist(b.avoid,seen)>6)b.avoid=null
@@ -30,30 +42,47 @@ function perception(s,p,b,hunters,{dist,clearLine}){
  // Remember a guarded site so that, after breaking contact, a runner
  // doesn't immediately make a U-turn into the same hunter.
  const goals=s.phase==='撤离'?s.doors:s.jobs
- for(const site of goals)if(dist(site,h)<(b.avoid?17:28))b.blocked.set(focusKey(site),s.t+14)
+ for(const site of goals){
+  if(s.arena&&site.pads){
+   // A hunter at one seal cannot cover the other through the screen.
+   for(const pad of site.pads)if(dist(pad,h)<11)b.blocked.set(pad,s.t+14)
+  }else if(dist(site,h)<(b.avoid?17:28))b.blocked.set(focusKey(site),s.t+14)
+ }
 }
 
 // Keep carriers and a single rescuer committed, then reserve entire groups
 // for multi-person work. Never book part of a team that cannot start a job.
-function planWork(s,team,brains,{dist}){
- const available=new Set(team.filter(free))
+function planWork(s,team,brains,{dist,interactionTarget}){
+ const available=new Set(team.filter(p=>free(p)&&!p.body&&!p.disguise))
  const goals=new Map()
  function book(p,g){available.delete(p);goals.set(p,g)}
  for(const p of available){
   const cargo=s.jobs.find(j=>j.owner===p.id)
   if(cargo)book(p,cargo)
  }
+ const assists=[]
  for(const q of team){
   if(q.out||!q.seal)continue
-  const left=Math.min(q.seal,((q.hits===1?12:20)-q.runes)*runeDelay(s))
-  let best=Infinity,helper
+  // Infinite arrival keeps the progress already earned, with no further help.
+  const alone=Math.min(s.left,helpSeconds(s,q,Infinity))
   for(const p of available){
    const b=brains.get(p)
    if(b.threat&&dist(b.threat,q)<28)continue
-   const seconds=routeDistance(p,q,b.avoid)/16+(q.hits===1?10:15)*(1-q.rescue)
-   if(seconds<left-1&&seconds<best){best=seconds;helper=p}
+   const actual=interactionTarget(s,p)
+   if(actual?.seal&&actual!==q)continue
+   const held=!!p.use&&p.useTarget===q.id
+   const arrival=held?0:Math.max(0,routeDistance(p,q,b.avoid,s.arena)-rescueReach)/FAST_SPEED
+   const saved=alone-helpSeconds(s,q,arrival)
+   if(held||saved>1)assists.push({p,q,held,saved})
   }
-  if(helper)book(helper,q)
+ }
+ // Keep a safe rescue through its last second. Breaking it costs 30% of
+ // the helper's progress. Otherwise prefer the biggest reduction in time.
+ const covered=new Set()
+ assists.sort((a,b)=>Number(b.held)-Number(a.held)||b.saved-a.saved)
+ for(const {p,q} of assists){
+  if(!available.has(p)||covered.has(q))continue
+  book(p,q);covered.add(q)
  }
  const jobs=s.jobs.filter(j=>!j.owner)
  while(available.size&&jobs.length){
@@ -64,7 +93,7 @@ function planWork(s,team,brains,{dist}){
     const b=brains.get(p)
     const risk=b.blocked.get(j.uid)>s.t?3000:0
     const stay=b.goal===j?Math.min(100,36+64*j.progress):0
-    return {p,cost:Math.max(0,routeDistance(p,j,b.avoid)-stay)+risk}
+    return {p,cost:Math.max(0,routeDistance(p,j,b.avoid,s.arena)-stay)+risk}
    }).sort((a,b)=>a.cost-b.cost).slice(0,j.need)
    const tail=j.to?routeDistance(j,j.to):0
    const price=(group.at(-1).cost+tail+16*(j.seconds+(j.route?.length||0)*1.5))*j.need/j.points
@@ -80,20 +109,26 @@ function planWork(s,team,brains,{dist}){
 function planExits(s,team,brains,{guided,dist}){
  const taken=new Map()
  for(const p of team){
-  if(!free(p)||guided(p))continue
+  if(!free(p)||guided(p)||p.body||p.disguise)continue
   const b=brains.get(p)
-  let goal,best=Infinity
+  let goal,gate,best=Infinity
   for(const door of s.doors){
-   const guarded=b.blocked.get(door.id)>s.t
-   const stay=p.exitDoor===door.id?250:b.goal===door?65:0
-   const cost=routeDistance(p,door,b.avoid)+(guarded?3000:0)+(taken.get(door.id)||0)*(s.hard?160:85)-stay
-   if(cost<best){goal=door;best=cost}
+   const pads=s.arena&&door.pads
+   for(const [i,pad] of (pads||[door]).entries()){
+    const guarded=b.blocked.get(pads?pad:door.id)>s.t
+    const same=p.exitDoor===door.id&&(!pads||p.exitPad===i)
+    const stay=same?250:b.goal===pad?65:0
+    const cost=routeDistance(p,pad,b.avoid,s.arena)+(guarded?3000:0)+(taken.get(pad)||0)*(s.hard?160:85)-stay
+    if(cost<best){goal=pad;gate=door;best=cost}
+   }
   }
   // Stay for the end of the channel if the hunter cannot get there in time.
-  if(p.exitDoor&&p.exit>2&&(!b.threat||dist(p,b.threat)>6+(3-p.exit)*24))
-   goal=s.doors.find(d=>d.id===p.exitDoor)||goal
-  b.goal=goal
-  if(goal)taken.set(goal.id,(taken.get(goal.id)||0)+1)
+  if(p.exitDoor&&p.exit>2&&(!b.threat||dist(p,b.threat)>6+(3-p.exit)*24)){
+   gate=s.doors.find(d=>d.id===p.exitDoor)||gate
+   goal=gate?.pads?.[p.exitPad]||gate
+  }
+  b.goal=goal;b.gate=gate
+  if(goal)taken.set(goal,(taken.get(goal)||0)+1)
  }
 }
 
@@ -104,7 +139,7 @@ function escapeTarget(s,p,b,{dist,guided}){
  // A stationary guard is a blocked route, not a chase. Re-plan around the
  // guard instead of oscillating at the exact edge of the detection radius.
  if(b.avoid&&!guided(p)||d>(s.hard?35:26)&&!(b.fleeUntil>s.t))return
- if(p.exitDoor&&!guided(p)&&b.goal?.id===p.exitDoor&&d>6+(3-p.exit)*24)return
+ if(p.exitDoor&&!guided(p)&&b.gate?.id===p.exitDoor&&d>6+(3-p.exit)*24)return
  if(b.goal?.uid&&b.goal.people?.includes(p.id)&&d>8+24*(1-b.goal.progress)*b.goal.seconds)return
  const dx=p.x-h.x,dz=p.z-h.z,n=Math.hypot(dx,dz)
  const x=n?dx/n:1,z=n?dz/n:0
@@ -115,36 +150,101 @@ function escapeTarget(s,p,b,{dist,guided}){
  return {x:p.x+22*(x-side*bend*z),y:p.y,z:p.z+22*(z+side*bend*x)}
 }
 
+// Use the same actions and cooldowns as a human. The abandoned body never
+// starts a task, opens a door, or reports a hunter's position.
+function tactic(s,p,b,dt,{act,dist,guided}){
+ if(p.body){
+  if(!b.lure||p.skillTime<3||dist(p,p.body)>41||dist(p,b.lure)<2)act(s,p,'talent')
+  else moveRunner(p,b,b.lure,dt,{state:s,hard:s.hard})
+  return true
+ }
+ const gap=b.threat?dist(p,b.threat):Infinity
+ if(p.disguise){
+  if(p.skillTime<5||gap<8)act(s,p,'talent')
+  return true
+ }
+ if(p.use||p.exitDoor||guided(p)||p.skillCd||p.skillTime||b.think>s.t)return
+ b.think=s.t+(s.hard?.18:.32)
+ if(p.g===1&&gap<15){
+  const q=knownEnemies(s,p).find(q=>sees(s,p,q)&&!q.frozen&&!q.resist&&!q.immune&&
+   Math.abs(q.y-p.y)<1&&dist(p,q)>8&&dist(p,q)<=14)
+  if(!q)return
+  const n=dist(p,q)
+  p.dir={x:(q.x-p.x)/n,y:0,z:(q.z-p.z)/n}
+ }else if(p.g===2&&b.goal?.seal&&gap>24){
+  const aid=lotusTarget(s,p)
+  if(!aid?.amount||aid.target!==b.goal||dist(p,b.goal)<rescueReach)return
+ }else if((p.g===0||p.g===3)&&!b.inSight&&gap>12&&gap<41&&!s.jobs.some(j=>j.owner===p.id)){
+  if(p.g===0&&!validProp(s,p))return
+  if(p.g===3)b.lure=position(b.threat)
+ }else return
+ act(s,p,'talent')
+ if(p.cast||p.body){stop(p,b);return true}
+}
+
+// Leave at least three metres for braking before the next corner, bridge
+// lip or seal. A clear endpoint on its own is no guarantee of footing.
+function accelerate(s,p,b,{act,dist,clearLine,guided}){
+ if(!p.fast||p.use||p.exitDoor||guided(p)||p.body||committed(p)||b.accel>s.t)return
+ b.accel=s.t+.2
+ const next=b.motion?.next
+ if(!next||Math.abs(p.dir.y)>.08)return
+ const length=dist(p,next)
+ function safe(n){
+  if(length<n+3||b.goal&&dist(p,b.goal)<n+3)return false
+  const ahead=t=>({x:p.x+p.dir.x*t,y:p.y,z:p.z+p.dir.z*t})
+  const end=ahead(n)
+  if(blockedByGate(s,p,end)||!clearLine(p,end))return false
+  for(let i=0;i<=Math.ceil(n);i+=1){
+   const floor=ground(ahead(Math.min(i,n)),1,.35)
+   if(!floor||Math.abs(floor.y-p.y)>.35)return false
+  }
+  return true
+ }
+ if(!p.skillCd&&!p.skillTime){
+  if(p.g===4&&safe(28)&&!nearbyPath(s,p)&&!nearbyTrap(s,p)){
+   act(s,p,'talent')
+   if(p.skillCd&&nearbyPath(s,p)?.owner===p.id){act(s,p,'use',true);return}
+  }
+  if(p.g===2&&b.threat&&dist(p,b.threat)<28&&length>12&&!lotusTarget(s,p))
+   act(s,p,'talent')
+ }
+ if(!p.moveCd&&safe([10.4,24,10.56,21,8][p.g]))act(s,p,'dash')
+}
+
 function drive(s,p,b,dt,rules){
  const {act,interactionTarget,dist,guided}=rules
  const done=guided(p),goal=b.goal
  const evade=escapeTarget(s,p,b,rules)
  if(p.use&&(evade||!goal||p.useTarget!==focusKey(goal)||interactionTarget(s,p)!==goal))act(s,p,'use',false)
  if(evade){
-  moveRunner(p,b,evade,dt,{hard:s.hard,evade:true})
+  moveRunner(p,b,evade,dt,{hard:s.hard,evade:true,state:s})
   return
  }
  if(!goal||done){stop(p,b);return}
  const door=s.phase==='撤离'
- const near=door?Math.hypot(goal.x-p.x,goal.z-p.z)<s.radius-.3&&Math.abs(p.y-goal.y)<2:
-  dist(p,goal)<(goal.seal?3.8:4.7)
+ const near=door?b.gate?.pads?Math.hypot(goal.x-p.x,goal.z-p.z)<PAD_RADIUS-.2&&Math.abs(p.y-goal.y)<.3:
+  Math.hypot(goal.x-p.x,goal.z-p.z)<s.radius-.3&&Math.abs(p.y-goal.y)<2:
+  dist(p,goal)<(goal.seal?rescueReach:4.7)
  if(!near||p.fly&&Math.abs(p.y-goal.y)>.45){
-  moveRunner(p,b,goal,dt,{hard:s.hard})
+  moveRunner(p,b,goal,dt,{hard:s.hard,state:s})
   return
  }
  stop(p,b)
- if(door)return
+ if(door||p.body)return
  if(goal.uid&&p.tracked!==goal.uid)act(s,p,'track',goal.uid)
  const actual=interactionTarget(s,p)
- if(actual!==goal&&!actual?.seal)return
+ // A rescue takes precedence over a nearby job in the interaction picker.
+ // Don't join a rescue already assigned to another runner.
+ if(actual!==goal)return
  const range=dist(p,actual)
  if(range>.001)p.dir={x:(actual.x-p.x)/range,y:(actual.y-p.y)/range,z:(actual.z-p.z)/range}
  if(actual.code){
-  if(b.glyph!==actual.uid){b.glyph=actual.uid;b.nextKey=s.t+(s.hard?.36:.58)}
+  if(b.glyph!==actual.uid){b.glyph=actual.uid;b.nextKey=s.t+keyDelay(s)}
   if(s.t>=b.nextKey){
    const key=actual.code[Math.round(actual.progress*actual.code.length)]
    if(key)act(s,p,'glyph',Number(key))
-   b.nextKey=s.t+(s.hard?.36:.58)
+   b.nextKey=s.t+keyDelay(s)
   }
  }else if(!p.use)act(s,p,'use',true)
 }
@@ -161,24 +261,25 @@ export function stepRunners(s,dt,rules){
  for(const [index,p] of team.entries()){
   let b=brains.get(p)
   if(!b||b.warp!==p.warp){
-   b={index,warp:p.warp,blocked:new Map(),answer:0}
+   // A straight dash advances along the current leg. Rebuilding from
+   // scratch here would send the runner back to the centre of its island.
+   if(b&&s.arena&&!p.seal&&(p.body||p.burst||p.moveCd||b.pathWarp===p.warp)){
+    b.warp=p.warp
+    if(b.motion)b.motion.warp=p.warp
+   }else b={index,warp:p.warp,blocked:new Map()}
    brains.set(p,b);state.plan=state.sense=0
   }
   if(!free(p)){
    stop(p,b)
-   if(p.seal&&!p.out){
-    b.answer+=dt
-    if(b.answer>=runeDelay(s)){
-     b.answer-=runeDelay(s)
-     rules.act(s,p,'rune',p.rune)
-    }
-   }
+   // The same host-owned beat gates both difficulties, including penalties.
+   if(runeOpen(p)&&p.runeSpan-p.runeLeft+dt>=keyDelay(s))
+    rules.act(s,p,'rune',{id:p.runeId,key:p.rune})
   }
  }
  const roster=team.map(p=>free(p)?p.warp:'-').join('/')+'|'+s.jobs.map(j=>j.uid+'-'+j.id+'-'+j.owner+'-'+j.need).join('/')
  if(state.roster!==roster){state.roster=roster;state.plan=state.sense=0}
  if(s.t>=state.sense){
-  const hunters=s.ps.filter(p=>p.h&&!p.out)
+  const hunters=arenaVision(s)?[]:s.ps.filter(p=>p.h&&!p.out)
   for(const p of team)if(free(p))perception(s,p,brains.get(p),hunters,rules)
   state.sense=s.t+(s.hard?.15:.32)
  }
@@ -187,5 +288,14 @@ export function stepRunners(s,dt,rules){
   else planExits(s,team,brains,rules)
   state.plan=s.t+(s.hard?.65:1)
  }
- for(const p of team)if(free(p)&&brains.get(p).warp===p.warp)drive(s,p,brains.get(p),dt,rules)
+ for(const p of team){
+  const b=brains.get(p)
+  if(!free(p)||committed(p)||b.warp!==p.warp)continue
+  if(s.arena&&tactic(s,p,b,dt,rules))continue
+  drive(s,p,b,dt,rules)
+  if(s.arena){
+   accelerate(s,p,b,rules)
+   if(b.warp!==p.warp)b.pathWarp=p.warp
+  }
+ }
 }
