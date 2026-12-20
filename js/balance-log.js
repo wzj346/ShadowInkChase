@@ -19,6 +19,9 @@ export function createRecorder(initial,{build,configId,matchId,takeover=false}={
  }]))
  const hunters=slots.filter(row=>row.team==='hunter').length
  const seed=Number.isSafeInteger(initial.seed)?initial.seed:null,hard=!!initial.hard
+ // Only a hunter practice opening can be replayed from its displayed seed.
+ const practiceSeed=slots.some(p=>p.team==='runner'&&p.ai)&&Number.isInteger(initial.practiceSeed)
+  &&initial.practiceSeed>=1&&initial.practiceSeed<=999999?initial.practiceSeed:null
  let phase=initial.phase,lastTime=value(initial.t),started=playing(phase)
  let partial=takeover||phase==='撤离'||(started&&lastTime>0),done=false
  let disconnected=initial.ps.some(p=>!!p.away),elapsed=0,firstEncounter=null,firstCapture=null
@@ -136,6 +139,7 @@ export function createRecorder(initial,{build,configId,matchId,takeover=false}={
    schemaVersion:1,build:tag(build,'dev'),configId:tag(configId,'base'),
    matchId:tag(matchId,null)??(globalThis.crypto.randomUUID?.()||globalThis.crypto.getRandomValues(new Uint32Array(4)).join('-')),
    seed,hunters,runners:slots.length-hunters,hasAI:slots.some(p=>p.ai),hard,
+   ...(practiceSeed===null?{}:{practiceSeed}),
    slots,status,disconnected,duration:round(elapsed),
    firstEncounter:firstEncounter===null?null:round(firstEncounter),
    firstCapture:firstCapture===null?null:round(firstCapture),

@@ -834,6 +834,27 @@ input[type=range]::-moz-range-thumb{width:15px;height:15px;border-radius:50%;bac
 #inkGame button:hover,#inkGame button.chosen{background:#22534b;color:#fff3dc}
 #inkGame .seat,#inkGame label{display:block;padding:8px;border-bottom:1px solid #846d4b44}
 #inkGame .seat span{float:right;color:#99472f}
+#inkGame .soloLobby h2{margin:6px 0 10px}
+#inkGame .soloLobby p{margin:10px 0;font:15px/1.7 var(--sans)}
+#inkGame .soloRoles,#inkGame .soloRow,#inkGame .seedRow,#inkGame .huntLogs{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#inkGame .soloRoles button{margin:0;flex:1;padding:11px;font-size:18px;letter-spacing:.1em}
+#inkGame .soloRow,#inkGame .seedRow{border-bottom:1px solid #846d4b44;padding:9px 0}
+#inkGame .soloLobby label{padding:0;border:0;display:flex;align-items:center;gap:5px;font-size:15px}
+#inkGame .soloRow label{flex:auto;justify-content:space-between}
+#inkGame .soloLobby :is(input,select){margin:0;padding:6px 9px}
+#inkGame .soloLobby input{width:7.6em;cursor:text;font-variant-numeric:tabular-nums}
+#inkGame .soloLobby small{display:block;letter-spacing:.04em;margin-top:10px}
+#inkGame .huntLogs{margin-top:9px;font:13px var(--sans);color:#556757}
+#inkGame .huntLogs button{margin:0}
+#inkGame .soloLobby footer{margin-top:12px}
+#inkGame .soloLobby :focus-visible{outline:2px solid #a5462c;outline-offset:2px}
+@media(max-width:540px){
+ #inkGame .paper.soloLobby{padding:18px 20px}
+ #inkGame .soloLobby label{font-size:14px}
+ #inkGame .runnerSeats label{flex-direction:column;align-items:stretch}
+ #inkGame .soloRoles button{font-size:16px}
+ #inkGame .soloLobby :is(input,select){padding:5px}
+}
 #inkGame footer{margin-top:20px}
 #inkGame .keyGrid{display:grid;grid-template-columns:repeat(4,1fr)}
 #inkGame .keyGrid button{font-size:13px;padding:6px}

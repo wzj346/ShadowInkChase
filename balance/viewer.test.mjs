@@ -14,6 +14,9 @@ dummy.t=.05;rec.observe(dummy,.05)
 dummy.phase='结算';dummy.win='抓捕方';rec.observe(dummy,.05)
 const sample=rec.finish(dummy)
 await writeFile(join(dir,'a.json'),JSON.stringify([sample,sample,{...sample,build:'<img>'}]))
+const practice={...sample,matchId:'browser-2',configId:'runner-ai-v1',practiceSeed:12345,hasAI:true,
+ slots:sample.slots.map(p=>({...p,ai:p.team==='runner'}))}
+await writeFile(join(dir,'practice.json'),JSON.stringify([sample,practice]))
 const browser=await puppeteer.launch({headless:true})
 try{
  const page=await browser.newPage(),errors=[]
@@ -50,6 +53,13 @@ try{
  assert.match(await page.$eval('#message',el=>el.innerText),/1 组.*1 条重复.*1 条无效/)
  assert.match(await page.$eval('#results',el=>el.innerText),/纳入 1 局/)
  assert.match(await page.$eval('#results',el=>el.innerText),/无人撤离 1 局/)
+ await input.uploadFile(join(dir,'practice.json'))
+ await page.waitForSelector('#results details summary')
+ assert.match(await page.$eval('#message',el=>el.innerText),/2 组/)
+ assert.match(await page.$eval('#results',el=>el.innerText),/AI 逃跑者/)
+ await page.click('#results details summary')
+ assert.match(await page.$eval('#results details',el=>el.innerText),/12345\s+御风\s+御金\s+抓捕方/)
+ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
  assert.deepEqual(errors,[])
  console.log('PASS offline report, 25 duels, policy toggle, responsive layout and JSON replay')
 }finally{await browser.close()}

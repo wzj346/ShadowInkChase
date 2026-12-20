@@ -156,7 +156,7 @@ input::file-selector-button{background:var(--teal);color:white;font:inherit;padd
   }
   function normalize(r) {
     const label = (x) => typeof x === "string" && /^[a-zA-Z0-9._-]{1,96}$/.test(x);
-    if (!r || r.mode != null || r.schemaVersion !== 1 || !label(r.matchId) || !label(r.build) || !label(r.configId) || !["complete", "aborted", "partial"].includes(r.status) || typeof r.disconnected !== "boolean" || typeof r.hard !== "boolean" || typeof r.hasAI !== "boolean" || !integer(r.hunters) || !integer(r.runners) || !r.hunters || !r.runners || r.hunters + r.runners > 12 || !Array.isArray(r.slots) || r.slots.length !== r.hunters + r.runners || r.slots.some((p) => !p || !["hunter", "runner"].includes(p.team) || !integer(p.talent) || p.talent > 4 || typeof p.ai !== "boolean") || r.slots.filter((p) => p.team === "hunter").length !== r.hunters || r.slots.some((p) => p.ai) !== r.hasAI || !seconds(r.duration) || ![r.firstEncounter, r.firstCapture].every((x) => x === null || seconds(x)) || !integer(r.escaped) || r.escaped > r.runners || !integer(r.taskPoints) || !integer(r.chaseCount) || !integer(r.convertedChases) || r.convertedChases > r.chaseCount || typeof r.truncated !== "boolean" || !Array.isArray(r.chases) || r.chases.some((c) => !seconds(c?.duration)) || !r.truncated && r.chaseCount !== r.chases.length || r.status === "complete" && (![hunter, runner, "\u5E73\u5C40"].includes(r.win) || ![hunter, runner, "\u6301\u5E73", null].includes(r.lead))) return null;
+    if (!r || r.mode != null || r.schemaVersion !== 1 || !label(r.matchId) || !label(r.build) || !label(r.configId) || !["complete", "aborted", "partial"].includes(r.status) || typeof r.disconnected !== "boolean" || typeof r.hard !== "boolean" || typeof r.hasAI !== "boolean" || !integer(r.hunters) || !integer(r.runners) || !r.hunters || !r.runners || r.hunters + r.runners > 12 || !Array.isArray(r.slots) || r.slots.length !== r.hunters + r.runners || r.slots.some((p) => !p || !["hunter", "runner"].includes(p.team) || !integer(p.talent) || p.talent > 4 || typeof p.ai !== "boolean") || r.slots.filter((p) => p.team === "hunter").length !== r.hunters || r.slots.some((p) => p.ai) !== r.hasAI || r.practiceSeed != null && (!integer(r.practiceSeed) || !r.practiceSeed || r.practiceSeed > 999999 || !r.slots.some((p) => p.team === "runner" && p.ai)) || !seconds(r.duration) || ![r.firstEncounter, r.firstCapture].every((x) => x === null || seconds(x)) || !integer(r.escaped) || r.escaped > r.runners || !integer(r.taskPoints) || !integer(r.chaseCount) || !integer(r.convertedChases) || r.convertedChases > r.chaseCount || typeof r.truncated !== "boolean" || !Array.isArray(r.chases) || r.chases.some((c) => !seconds(c?.duration)) || !r.truncated && r.chaseCount !== r.chases.length || r.status === "complete" && (![hunter, runner, "\u5E73\u5C40"].includes(r.win) || ![hunter, runner, "\u6301\u5E73", null].includes(r.lead))) return null;
     const {
       matchId,
       build: build2,
@@ -189,6 +189,7 @@ input::file-selector-button{background:var(--teal);color:white;font:inherit;padd
       duration,
       firstEncounter,
       firstCapture,
+      practiceSeed: r.practiceSeed ?? null,
       escaped,
       chaseCount,
       convertedChases,
@@ -223,12 +224,25 @@ input::file-selector-button{background:var(--teal);color:white;font:inherit;padd
     }
     for (const r of seen.values()) {
       if (!r) continue;
-      const nAI = r.slots.filter((p) => p.ai).length;
-      const key = [r.build, r.configId, r.hunters + "v" + r.runners, nAI ? nAI + " AI " + (r.hard ? "\u56F0\u96BE" : "\u6B63\u5E38") : "\u5168\u771F\u4EBA"].join(" \xB7 ");
+      const bots = ["hunter", "runner"].map((team) => r.slots.filter((p) => p.ai && p.team === team).length);
+      const sides = [bots[0] && bots[0] + " \u540D AI \u6293\u6355\u8005", bots[1] && bots[1] + " \u540D AI \u9003\u8DD1\u8005"].filter(Boolean).join(" + ");
+      const key = [r.build, r.configId, r.hunters + "v" + r.runners, sides ? sides + " \xB7 " + (r.hard ? "\u56F0\u96BE" : "\u6B63\u5E38") : "\u5168\u771F\u4EBA"].join(" \xB7 ");
       if (!groups2.has(key)) groups2.set(key, []);
       groups2.get(key).push(r);
     }
-    return { invalid, duplicates, conflicts, groups: [...groups2].map(([label, rows]) => ({ label, ...summarize(rows) })) };
+    return { invalid, duplicates, conflicts, groups: [...groups2].map(([label, rows]) => {
+      const attempts = rows.filter((r) => r.practiceSeed != null).map((r) => ({
+        seed: r.practiceSeed,
+        hunters: r.slots.filter((p) => p.team === "hunter").map((p) => p.talent),
+        runners: r.slots.filter((p) => p.team === "runner").map((p) => p.talent),
+        result: r.status === "partial" ? "\u4E0D\u5B8C\u6574" : r.status === "aborted" ? "\u63D0\u524D\u7ED3\u675F" : r.disconnected ? "\u65AD\u7EBF" : r.win,
+        firstCapture: r.firstCapture,
+        taskPoints: r.taskPoints,
+        escaped: r.escaped,
+        duration: r.duration
+      }));
+      return { label, ...summarize(rows), attempts };
+    }) };
   }
 
   // balance/viewer.js
@@ -342,6 +356,17 @@ input::file-selector-button{background:var(--teal);color:white;font:inherit;padd
  <p>\u5982\u679C\u5FA1\u91D1\u6293\u6355\u8005\u7684\u5F39\u5C04\u4E5F\u83B7\u5F97\u8FFD\u9010\u52A0\u6210\uFF0C\u80FD\u8FFD\u4E0A\u7684\u5929\u8D4B\u7531 ${hits(data.filter((x) => x.hunter === "\u5FA1\u91D1"))} \u79CD\u53D8\u4E3A ${hits(at(D.metalBonus))} \u79CD\u3002\u6B64\u5B9E\u9A8C\u53EA\u5728\u6A21\u62DF\u4E2D\u542F\u7528\u3002</p>`;
   }
   render();
+  function practiceTable(attempts) {
+    if (!attempts.length) return "";
+    const team = (indices) => indices.map((i) => D.gifts[i]).join("\u3001");
+    return `<details><summary>\u6309\u5F00\u5C40\u79CD\u5B50\u67E5\u770B ${attempts.length} \u6B21\u5C1D\u8BD5</summary>
+ <p>\u4F7F\u7528\u76F8\u540C\u79CD\u5B50\u3001\u9635\u5BB9\u4E0E\u96BE\u5EA6\u53EF\u5BF9\u7167\u7EC3\u4E60\u3002\u6BCF\u6B21\u91CD\u73A9\u5355\u72EC\u8BA1\u5C40\uFF0C\u91CD\u590D\u5F00\u5C40\u7684\u7ED3\u679C\u53EF\u80FD\u76F8\u5173\u3002\u63D0\u524D\u7ED3\u675F\u6216\u4E0D\u5B8C\u6574\u7684\u8BB0\u5F55\u53EA\u5217\u51FA\u5DF2\u89C2\u5BDF\u5230\u7684\u8FDB\u5EA6\u3002</p>
+ ${table(
+      ["\u5F00\u5C40\u79CD\u5B50", "\u6293\u65B9\u5929\u8D4B", "\u9003\u65B9\u5929\u8D4B", "\u80DC\u65B9\u6216\u72B6\u6001", "\u9996\u6293", "\u4EFB\u52A1\u5206", "\u64A4\u79BB\u4EBA\u6570", "\u65F6\u957F"],
+      attempts.map((a) => [a.seed, team(a.hunters), team(a.runners), a.result, time(a.firstCapture), a.taskPoints, a.escaped, minute(a.duration)])
+    )}
+ </details>`;
+  }
   $("upload").onchange = async (e) => {
     let rejected = 0;
     const rows = [];
@@ -360,6 +385,7 @@ input::file-selector-button{background:var(--teal);color:white;font:inherit;padd
     $("results").innerHTML = groups2.map((g) => `<section>
  <h3>${g.label}</h3>
  <p>\u7EB3\u5165 ${g.completed} \u5C40\uFF0C\u542B\u5E73\u5C40 ${g.draws} \u5C40\u3002\u53E6\u6709\u63D0\u524D\u7ED3\u675F ${g.aborted} \u5C40\uFF0C\u8BB0\u5F55\u4E0D\u5B8C\u6574 ${g.partial} \u5C40\uFF0C\u65AD\u7EBF\u5B8C\u6210 ${g.disconnected} \u5C40\u3002</p>
+ ${practiceTable(g.attempts)}
  ${stats([{ ...g, label: "\u672C\u7EC4" }])}
  <p>\u65E0\u4EBA\u64A4\u79BB ${g.noEscape} \u5C40\uFF08${ratio2(g.noEscape, g.completed)}\uFF09\uFF0C\u5168\u5458\u64A4\u79BB ${g.allEscape} \u5C40\uFF08${ratio2(g.allEscape, g.completed)}\uFF09\u3002\u65E0\u4EBA\u64A4\u79BB\u5305\u542B\u8D85\u65F6\u3002\u6070\u597D\u534A\u6570\u64A4\u79BB ${g.half} \u5C40\u3002</p>
  <p>\u672A\u53D1\u751F\u8FFD\u9010 ${g.noEncounter} \u5C40\uFF0C\u672A\u53D1\u751F\u6293\u6355 ${g.noCapture} \u5C40\u3002\u7FFB\u76D8 ${g.comebacks} / ${g.leadGames} \u5C40\u3002\u8FFD\u9010\u660E\u7EC6\u622A\u65AD\u7684 ${g.truncated} \u5C40\u4E0D\u53C2\u4E0E\u5206\u6BB5\u65F6\u957F\u7EDF\u8BA1\u3002</p>

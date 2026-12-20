@@ -66,6 +66,7 @@ export function normalize(r) {
     !Array.isArray(r.slots)||r.slots.length!==r.hunters+r.runners||
     r.slots.some(p=>!p||!['hunter','runner'].includes(p.team)||!integer(p.talent)||p.talent>4||typeof p.ai!=='boolean')||
     r.slots.filter(p=>p.team==='hunter').length!==r.hunters||r.slots.some(p=>p.ai)!==r.hasAI||
+    (r.practiceSeed!=null&&(!integer(r.practiceSeed)||!r.practiceSeed||r.practiceSeed>999999||!r.slots.some(p=>p.team==='runner'&&p.ai)))||
     !seconds(r.duration)||![r.firstEncounter,r.firstCapture].every(x=>x===null||seconds(x))||
     !integer(r.escaped)||r.escaped>r.runners||!integer(r.taskPoints)||
     !integer(r.chaseCount)||!integer(r.convertedChases)||r.convertedChases>r.chaseCount||
@@ -76,6 +77,7 @@ export function normalize(r) {
         escaped,chaseCount,convertedChases,taskPoints}=r
  const slots=r.slots.map(({team,talent,ai})=>({team,talent,ai}))
  return {matchId,build,configId,status,disconnected,hunters,runners,hasAI,hard,duration,firstEncounter,firstCapture,
+         practiceSeed:r.practiceSeed??null,
          escaped,chaseCount,convertedChases,taskPoints,slots,win:r.status==='complete'?r.win:null,
          lead:r.status==='complete'?r.lead:null,truncated:!!r.truncated,chaseDurations:r.chases.map(c=>c.duration)}
 }
@@ -93,10 +95,21 @@ export function groupLogs(records) {
  }
  for(const r of seen.values()){
   if(!r)continue
-  const nAI=r.slots.filter(p=>p.ai).length
-  const key=[r.build,r.configId,r.hunters+'v'+r.runners,nAI?nAI+' AI '+(r.hard?'困难':'正常'):'全真人'].join(' · ')
+  const bots=['hunter','runner'].map(team=>r.slots.filter(p=>p.ai&&p.team===team).length)
+  const sides=[bots[0]&&bots[0]+' 名 AI 抓捕者',bots[1]&&bots[1]+' 名 AI 逃跑者'].filter(Boolean).join(' + ')
+  const key=[r.build,r.configId,r.hunters+'v'+r.runners,sides?sides+' · '+(r.hard?'困难':'正常'):'全真人'].join(' · ')
   if(!groups.has(key))groups.set(key,[])
   groups.get(key).push(r)
  }
- return {invalid,duplicates,conflicts,groups:[...groups].map(([label,rows])=>({label,...summarize(rows)}))}
+ return {invalid,duplicates,conflicts,groups:[...groups].map(([label,rows])=>{
+  // Keep seed comparisons outside the aggregate. Replaying an opening is a
+  // distinct attempt, while duplicate imports of the same match count once.
+  const attempts=rows.filter(r=>r.practiceSeed!=null).map(r=>({
+   seed:r.practiceSeed,hunters:r.slots.filter(p=>p.team==='hunter').map(p=>p.talent),
+   runners:r.slots.filter(p=>p.team==='runner').map(p=>p.talent),
+   result:r.status==='partial'?'不完整':r.status==='aborted'?'提前结束':r.disconnected?'断线':r.win,
+   firstCapture:r.firstCapture,taskPoints:r.taskPoints,escaped:r.escaped,duration:r.duration
+  }))
+  return {label,...summarize(rows),attempts}
+ })}
 }

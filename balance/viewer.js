@@ -95,6 +95,15 @@ function render(){
  <p>如果御金抓捕者的弹射也获得追逐加成，能追上的天赋由 ${hits(data.filter(x=>x.hunter==='御金'))} 种变为 ${hits(at(D.metalBonus))} 种。此实验只在模拟中启用。</p>`
 }
 render()
+function practiceTable(attempts){
+ if(!attempts.length)return ''
+ const team=indices=>indices.map(i=>D.gifts[i]).join('、')
+ return `<details><summary>按开局种子查看 ${attempts.length} 次尝试</summary>
+ <p>使用相同种子、阵容与难度可对照练习。每次重玩单独计局，重复开局的结果可能相关。提前结束或不完整的记录只列出已观察到的进度。</p>
+ ${table(['开局种子','抓方天赋','逃方天赋','胜方或状态','首抓','任务分','撤离人数','时长'],
+ attempts.map(a=>[a.seed,team(a.hunters),team(a.runners),a.result,time(a.firstCapture),a.taskPoints,a.escaped,minute(a.duration)]))}
+ </details>`
+}
 $('upload').onchange=async e=>{
  let rejected=0
  const rows=[]
@@ -111,6 +120,7 @@ $('upload').onchange=async e=>{
  $('results').innerHTML=groups.map(g=>`<section>
  <h3>${g.label}</h3>
  <p>纳入 ${g.completed} 局，含平局 ${g.draws} 局。另有提前结束 ${g.aborted} 局，记录不完整 ${g.partial} 局，断线完成 ${g.disconnected} 局。</p>
+ ${practiceTable(g.attempts)}
  ${stats([{...g,label:'本组'}])}
  <p>无人撤离 ${g.noEscape} 局（${ratio(g.noEscape,g.completed)}），全员撤离 ${g.allEscape} 局（${ratio(g.allEscape,g.completed)}）。无人撤离包含超时。恰好半数撤离 ${g.half} 局。</p>
  <p>未发生追逐 ${g.noEncounter} 局，未发生抓捕 ${g.noCapture} 局。翻盘 ${g.comebacks} / ${g.leadGames} 局。追逐明细截断的 ${g.truncated} 局不参与分段时长统计。</p>

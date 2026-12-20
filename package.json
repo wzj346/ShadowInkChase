@@ -4,7 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node world.test.mjs && node shore.test.mjs && node match.test.mjs && node objectives.test.mjs && node tutorial.test.mjs && node drills.test.mjs && npm run test:v22 && npm run test:balance",
+    "test": "node world.test.mjs && node shore.test.mjs && node match.test.mjs && node objectives.test.mjs && node runner-motion.test.mjs && node runner-ai.test.mjs && node tutorial.test.mjs && node drills.test.mjs && npm run test:v22 && npm run test:balance",
+    "check:hunt": "node huntcheck.mjs",
     "test:balance": "node balance/fairness.test.mjs && node balance/log.test.mjs && node balance/stats.test.mjs && node balance/simulate.test.mjs && node balance/duels.test.mjs",
     "balance": "node balance/collect.mjs && node balance/report.mjs",
     "balance:browser": "node balance/browser.mjs && node balance/viewer.test.mjs",

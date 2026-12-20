@@ -2,6 +2,7 @@ import {createFeedback} from './feedback.js'
 import {season} from './season.js'
 import {visibleJobs,visibleDoors} from './balance-intel.js'
 import {balanceSession} from './balance-session.js'
+import {newHunt} from './match.js'
 import {result as rankings,radar as chart} from './score.js'
 import * as T from 'three'
 import {NORMAL_SPEED,FAST_SPEED,PURSUIT_RATE} from './speed.js'
@@ -64,6 +65,9 @@ export function launch(scene){
  let s=null,id='旅人',ids=[id],owner=id,host=id,backup='',code='',link=null,ai=1,hard=false,roles={},ready={},viewTrack=0,dialog='',last='',mini=true,showAll=false,help=false,watch=0,bind='',mapped={},editing=false
  let blinkSerial=0,warp=-1,gift=-1,notice,stamp=0,frame=0,fps=0,low=0,migration=0,viewKey='',held=false
  let authority=null,disconnected=null,standby=0,rejectedMoves=0,hostSteps=0
+ let hunting=false,runnerCount=3,huntSeed=0,huntTime=0
+ const lineup=[null,null,null]
+ const freshSeed=()=>1+Math.floor(Math.random()*999999)
  const corrections=new Set(),rejectedSeats=new Set(),allowMovement=motionBudget()
  const me=()=>s?.ps.find(p=>p.id===id)
  function subject(){const p=me();if(tutor.active)return p;const list=s?.ps.filter(a=>!a.out&&(!p||p.h===a.h))||[];return p&&!p.out?p:list[watch%list.length]}
@@ -196,8 +200,27 @@ export function launch(scene){
   ${type==='join'?'<label>房间号 <input id="roomNumber" maxlength="6" value="'+esc(new URLSearchParams(location.search).get('room')||'')+'"></label>':''}
   <p>仅与熟人分享 · 同名可恢复离线席位</p>${btn('go'+type,'进入大厅',true)+btn('back','返回')}`)
  }
+ function soloLobby(){
+  clearTimeout(notice);$('inkNotice').textContent=''
+  if(!huntSeed)huntSeed=freshSeed()
+  const count=hunting?runnerCount:ai
+  const opponent=hunting?'逃生 AI':'墨卫'
+  const seats=lineup.slice(0,runnerCount).map((g,i)=>
+   `<label>墨灵${i+1} <select id="runner${i}">${opts(['随机',...gifts],gifts[g]||'随机')}</select></label>`).join('')
+  show(`<small>单 人 游 玩　/　本地离线</small><h2>选择你的阵营</h2>
+   <div class="soloRoles">${btn('side:run','我来逃跑',!hunting)+btn('side:hunt','我来抓捕',hunting)}</div>
+   <p>${hunting?'循墨迹追踪，靠近后自动抓捕。青色箭头标出追逐中的墨灵。':'摆脱墨卫，完成任务，在灵门开启后撤离。'}</p>
+   <div class="soloRow"><label>${opponent}人数 <select id="bots">${opts([1,2,3],count)}</select></label>
+   <label>难度 <select id="level">${opts(['正常','困难'],hard?'困难':'正常')}</select></label></div>
+   ${hunting?`<div class="soloRow runnerSeats">${seats}</div>
+   <div class="seedRow"><label>开局种子 <input id="huntSeed" type="number" inputmode="numeric" min="1" max="999999" step="1" value="${huntSeed}"></label>${btn('newSeed','换一组')}</div>
+   <small>相同人数和种子可复现初始任务与出生点。困难模式下，墨灵反应更快，逃生时更倾向分头走。</small>
+   <div class="huntLogs">${btn('huntLogs',logs.enabled?'对局记录 · 开':'对局记录 · 关')}<span>仅保存在本机</span></div>`:''}
+   <footer>${btn('start',hunting?'开始抓捕':'进入练习',true)+btn('quit','离开')}</footer>`,'paper soloLobby')
+ }
  function lobby(){
   if(s)return
+  if(!code&&!link)return soloLobby()
   const manage=id===owner
   show(`<small>等 待 大 厅　/　${code?'房间 '+code:'本地离线'}</small><h2>山河相会</h2>
    ${ids.map(x=>`<div class="seat"><b>${esc(x)}</b> ${x===owner?'房主 ':''}${host===x?'主机 ':''}${x===backup?'备用 ':''}${x!==id&&!link?.ready(x)?link?.stage(x):ready[x]?'已准备':'待准备'} <span>${roles[x]?'抓捕':'逃跑'}</span></div>`).join('')}
@@ -207,7 +230,9 @@ export function launch(scene){
  }
  function sync(){link?.send({lobby:{host,backup,ai,hard,roles,ready}})}
  function newGame(){
-  s=newPractice(ids.map(x=>({name:x,id:x,h:!!roles[x]})),ai,hard)
+  const hunt=!link&&!code&&hunting
+  s=hunt?newHunt(id,runnerCount,hard,huntSeed,lineup):newPractice(ids.map(x=>({name:x,id:x,h:!!roles[x]})),ai,hard)
+  huntTime=0;showAll=false;viewTrack=0
   blinkSerial=0;warp=gift=-1;dialog='';last='';viewKey='';refresh()
  }
  function command(cmd,arg){
@@ -360,7 +385,7 @@ export function launch(scene){
  }
  function records(){
   show(`<small>试玩工具　/　本机</small><h2>对局记录</h2>
-   <p>本页担任主机时，可记录正式局的阵容、天赋、追逐、救援和胜负。请在开局前告知同伴。训练和自由探索不计入。</p>
+   <p>本页担任主机时，可记录正式局的阵容、天赋、追逐、救援和胜负。单人抓捕另存开局种子，与墨卫对局分开分析。请在开局前告知同伴。训练和自由探索不计入。</p>
    ${btn('balanceToggle',logs.enabled?'本页记录中 · 点击关闭':'在本页开启记录',!logs.enabled)}
    <p>不记录昵称、房号和坐标，不上传。刷新后停止记录。浏览器最多保留最近 40 局，可导出到本地平衡报告中分析。</p>
    <small>${logs.volatile?'浏览器存储不足，请先导出。':''}已记录 ${logs.count} 局</small>
@@ -433,10 +458,11 @@ export function launch(scene){
    if(changed){
     const result=rankings(s),personal=result.find(a=>a.id===id)
     show(`<small>山 河 录　 /　${s.red} · ${s.green}</small><h2>${s.win}${s.abort||s.win==='平局'?'':'胜'}</h2>
+    ${s.practiceSeed?`<p>种子 ${s.practiceSeed}　·　${s.hard?'困难':'正常'}　·　抓获 ${p.hunts} 次　·　撤离 ${s.ps.filter(a=>a.out==='撤离').length} / ${s.n} 人</p>`:''}
     ${personal?chart(personal):''}
     ${result.map(a=>`<div class="seat">${esc(a.name)} ${a.ai?'AI':''} · ${team(a)} · ${gifts[a.g]}　${a.style}型 ${a.out||''}<span>${!s.abort&&result.find(x=>x.h===a.h)===a?'MVP　':''}${a.total} 分 · ${a.total>=85?'S':a.total>=70?'A':a.total>=55?'B':a.total>=40?'C':'D'}</span></div>`).join('')}
     ${logs.enabled&&host===id&&logs.count?btn('balanceSave','导出对局记录 · '+logs.count):''}
-    ${owner===id?btn('again','返回大厅',true):'等待房主返回大厅'}${btn('quit','退出')}`)
+    ${s.practiceSeed?btn('huntAgain','同种子再战',true):''}${owner===id?btn('again','返回大厅',!s.practiceSeed):'等待房主返回大厅'}${btn('quit','退出')}`)
    }
   }else if(s.phase==='身份'&&changed)show('<small>本 局 身 份</small><h1>'+(p?team(p):'观战')+'</h1><p>'+(p?.h?'循墨追踪，封印逃跑者':'共赴山河，完成任务并撤离')+'</p>','reveal '+(p?.h?'red':''))
   else if(s.phase==='阵容'&&changed)show('<h2>山河对阵</h2>'+s.ps.map(a=>'<div class="seat">'+esc(a.name)+(a.ai?' · AI':'')+'<span>'+team(a)+' · '+gifts[a.g]+'</span></div>').join(''))
@@ -447,7 +473,7 @@ export function launch(scene){
     screen.dataset.hash=hash
     show(`<small>选择天赋　·　<span id="time"></span></small><h2>${p?.ready?'天赋已选 · 等待队友':s.retry?'天赋冲突 · 请重选':'选择你的天赋'}</h2>
     <div class="inkCards">${gifts.map((g,i)=>`<button data-do="gift:${i}" class="${i===p?.g?'chosen':''}"><i style="background:${colors[i]}">${g[1]}</i><b>${g}</b><p>${giftGuide[g]}</p></button>`).join('')}</div>
-    ${s.ps.filter(a=>a.h===p?.h).map(a=>esc(a.name)+' · '+(a.ready?gifts[a.g]:'待选')).join('　')}`,'paper wideInk')
+    ${s.practiceSeed?'逃生 AI　'+s.ps.filter(a=>!a.h).map(a=>gifts[a.g]).join('　')+'　·　种子 '+s.practiceSeed:s.ps.filter(a=>a.h===p?.h).map(a=>esc(a.name)+' · '+(a.ready?gifts[a.g]:'待选')).join('　')}`,'paper wideInk')
    }
   }else if(playing(s)&&q){
    const jobs=visibleJobs(s,q),tracked=q===p&&!q.h?p.tracked:viewTrack
@@ -475,6 +501,7 @@ export function launch(scene){
     <div id="party" class="hudbox">${team(q)} · ${gifts[q.g]}　${btn('guide','?')}${btn('menu','☰')}<br>${s.ps.filter(a=>a.h===q.h).map(a=>esc(a.name)+'　'+(a.out|| (a.seal?'封 '+Math.ceil(a.seal):a.away?'离线':gifts[a.g]))).join('<br>')}<br>${btn('map','M 山海图')}${btn('nav','N')}<br><small>${fps} FPS　${migration?'恢复中 '+Math.ceil(Math.max(0,migration-performance.now())/1000)+'s':link?'联机':'本地'}</small></div>
     <div id="quests" class="hudbox">${prep?'练习 · 自由探索<br>按 M 选择练习地点':run?'已撤离 '+escaped+' / '+s.n+' 人<br>逃跑方需 '+required+' 人撤离获胜<p>'+exitInfo+'</p>':(q.h?'情报':'任务')+'　'+btn('more',showAll?'收起':'全部')+'<br>抓 '+s.red+' / '+s.limit+'　逃 '+s.green+' / '+s.target}
     ${target?`<h3>${d?'撤离 · '+d.name:q.h?'任务区域':esc(target.title||'救援')}</h3>${direction(q,target)}　${q.h&&!d?'':esc(target.name||'')}`:''}
+    ${s.practiceSeed?'<p>抓获 '+q.hunts+' 次　·　种子 '+s.practiceSeed+'</p>'+(run&&!d?'灵门位置即将公开':!run&&!j?'任务情报延迟 10 秒，留意沿途墨迹':''):''}
     ${rescue?'<p>按住 E 救援 · '+Math.floor(rescue.rescue*100)+'%</p>':''}
     ${j&&!q.h?'<p>'+j.need+' 人 · '+j.points+' 分 · '+Math.floor(j.progress*100)+'%<br>'+jobHint(j,q)+'</p>':''}
     ${focus&&selected&&selected!==focus?'<p>追踪 · '+esc(selected.title)+'　'+direction(q,selected)+'</p>':''}
@@ -506,6 +533,12 @@ export function launch(scene){
   if(k==='visit')command('visit',x)
   if(k==='original'){location.hash='original';location.reload()}
   if(k==='solo'){id=host=owner='旅人';ids=[id];code='';roles={};lobby()}
+  if(!s&&!code&&!link){
+   if(k==='side'){hunting=x==='hunt';lobby()}
+   if(k==='newSeed'){huntSeed=freshSeed();lobby()}
+   if(k==='huntLogs'){logs.toggle();lobby()}
+  }
+  if(k==='huntAgain'&&s?.practiceSeed&&s.phase==='结算'&&!link){reset();newGame()}
   if(k==='create'||k==='join')enter(k)
   if(k==='gojoin'||k==='gocreate')join(k==='gocreate')
   if(k==='guide')guide()
@@ -545,6 +578,15 @@ export function launch(scene){
    else {if(k==='role')roles[id]=!roles[id];else ready[id]=!ready[id];sync();lobby()}
   }
   if(k==='start'){
+   if(!link&&!code&&hunting){
+    if(s)return
+    const field=$('huntSeed')
+    if(!Number.isInteger(field.valueAsNumber)||!field.validity.valid)return tell('请输入 1 至 999999 的整数种子')
+    huntSeed=field.valueAsNumber
+    const picked=lineup.slice(0,runnerCount).filter(g=>g!=null)
+    if(picked.length!==new Set(picked).size)return tell('墨灵天赋不能重复，也可以选择随机')
+    admin('start');return
+   }
    if(ids.length>9||!ids.some(a=>!roles[a])||!ai&&!ids.some(a=>roles[a]))return tell('需 1～9 位真人且双方都有人')
    if(ids.some(x=>x!==id&&(!link.ready(x)||!ready[x])))return tell('等待队友连接并准备')
    if(link)link.start({ai,hard,roles,host,backup});else admin('start')
@@ -588,6 +630,11 @@ export function launch(scene){
   if(a.id==='invertY'||a.id==='reduceMotion'){conf[a.id]=a.checked;setInkMotionDisabled(conf.reduceMotion);save();return}
   if(a.id==='q'){conf.q=['low','low','auto','high'][a.selectedIndex];b.quality(conf.q);audio.configure(conf);save();return}
   if(a.id==='fps'){conf.fps=+x;save();return}
+  if(!code&&!link&&!s&&hunting){
+   if(a.id==='bots'){runnerCount=+x;soloLobby();return}
+   if(/^runner[0-2]$/.test(a.id)){lineup[+a.id.at(-1)]=gifts.includes(x)?gifts.indexOf(x):null;return}
+   if(a.id==='huntSeed'){if(a.validity.valid&&Number.isInteger(a.valueAsNumber))huntSeed=a.valueAsNumber;return}
+  }
   if(a.id==='bots')ai=+x
   if(a.id==='level')hard=x==='困难'
   if(a.id==='machine'){host=x;if(backup===host)backup='';lobby()}
@@ -692,8 +739,16 @@ export function launch(scene){
      corrections.add(p.id)
     }
    }
-   for(let d=dt;d>1e-9;d-=.05){
-    const step=Math.min(.05,d),played=s.pause?0:Math.min(step,s.left)
+   // Carry the fractional remainder for a fixed 40 Hz hunter practice.
+   let budget=dt
+   if(s.practiceSeed){
+    huntTime+=dt
+    budget=Math.floor((huntTime+1e-9)*40)/40
+    huntTime-=budget
+   }
+   const maxStep=s.practiceSeed ? .025 : .05
+   for(let d=budget;d>1e-9;d-=maxStep){
+    const step=Math.min(maxStep,d),played=s.pause?0:Math.min(step,s.left)
     tick(s,step);hostSteps++
     if(logs.enabled)logs.observe(s,played)
    }

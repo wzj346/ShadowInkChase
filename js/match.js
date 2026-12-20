@@ -1,5 +1,6 @@
 import {regions,crossesDeck,obstacles,v,pushOut,ground,nodes,route,nearest as nearNode} from './terrain.js'
 import {speedFor} from './speed.js'
+import {stepRunners} from './runner-ai.js'
 import {visibleJobs,visibleDoors} from './balance-intel.js'
 import {landY,sea,limitX,limitZ} from './frontier.js'
 export const gifts=['御金','御风','御水','遁影','空间']
@@ -11,8 +12,17 @@ export const spots=regions.map(([id,x,y,z,r,name])=>{
 const land=spots.filter(a=>a.y>=sea)
 export const gates=land.filter(a=>'teaHill cloud port rain'.split(' ').includes(a.id))
 export const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
-const pick=a=>a[Math.floor(Math.random()*a.length)]
-const shuffle=a=>a.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(t=>t[1])
+// Only hunter practice owns a stream. Rendering, audio and other matches
+// cannot consume its draws. Existing online and solo games keep their RNG.
+function random(s){
+ if(!s?.practiceSeed)return Math.random()
+ let x=s.randomState=(s.randomState+0x6d2b79f5)>>>0
+ x=Math.imul(x^(x>>>15),x|1)
+ x^=x+Math.imul(x^(x>>>7),x|61)
+ return ((x^(x>>>14))>>>0)/4294967296
+}
+const pick=(s,a)=>a[Math.floor(random(s)*a.length)]
+const shuffle=(s,a)=>a.map(x=>[random(s),x]).sort((a,b)=>a[0]-b[0]).map(t=>t[1])
 const pos=a=>({x:a.x,y:a.y,z:a.z})
 // Some starting sites admit a pair but no triple. Sample whole sets instead of
 // weakening the separation rule when a greedy first pick leads to a dead end.
@@ -34,10 +44,11 @@ export const playing=s=>exploring(s)||['练习','常规','撤离'].includes(s.ph
 export const instantTravel=s=>exploring(s)||s.phase==='练习'
 export const enemies=(s,p)=>s.ps.filter(q=>p.h!==q.h&&active(q))
 export function warp(p,a){Object.assign(p,pos(a));p.warp++;p.jump=null;p.fly=p.lotus=p.dashing=p.shade=p.windRush=p.attached=false;p.sample=null;p.aim=null}
-export function create(users,ai=1,hard=false){
- const ps=[...users,...Array.from({length:ai},(_,i)=>({id:'@ai'+i,name:'墨卫'+(i+1),ai:true,h:true}))].map((u,i)=>({...u,...pos(land.find(a=>a.id==='town')),h:!!u.h,x:nodes.town.p.x+3+i*.55,g:i%5,warp:1,hits:0,cd:0,immune:0,lock:0,seal:0,exit:0,score:0,saves:0,assist:0,hunts:0,blocks:0,guard:0,chase:0,finalHits:0,temper:pick(['巡逻','追猎','拦截','侦察','伏击']),dir:{x:0,y:0,z:1}}))
+export function create(users,ai=1,hard=false,practiceSeed=0){
+ const s=practiceSeed?{practiceSeed,randomState:practiceSeed}:{}
+ const ps=[...users,...Array.from({length:ai},(_,i)=>({id:'@ai'+i,name:'墨卫'+(i+1),ai:true,h:true}))].map((u,i)=>({...u,...pos(land.find(a=>a.id==='town')),h:!!u.h,x:nodes.town.p.x+3+i*.55,g:i%5,warp:1,hits:0,cd:0,immune:0,lock:0,seal:0,exit:0,score:0,saves:0,assist:0,hunts:0,blocks:0,guard:0,chase:0,finalHits:0,temper:pick(s,['巡逻','追猎','拦截','侦察','伏击']),dir:{x:0,y:0,z:1}}))
  const n=ps.filter(p=>!p.h).length
- return {seed:Math.floor(Math.random()*10000),ps,n,hard,phase:'练习',left:120,t:0,clock:Math.random()*1200,limit:n===1?35:n*30,target:n*60,red:0,green:0,jobs:[],doors:[],marks:[],pause:0,bank:300,events:[],uid:0,loot:[],refills:[],pulse:0,noticeTime:0}
+ return {seed:practiceSeed||Math.floor(Math.random()*10000),ps,n,hard,phase:'练习',left:120,t:0,clock:random(s)*1200,...s,limit:n===1?35:n*30,target:n*60,red:0,green:0,jobs:[],doors:[],marks:[],pause:0,bank:300,events:[],uid:0,loot:[],refills:[],pulse:0,noticeTime:0}
 }
 // Prefer a clear landing beside a friend on the same level, even on stacked islands.
 function beside(friend,others){
@@ -76,7 +87,7 @@ function phase(s,key,left){s.phase=key;s.left=left;s.t=0}
 function resolveConflicts(s){
  let conflict=false
  for(const h of [false,true]){
-  const group=shuffle(s.ps.filter(p=>!p.ai&&p.h===h&&!p.away))
+  const group=shuffle(s,s.ps.filter(p=>!p.ai&&p.h===h&&!p.away))
   const claimed=new Set(),waiting=[]
   for(const p of group){
    if(claimed.has(p.g))waiting.push(p)
@@ -92,18 +103,18 @@ function resolveConflicts(s){
 }
 function assign(s){
  for(const h of [true,false]){
-  const team=shuffle(s.ps.filter(p=>p.h===h)).sort((a,b)=>Number(!!a.ai)-Number(!!b.ai)),used=new Set(team.filter(p=>!p.ai).map(p=>p.g))
+  const team=shuffle(s,s.ps.filter(p=>p.h===h)).sort((a,b)=>Number(!!a.ai)-Number(!!b.ai)),used=new Set(team.filter(p=>!p.ai).map(p=>p.g))
   const passed=new Set()
   for(const p of team){
-   if(used.size<5&&(passed.has(p.g)||p.ai&&used.has(p.g)))p.g=pick([0,1,2,3,4].filter(g=>!used.has(g)))
+   if(used.size<5&&(passed.has(p.g)||p.ai&&used.has(p.g)))p.g=pick(s,[0,1,2,3,4].filter(g=>!used.has(g)))
    passed.add(p.g);used.add(p.g)
   }
  }
 }
 // Keep a match's objectives near each other, without restricting travel.
-export function activityZone(count){
+export function activityZone(count,s){
  const size=count<=3?500:count<=5?900:count<=8?1400:Infinity
- const candidates=shuffle(land).map(c=>land.filter(a=>Math.max(Math.abs(a.x-c.x),Math.abs(a.z-c.z))<=size/2))
+ const candidates=shuffle(s,land).map(c=>land.filter(a=>Math.max(Math.abs(a.x-c.x),Math.abs(a.z-c.z))<=size/2))
  const pool=candidates.find(list=>list.length>=count+3)||candidates.sort((a,b)=>b.length-a.length)[0]
  return pool.map(a=>a.id)
 }
@@ -113,10 +124,10 @@ export function spawn(s,p,again=false){
  const opp=s.ps.filter(q=>q.h!==p.h&&!q.out&&(again||q.spawned))
  const mates=s.ps.filter(q=>q!==p&&q.h===p.h&&q.spawned&&!q.out)
  const valid=a=>opp.every(q=>dist(a,q)>=(again?100:[200,150,120,100][k]))&&(again?dist(p,a)>=80:mates.every(q=>dist(a,q)>=[50,40,30,20][k]))
- const local=shuffle(zone(s)).filter(valid)
- const options=local.length?local:shuffle(land).filter(valid)
+ const local=shuffle(s,zone(s)).filter(valid)
+ const options=local.length?local:shuffle(s,land).filter(valid)
  const near=options.filter(a=>[...mates,...s.jobs].some(q=>dist(a,q)<80))
- const a=pick(again&&near.length?near:options)
+ const a=pick(s,again&&near.length?near:options)
  if(!a){p.seal=.5;return false}
  warp(p,a);p.exit=0;p.exitDoor=null;p.spawned=true;p.frozen=p.reveal=p.seal=p.rescue=p.runes=0;p.immune=p.h?0:again?5:10;p.dest=null;p.seek=null;release(p)
  return true
@@ -129,11 +140,11 @@ const fixedSites={1:'coral',2:'snow',30:'aurora',31:'palace'}
 const ascent=['snow','temple','sword'].map(id=>land.find(a=>a.id===id))
 const delivery=i=>i>=12&&i<=17||i===31
 function job(s,at){
- const live=s.ps.filter(p=>!p.h&&!p.out).length,r=Math.random()
+ const live=s.ps.filter(p=>!p.h&&!p.out).length,r=random(s)
  const size=r<.6?1:r<.85?2:r<.95?3:4
  const kind=size>live||!s.jobs.some(j=>j.need===1)?1:size
- const special=!at&&Math.random()<(s.red/s.limit>s.green/s.target ? .15 : .06)
- const need=kind===4?live:kind,d=Math.floor(Math.random()*3)
+ const special=!at&&random(s)<(s.red/s.limit>s.green/s.target ? .15 : .06)
+ const need=kind===4?live:kind,d=Math.floor(random(s)*3)
  // Reserve delivery points, remaining waypoints and the pickup where a lost
  // package can return. Never relocate a named landmark to resolve a conflict.
  const taken=new Set(s.jobs.flatMap(j=>[j.id,j.origin?.id,j.to?.id,...(j.route||[]).map(a=>a.id)]))
@@ -141,9 +152,9 @@ function job(s,at){
  const local=zone(s).filter(a=>!taken.has(a.id))
  const free=local.length?local:land.filter(a=>!taken.has(a.id))
  const spare=free.length-Math.max(1,s.n+2-s.jobs.length)
- const base=at?free.sort((a,b)=>dist(a,at)-dist(b,at))[0]:pick(free)
+ const base=at?free.sort((a,b)=>dist(a,at)-dist(b,at))[0]:pick(s,free)
  const destinations=free.filter(b=>gates.every(g=>dist(g,b)>=[80,150,250][d]))
- const i=pick(jobKinds[special?0:kind].filter(k=>{
+ const i=pick(s,jobKinds[special?0:kind].filter(k=>{
   if(fixedSites[k]&&(taken.has(fixedSites[k])||s.zone&&s.ps.length<9&&!s.zone.includes(fixedSites[k])))return false
   if(delivery(k)&&spare<1)return false
   if((k===33||k===34)&&spare<3)return false
@@ -152,23 +163,24 @@ function job(s,at){
  }))
  const a=fixedSites[i]?spots.find(x=>x.id===fixedSites[i]):base
  const puzzle=i>=6&&i<12
- const j={...a,kind:i,uid:++s.uid,title:names[i],need,points:special?40+10*d:[[5,10,15],[15,20,30],[25,35,45],[35,50,65]][kind-1][d],cargo:delivery(i),progress:0,origin:a,born:s.t,idle:0,special,seconds:2+d*2,code:puzzle?Array.from({length:d+3},()=>pick(['1','2','3'])).join(''):null}
- if(j.cargo)j.to=pick(destinations.filter(b=>b.id!==a.id))
+ const j={...a,kind:i,uid:++s.uid,title:names[i],need,points:special?40+10*d:[[5,10,15],[15,20,30],[25,35,45],[35,50,65]][kind-1][d],cargo:delivery(i),progress:0,origin:a,born:s.t,idle:0,special,seconds:2+d*2,code:puzzle?Array.from({length:d+3},()=>pick(s,['1','2','3'])).join(''):null}
+ if(j.cargo)j.to=pick(s,destinations.filter(b=>b.id!==a.id))
  if(i===34)j.route=ascent.slice()
- else if(i===33)j.route=shuffle(free.filter(b=>b!==a)).slice(0,3)
+ else if(i===33)j.route=shuffle(s,free.filter(b=>b!==a)).slice(0,3)
  else if([0,1,3,5,19,22,24,25,26,28].includes(i))j.route=[6,-6].map(dx=>({...a,x:a.x+dx,z:a.z-2}))
  if(j.route){j.stage=0;j.seconds=1.4}
  s.jobs.push(j)
 }
+const duration=count=>(count<=3?10:count<=5?15:count<=8?20:25)*60
 export function start(s){
  const count=s.ps.length
- s.zone=activityZone(count)
- phase(s,'常规',(count<=3?10:count<=5?15:count<=8?20:25)*60)
- s.events=[.43,...(Math.random()<.5?[.74]:[])].map((f,i)=>({t:s.left*f,title:i?'万墨归寂':pick(['灵阵共鸣','墨潮涌动'])}))
+ s.zone=activityZone(count,s)
+ phase(s,'常规',duration(count))
+ s.events=[.43,...(random(s)<.5?[.74]:[])].map((f,i)=>({t:s.left*f,title:i?'万墨归寂':pick(s,['灵阵共鸣','墨潮涌动'])}))
  for(const p of s.ps)Object.assign(p,{spawned:false,cd:0,lock:0,jump:null,ready:false,markCd:0,frozen:0,reveal:0})
  for(let i=0;i<32;i++){
   s.ps.forEach(p=>p.spawned=false)
-  if(shuffle(s.ps).every(p=>spawn(s,p)))break
+  if(shuffle(s,s.ps).every(p=>spawn(s,p)))break
  }
  const runners=s.ps.filter(p=>!p.h)
  for(const p of runners)job(s,p)
@@ -228,7 +240,7 @@ function strike(s,p){
    const floor=ground(q,1,.1)
    q.y=Math.max(landY(q.x,q.z),floor?.y??sea,sea);q.warp++
   }
-  q.seal=q.hits*60;q.rune=pick([1,2,3]);q.runes=0;q.rescue=0}
+  q.seal=q.hits*60;q.rune=pick(s,[1,2,3]);q.runes=0;q.rescue=0}
  for(const j of s.jobs){
   const participating=interaction===j&&(q.use||j.code)&&j.people?.includes(q.id)
   if(j.owner!==q.id&&!participating)continue
@@ -288,7 +300,7 @@ export function act(s,p,cmd,arg){
  }
  if(cmd==='rune'&&p.seal){
   if(p.rune===arg)p.runes++
-  p.rune=pick([1,2,3])
+  p.rune=pick(s,[1,2,3])
   if(p.runes>=(p.hits===1?12:20))spawn(s,p,true)
   return
  }
@@ -332,15 +344,15 @@ export const charms=[
  {name:'凝霜符',hunterOwned:true,effect:'freeze',symbol:'逃',color:'#bd98ff',hint:'定住逃跑方 2 秒'}
 ]
 function drop(s,site){
- const bases=shuffle(land.filter(a=>!s.loot.some(x=>x.site===a.id)))
+ const bases=shuffle(s,land.filter(a=>!s.loot.some(x=>x.site===a.id)))
  for(const a of site?[site]:bases){
   const spec=regions.find(r=>r[0]===a.id)
   for(let k=0;k<10;k++){
-   const f=Math.random()*Math.PI*2,r=spec[4]*(.53+.23*Math.random())
+   const f=random(s)*Math.PI*2,r=spec[4]*(.53+.23*random(s))
    const p=v(spec[1]+Math.cos(f)*r,a.y,spec[3]+Math.sin(f)*r)
    pushOut(p,1)
    if(!ground(p,1,.4)||dist(p,a)<5||s.ps.some(q=>!q.out&&dist(q,p)<4))continue
-   s.loot.push({...pos(p),site:a.id,uid:++s.uid,type:Math.floor(Math.random()*charms.length),ttl:75+Math.random()*45})
+   s.loot.push({...pos(p),site:a.id,uid:++s.uid,type:Math.floor(random(s)*charms.length),ttl:75+random(s)*45})
    return
   }
  }
@@ -348,7 +360,7 @@ function drop(s,site){
 }
 function scatter(s){
  // Stratify across the world so a single valley cannot contain every charm.
- for(const a of shuffle(land).slice(0,16))drop(s,a)
+ for(const a of shuffle(s,land).slice(0,16))drop(s,a)
 }
 function updateLoot(s,dt){
  s.refills=s.refills.map(t=>t-dt)
@@ -365,7 +377,7 @@ function updateLoot(s,dt){
   const use=player&&player.h===charm.hunterOwned
   if(!expired&&!player)continue
   s.loot.splice(s.loot.indexOf(a),1)
-  s.refills.push(15+Math.random()*20)
+  s.refills.push(15+random(s)*20)
   if(!player)continue
   s.noticeTime=2.5
   if(!use){
@@ -413,8 +425,8 @@ function bot(s,p,dt,guard){
    const mark=s.marks.find(m=>m.h)
    const power=s.loot.find(x=>charms[x.type].hunterOwned===p.h&&dist(p,x)<45)
    const gate=defend?doors.reduce((a,b)=>dist(a,p)<dist(b,p)?a:b):null
-   const a=post||mark||power||gate||pick(goals)||pick(zone(s))
-   p.dest={...pos(a),x:a.x+Math.random()*14-7};p.until=s.t+32
+   const a=post||mark||power||gate||pick(s,goals)||pick(s,zone(s))
+   p.dest={...pos(a),x:a.x+random(s)*14-7};p.until=s.t+32
   }
  }
  p.fly=p.g===1;p.shade=p.g===3&&!!p.seek
@@ -462,8 +474,8 @@ export function final(s){
  s.lead=s.red>=s.limit&&s.green>=s.target?'持平':s.red*s.target>s.green*s.limit?'抓捕方':s.red*s.target<s.green*s.limit?'逃跑方':'持平'
  phase(s,'撤离',180)
  s.jobs=[];s.effect=null;s.events=[];s.refills=[];s.loot=[];scatter(s)
- s.doors=pick(s.lead==='抓捕方'?exitPairs:exitTriples).slice()
- s.kept=shuffle(gates).sort((a,b)=>Number(s.doors.some(d=>dist(a,d)<150))-Number(s.doors.some(d=>dist(b,d)<150))).slice(0,2).map(g=>g.id)
+ s.doors=pick(s,s.lead==='抓捕方'?exitPairs:exitTriples).slice()
+ s.kept=shuffle(s,gates).sort((a,b)=>Number(s.doors.some(d=>dist(a,d)<150))-Number(s.doors.some(d=>dist(b,d)<150))).slice(0,2).map(g=>g.id)
  for(const p of s.ps){if(p.seal)spawn(s,p,true);release(p);p.dest=p.seek=null;p.exit=0;p.exitDoor=null}
  s.radius=s.n<=2?4:s.n<=4?6:s.n<=6?8:10
 }
@@ -508,6 +520,8 @@ export function tick(s,dt,guard=localDefence){
  if(s.phase!=='练习')updateLoot(s,dt)
  for(const m of s.marks)if(m.track&&m.life>3){const t=s.ps.find(q=>q.id===m.track);if(t&&!t.out)Object.assign(m,pos(t))}
  const runners=s.ps.filter(p=>!p.h&&!p.out)
+ // Local opponents perform legal inputs before use targets are resolved.
+ if(s.practiceSeed)stepRunners(s,dt,runnerRules)
  // Resolve once before any rescue, pickup or completion can change the list.
  const holding=new Map()
  for(const p of runners)if(p.use){
@@ -549,7 +563,8 @@ export function tick(s,dt,guard=localDefence){
  }
  for(const p of s.ps){
   if(!active(p)||p.frozen)continue
-  if(p.ai||p.away&&Date.now()-p.away>5000)bot(s,p,dt,guard)
+  const piloted=s.practiceSeed&&p.ai&&!p.h
+  if(!piloted&&(p.ai||p.away&&Date.now()-p.away>5000))bot(s,p,dt,guard)
   if(!p.last||dist(p,p.last)>.25){p.last=pos(p);p.still=0}else p.still+=dt
  }
  // A completed extraction wins a tie with capture on the same tick.
@@ -594,9 +609,27 @@ export function tick(s,dt,guard=localDefence){
   else if(w===verdict(s,n+r)){s.locked=w;s.left=Math.min(30,s.left)}
  }
 }
+const runnerRules={act,interactionTarget,clearLine,dist,guided}
+
+// Offline only. A human selects a gift against one to three independent
+// runners. Skip empty free practice and use the normal draft and countdown.
+export function newHunt(id,count,hard,seed,lineup=[]){
+ if(!Number.isInteger(count)||count<1||count>3||!Number.isInteger(seed)||seed<1||seed>999999)
+  throw new RangeError('Invalid hunter practice size or seed')
+ const chosen=lineup.slice(0,count).filter(g=>g!=null)
+ if(chosen.some(g=>!Number.isInteger(g)||!gifts[g])||new Set(chosen).size!==chosen.length)
+  throw new RangeError('Invalid runner lineup')
+ const users=[{id,name:id,h:true},...Array.from({length:count},(_,i)=>({id:'@run'+i,name:'墨灵'+(i+1),ai:true,h:false}))]
+ const s=create(users,0,hard,seed)
+ const pool=shuffle(s,[0,1,2,3,4]).filter(g=>!chosen.includes(g))
+ for(let i=0;i<count;i++)s.ps[i+1].g=lineup[i]??pool.pop()
+ s.duration=duration(s.ps.length)
+ phase(s,'身份',3)
+ return s
+}
 export function newPractice(users,ai,hard){
  const s=create(users,ai,hard)
- s.duration=(s.ps.length<=3?10:s.ps.length<=5?15:s.ps.length<=8?20:25)*60
+ s.duration=duration(s.ps.length)
  s.bots=s.ps.filter(p=>p.ai);s.ps=s.ps.filter(p=>!p.ai)
  s.ps.forEach(p=>{p.role=p.h;p.h=false})
  return s

@@ -2,7 +2,7 @@ import * as T from 'three'
 import {inkMaterial} from './feedback.js'
 import {animateTraveller} from './ink-gel.js'
 import {visibleJobs,visibleDoors} from './balance-intel.js'
-import {guided,OPEN_SECONDS,GUIDE_SECONDS,colors,spots,gates,openGate,dist,radius,canCatch,charms,gifts} from './match.js'
+import {guided,OPEN_SECONDS,GUIDE_SECONDS,colors,spots,gates,openGate,dist,radius,canCatch,clearLine,charms,gifts} from './match.js'
 import {landY,sea,limitX,limitZ,unit,cols,rows} from './frontier.js'
 import {nodes} from './terrain.js'
 const items=new Map(),dots=[]
@@ -49,6 +49,26 @@ function guideBeam(b,q,door){
  beam.position.copy(start).lerp(end,.5)
  beam.scale.y=start.distanceTo(end)
  beam.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),end.sub(start).normalize())
+}
+// In the local hunter drill, distinguish a runner from ambient ink blobs only
+// during a real chase. Keep depth testing so scenery can hide the chevron.
+function pursuitCue(b,p,q,body){
+ const cue=item('chase'+q.id,()=>{
+  const group=new T.Group(),shape=new T.Shape()
+  shape.moveTo(-.5,.26);shape.lineTo(0,.06);shape.lineTo(.5,.26);shape.lineTo(0,-.3)
+  shape.closePath()
+  for(const [color,size] of [['#073e3b',1],['#85ffe0',.68]]){
+   const face=new T.Mesh(new T.ShapeGeometry(shape),new T.MeshBasicMaterial({color}))
+   face.scale.setScalar(size);face.position.z=(1-size)*.04;group.add(face)
+  }
+  return group
+ },b)
+ const d=dist(p,q)
+ cue.visible=!!p.pursuing&&!q.seal&&!q.immune&&!q.reveal&&d<30&&clearLine(p,q)
+ if(!cue.visible)return
+ const size=Math.max(.58,d*.038)
+ cue.scale.setScalar(size);cue.quaternion.copy(b.camera.quaternion)
+ cue.position.copy(body.position);cue.position.y+=.42;cue.translateY(.64+.31*size)
 }
 function clean(){
  for(const [k,o] of items)if(!o.userData.used){
@@ -108,6 +128,7 @@ export function paintWorld(b,s,p,radar,dt){
    animateTraveller(o,q,s.pause?0:dt)
    o.position.lerp(q,1-Math.exp(-dt*22));o.rotation.y=Math.atan2(q.dir.x,q.dir.z)
    o.visible=p!==q||!b.eye
+   if(s.practiceSeed&&p.h&&q.ai&&!q.h)pursuitCue(b,p,q,o)
   }
   if(guided(q)){
    const door=doors.find(d=>d.id===q.exitDoor)

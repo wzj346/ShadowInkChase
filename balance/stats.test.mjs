@@ -37,6 +37,25 @@ for(const bad of [{firstCapture:-1},{build:'<svg>'},{mode:'script-v1'},{chases:[
  assert.equal(normalize(sample(1,bad)),null)
 }
 
+// A legacy importer could put 1v1 hunter AI and 1v1 runner AI in the same
+// group. Verify side separation even with the same build and configuration.
+const oneBot=(id,team,extra={})=>sample(id,{hasAI:true,runners:1,escaped:1,
+ slots:a.slots.slice(0,2).map(p=>({...p,ai:p.team===team})),...extra})
+const runnerAI=oneBot('escape','runner',{practiceSeed:1})
+const mixed=groupLogs([oneBot('guard','hunter'),runnerAI,runnerAI,
+ {...runnerAI,matchId:'replay',status:'aborted'},
+ {...runnerAI,matchId:'hard',hard:true}])
+assert.equal(mixed.groups.length,3)
+assert.equal(mixed.duplicates,1)
+assert.match(mixed.groups[0].label,/AI 抓捕者/)
+assert.match(mixed.groups[1].label,/AI 逃跑者.*正常/)
+assert.match(mixed.groups[2].label,/AI 逃跑者.*困难/)
+assert.equal(mixed.groups[1].completed,1)
+assert.deepEqual(mixed.groups[1].attempts.map(a=>[a.seed,a.result]),[[1,'逃跑方'],[1,'提前结束']])
+assert.equal(groupLogs([runnerAI,{...runnerAI,practiceSeed:17}]).conflicts,1)
+for(const bad of ['<script>',0,1000000])assert.equal(normalize({...runnerAI,practiceSeed:bad}),null)
+assert.equal(normalize({...ai,practiceSeed:123}),null)
+
 const saved=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
 try{
  const db=new Map()
@@ -75,6 +94,22 @@ try{
  assert.equal(JSON.parse(db.get('inkBalance.v1'))[0].status,'aborted')
  match()
  assert.equal(logs.count,2,'the next match is a different state object')
+ assert(logs.clear())
+ for(const n of [1,2,3]){
+  const ps=[{id:'privateHunter',h:true,g:2},...Array.from({length:n},(_,g)=>({id:'@runner'+g,g,ai:true,h:false}))]
+  const s={phase:'倒数',t:0,seed:123,practiceSeed:987654,ps,hard:true,green:0}
+  logs.observe(s,0)
+  s.phase='常规';logs.observe(s,0)
+  s.phase='结算';s.win='抓捕方';logs.observe(s,.05)
+ }
+ const records=JSON.parse(db.get('inkBalance.v1'))
+ assert.equal(records.length,3)
+ assert.doesNotMatch(JSON.stringify(records),/privateHunter|@runner/)
+ assert(records.every(r=>r.configId==='runner-ai-v1'&&r.practiceSeed===987654&&r.seed===123&&r.hard))
+ const analysis=groupLogs(records)
+ assert.equal(analysis.groups.length,3)
+ assert.deepEqual(analysis.groups[2].attempts[0].runners,[0,1,2])
+ assert.deepEqual(analysis.groups[2].attempts[0].hunters,[2])
  assert(logs.clear())
 }finally{
  if(saved)Object.defineProperty(globalThis,'localStorage',saved)

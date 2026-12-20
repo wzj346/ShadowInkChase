@@ -32,7 +32,9 @@ export function balanceSession(){
  function observe(s,dt){
   if(!enabled||s.tutorial||closed.has(s))return
   if(!current&&(s.phase==='倒数'||s.phase==='常规'||s.phase==='撤离')){
-   current=createRecorder(s,{build,configId:'standard'})
+   // Keep exports separate even in older viewers that only count total AI.
+   const configId=s.ps.some(p=>p.ai&&!p.h)?'runner-ai-v1':'standard'
+   current=createRecorder(s,{build,configId})
   }
   current?.observe(s,dt)
   if(s.phase==='结算')finish(s)
