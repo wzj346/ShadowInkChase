@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {landY} from './frontier.js';
 const SKILL_SPEED=32;
-import {v,ground,pushOut} from './terrain.js';
+import {v,ground,pushOut,bodyBlocked} from './terrain.js';
 function clear(p,sign){
   const test=p.clone();pushOut(test,sign);
   return test.distanceToSquared(p)<.0001;
@@ -110,6 +110,9 @@ export function createMetal(scene,blobs,items,stop,release,burst){
     const k=f.t;
     b.p.lerpVectors(f.from,f.to,k);b.p.y+=4*k*(1-k)*b.sign*(1.3+Math.min(f.duration,.86)*2);
     if(b.sign>0)b.p.y=Math.max(b.p.y,landY(b.p.x,b.p.z));
+    if(bodyBlocked(prev,b.p,b.sign)){
+      b.p.copy(prev);leap=null;b.vel.set(0,0,0);return true;
+    }
     for(let j=0;j<3;j++)spark(prev.clone().lerp(b.p,j/3));
     b.vel.set(0,0,0);
     if(f.t===1){

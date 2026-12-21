@@ -1,6 +1,7 @@
 import {outer} from './frontier.js';
 import {facade,trunk} from './shadow.js';
-import {v,registerRoof,regions,townRooms,nodes,bridges,docks,obstacle} from './terrain.js';
+import {v,registerRoof,regions,townRooms,nodes,bridges,docks,obstacle,wall} from './terrain.js';
+import {sceneryPoint} from './scenery.js';
 
 // Keep the main line of travel clear, including approaches to each bridge.
 export function buildValleys(api){
@@ -17,17 +18,20 @@ export function buildValleys(api){
         const X=x+side*2*s,Z=z+side*1.55*s;
         facade(X,z,.12*s,1.67*s,y,y+2.9*s);
         block(x,y+2.48*s,Z,4*s,.84*s,.13*s,0xf7ead1);
-        for(let i=-5;i<=5;i++)obstacle(X,z+i*.31*s,.18*s,y,y+2.9*s);
+        block(X,y+1.45*s,z,.16*s,2.9*s,3.2*s,0xf7ead1);
+        wall(X,z,.12*s,1.67*s,y,y+2.9*s);
+        wall(x,Z,.6*s,.065*s,y+2.06*s,y+2.9*s,'lintel');
         for(const dir of [-1,1]){
           block(x+dir*1.3*s,y+1.05*s,Z,1.4*s,2.1*s,.13*s,0xf7ead1);
           facade(x+dir*1.3*s,Z,.7*s,.1*s,y,y+2.9*s);
-          for(let i=0;i<4;i++)obstacle(x+dir*(.78+.35*i)*s,Z,.19*s,y,y+2.9*s);
+          wall(x+dir*1.3*s,Z,.7*s,.14*s,y,y+2.9*s);
         }
       }
       block(x,y+.018,z,3.9*s,.036,3*s,0xa07252);
     }else{
       facade(x,z,2.05*s,1.67*s,y,y+2.9*s);
       block(x,y+1.45*s,z,4*s,2.9*s,3.2*s,0xf7ead1);
+      wall(x,z,2.05*s,1.67*s,y,y+2.9*s,'house');
     }
     for(const side of [-1,1]){
       block(x+1.82*s*side,y+1.45*s,z+1.62*s,.18*s,2.9*s,.15*s,0x823b2a);
@@ -38,7 +42,6 @@ export function buildValleys(api){
       for(let k=-8;k<=8;k++)pole(at(k/8,0),at(k/8,side),.045*s,0x556160);
       block(x+2.05*side*s,y+2.2*s,z,.25*s,3.18*s,3.4*s,0xf6ebd4);
       block(x+2.05*side*s,y+3.98*s,z,.4*s,.23*s,3.67*s,0x2a4046);
-      if(!open)obstacle(x+side*s,z,s,y,y+3*s);
     }
     if(!open)block(x,y+s,z+1.66*s,1.15*s,2.09*s,.13*s,0x593932);
     lantern(x+.84*s,y+2.58*s,z+1.93*s,s*.84);
@@ -120,7 +123,11 @@ export function buildValleys(api){
       for(let i=0;i<105;i++){
         const a=rand()*tau,rho=7.1+rand()*(r-7.6),dx=rho*Math.cos(a),dz=rho*Math.sin(a);
         if(dz>2&&Math.abs(dx)<8||!clear(dx,dz,.25))continue;
-        const p=v(x+dx,y,z+dz),s=4+rand()*9,t=p.clone().add(v(rand()*1.1-.55,s,rand()-.5));
+        const site=sceneryPoint(id,x+dx,z+dz,.15);
+        if(!site)continue;
+        const [u,w]=site;
+        const p=v(u,y,w),s=4+rand()*9,t=p.clone().add(v(rand()*1.1-.55,s,rand()-.5));
+        obstacle(u,w,.12,y,t.y,'bamboo');
         trunk(p.x,p.z,.099,y,t.y,[{...p,r:.099},{...t,r:.067}]);
         pole(p,t,.099,pick(moss),.067);
         art?.roots(p.x,p.y,p.z,.9);
@@ -166,8 +173,12 @@ export function buildValleys(api){
         for(let j=0;j<6;j++)rock(xx+.29*Math.cos(j),y+.15,zz+.29*Math.sin(j),.32,.22,.22,j%2?0xffadac:0xfbe4ca,j);
       }else if(id==='ruin'||id==='ridge'||id==='reef'){
         const h=1.5+rand()*7;
-        rock(xx,y,zz,1.31,h,1.32,id==='reef'?pick([0x479796,0x62b8b9,0x95efe5]):pick(cliff),a);
-        if(id==='reef'&&i%4===0)glow(v(xx,y+h*.72,zz),3.4,0x6fffee);
+        const site=sceneryPoint(id,xx,zz,1.24);
+        if(!site)continue;
+        const [u,w]=site;
+        rock(u,y,w,1.31,h,1.32,id==='reef'?pick([0x479796,0x62b8b9,0x95efe5]):pick(cliff),a);
+        obstacle(u,w,1.24,y,y+h*.85,'rock');
+        if(id==='reef'&&i%4===0)glow(v(u,y+h*.72,w),3.4,0x6fffee);
       }else if(id==='teaHill'){
         for(let j=-2;j<=2;j++)rock(xx+.88*j,y+.34,zz,.66,.68,.76,pick(moss),a);
       }else if(id==='reed'){
@@ -176,9 +187,18 @@ export function buildValleys(api){
           pole(base,tip,.024,0x9a985b);rock(tip.x,tip.y,tip.z,.14,.45,.15,0xffedcb);
         }
       }else if(i%3===0&&id!=='bamboo'){
-        pine(xx,y,zz,size*1.54);
-        if(snow)rock(xx-.62,y+4.72*size,zz,1.36,.51,1.27,pick(ice));
-      }else rock(xx,y,zz,.83,size*.52,.74,pick(snow?ice:moss),i);
+        const site=sceneryPoint(id,xx,zz,size*.32);
+        if(!site)continue;
+        const [u,w]=site;
+        pine(u,y,w,size*1.54);
+        if(snow)rock(u-.62,y+4.72*size,w,1.36,.51,1.27,pick(ice));
+      }else{
+        const site=sceneryPoint(id,xx,zz,.76),tint=pick(snow?ice:moss);
+        if(!site)continue;
+        const [u,w]=site;
+        rock(u,y,w,.83,size*.52,.74,tint,i);
+        obstacle(u,w,.76,y,y+size*.46,'boulder');
+      }
     }
     if(id==='maple'||id==='ferry'){
       tree(x-r*.5,y,z-r*.25,id==='maple'?1.31:.46,red);

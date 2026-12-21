@@ -93,7 +93,8 @@ try{
  await key('t');await contains('#quests','回潮');await key('t')
  await key('r');await visible(slot(2)+'.live');await ready(2)
  await ready(1)
- await key('Shift');await visible(slot(1)+'.live')
+ // Water holds Shift for continuous movement. Q starts the timed burst.
+ await key('q');await visible(slot(1)+'.live')
  await shot('hunt-rush')
  await ready(1)
  await ready(2)

@@ -1,4 +1,4 @@
-import {v,ground,clamp,pushOut,waterfall} from './terrain.js';
+import {v,ground,clamp,sweepMove,waterfall} from './terrain.js';
 import {sea,limitX,limitZ,landY} from './frontier.js';
 import {tierSpeed} from './speed.js';
 import {waterArt} from './water-art.js';
@@ -119,8 +119,8 @@ export function createWater(scene,blobs,items,release,burst){
     if(b.sign>0)p.y=Math.max(p.y,landY(p.x,p.z));
     const lift=w.height*Math.min(1,w.age*5,(w.duration-w.age)*3);
     if(w.riding){
-      b.p.copy(p);b.p.y+=b.sign*lift;
-      pushOut(b.p,b.sign);b.waterJumps=0;
+      const target=p.clone();target.y+=b.sign*lift;
+      b.p.copy(sweepMove(b.p,target,b.sign));b.waterJumps=0;
     }
     for(const list of [blobs,items])for(const x of list){
       if(x===b||x.distant||x.host||x.worry||x.riding||x.sign!==b.sign||['player','held'].includes(x.mode))continue;

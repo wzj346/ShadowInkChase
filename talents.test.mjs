@@ -131,8 +131,12 @@ for(const mode of ['trip','cut','clone']){
  const {s,a,h}=setup(4,4)
  s.jobs.push({owner:a.id,people:[],need:1,progress:0})
  R(s,a);act(s,a,'use',true);assert.equal(s.paths[0].uses,0)
- final(s);s.left=61;h.skillCd=0;R(s,h,0);assert(h.cast);step(s,2.2)
- assert(!h.cast&&h.skillCd===2&&dist(h,gates[0])>1)
+ // 茶山本身可能被抽成灵门，印台距驿点不足 32 米。此处单独测末分钟打断。
+ final(s);s.left=61;h.skillCd=0
+ const i=gates.findIndex(g=>s.doors.every(d=>d.pads.every(p=>dist(p,g)>=32)))
+ assert(i>=0)
+ R(s,h,i);assert(h.cast);step(s,2.2)
+ assert(!h.cast&&h.skillCd===2&&dist(h,gates[i])>1)
 }
 {
  const {s,a,h}=setup(4,2),door=exitGate({id:'bamboo',name:'竹'})

@@ -1,39 +1,60 @@
+import {BODY_RADIUS} from './collision.js'
+// Inward normal in 1/32 turns. Picked against the fully built islands,
+// checking approach routes and clearance near bridge mouths and portals.
+// Keep the same layout in headless matches where roofs are not registered.
+export const bearings={
+ bamboo:25,ruin:6,town:0,maple:20,ferry:16,snow:29,temple:20,steps:26,star:24,ridge:10,
+ east:22,teaHill:4,falls:25,elbow:16,bend:0,pool:8,reef:21,reed:0,lotusLake:20,mirror:28,
+ canal:29,mill:29,grove:3,hollow:3,desert:30,oasis:13,bell:13,clay:24,spa:31,ice:3,
+ aurora:6,cloud:16,mirrorSky:9,sword:20,crater:11,port:15,cape:9,spine:17,sail:7,
+ lagoon:6,marsh:8,fire:3,islet:31,rain:30,moon:20
+}
+
 // Gate coordinates: u along the wall, w towards the centre of the island.
 // The very same slabs drive collision, sight lines, routing and both drawings.
 export const GATE_HEIGHT=8, PAD_RADIUS=1.5
+export const CAP_OVERHANG=.09, POST_DEPTH=1.1, SCREEN_FOOT=.84
 export const slabs=[
  {u:0,w:0,width:22,depth:.64},
  {u:0,w:4,width:.56,depth:8}
 ]
+// Keep the collision faces flush from post to post so a sprint along the
+// wall cannot snag on every upright. Include the raised ends of the eaves.
+const shell=[
+ {...slabs[0],width:slabs[0].width+2*CAP_OVERHANG,depth:POST_DEPTH},
+ {...slabs[1],width:SCREEN_FOOT,depth:slabs[1].depth+2*CAP_OVERHANG}
+]
+const top=GATE_HEIGHT+.06
 export const gatePoint=(d,u,w,h=0)=>({
  x:d.x+ d.nx*w-d.nz*u,y:d.y+h,z:d.z+d.nz*w+d.nx*u
 })
 const local=(d,p)=>[(p.z-d.z)*d.nx-(p.x-d.x)*d.nz,
  (p.x-d.x)*d.nx+(p.z-d.z)*d.nz,p.y-d.y]
 const world=(d,p)=>gatePoint(d,...p)
-const nearby=(d,a,b)=>d.pads&&Math.min(a.x,b.x)<=d.x+13&&Math.max(a.x,b.x)>=d.x-13&&
- Math.min(a.z,b.z)<=d.z+13&&Math.max(a.z,b.z)>=d.z-13&&
- Math.min(a.y,b.y)<=d.y+GATE_HEIGHT&&Math.max(a.y,b.y)>=d.y-1
+const nearby=(d,a,b,pad=0)=>d.pads&&Math.min(a.x,b.x)<=d.x+13+pad&&Math.max(a.x,b.x)>=d.x-13-pad&&
+ Math.min(a.z,b.z)<=d.z+13+pad&&Math.max(a.z,b.z)>=d.z-13-pad&&
+ Math.min(a.y,b.y)<=d.y+top+pad&&Math.max(a.y,b.y)>=d.y-1-pad
 function boxes(margin,lo,hi){
- return slabs.map(({u,w,width,depth})=>[
+ return shell.map(({u,w,width,depth})=>[
   [u-width/2-margin,w-depth/2-margin,lo],[u+width/2+margin,w+depth/2+margin,hi]
  ])
 }
-const sight=boxes(0,-.55,GATE_HEIGHT-.55)
-const solid=boxes(.31,-.76,GATE_HEIGHT)
+const sight=boxes(0,-.55,top-.55)
+const solid=boxes(BODY_RADIUS,-.8,top)
+const camera=boxes(0,0,top)
 
 // Slab intersection in 3D, including rapid movement between host samples.
-function firstHit(a,b,walls){
+function firstHit(a,b,walls,pad=0){
  let result
  for(const [min,max] of walls){
   let start=0,end=1,axis=-1
   for(let i=0;i<3;i++){
    const delta=b[i]-a[i]
    if(Math.abs(delta)<1e-10){
-    if(a[i]<min[i]||a[i]>max[i]){end=-1;break}
+    if(a[i]<min[i]-pad||a[i]>max[i]+pad){end=-1;break}
     continue
    }
-   const t=(min[i]-a[i])/delta,v=(max[i]-a[i])/delta
+   const t=(min[i]-pad-a[i])/delta,v=(max[i]+pad-a[i])/delta
    if(Math.min(t,v)>start){start=Math.min(t,v);axis=i}
    end=Math.min(end,Math.max(t,v))
    if(start>end)break
@@ -44,6 +65,18 @@ function firstHit(a,b,walls){
 }
 export function blockedByGate(s,a,b){
  return !!s?.arena&&!!s.doors?.some(d=>nearby(d,a,b)&&firstHit(local(d,a),local(d,b),sight))
+}
+
+// Doors appear and disappear independently of the baked garden. Clip a
+// swept near-plane bounding sphere against only the viewer's public doors.
+export function gateCameraFraction(doors,anchor,eye,margin){
+ let fraction=1
+ if(doors)for(const d of doors){
+  if(!nearby(d,anchor,eye,margin))continue
+  const hit=firstHit(local(d,anchor),local(d,eye),camera,margin)
+  if(hit)fraction=Math.min(fraction,hit.t)
+ }
+ return fraction
 }
 
 // A gate may appear around a stationary player at the phase transition.

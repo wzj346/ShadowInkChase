@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {BODY_RADIUS} from './js/collision.js'
 import {Scene,Mesh,BoxGeometry,PerspectiveCamera,Raycaster} from 'three'
 import {v,nodes,bridges,trunks,pillars,ground} from './js/terrain.js'
 import {buildGarden} from './js/garden.js'
@@ -173,10 +174,10 @@ for(const hz of rates){
   spawn(v(x,0,z+5),false,true)
   for(let i=1;i<=hz;i++){
     move(dt,v(0,0,-1))
-    assert.ok(actor.p.z>=z+r+.31-1e-7)
+    assert.ok(actor.p.z>=z+r+BODY_RADIUS-1e-7)
     trace('trunk',hz,i,actor)
   }
-  close(actor.p.z,z+r+.31)
+  close(actor.p.z,z+r+BODY_RADIUS,1e-6)
   const bridge=bridges.find(b=>b.from.id==='west'&&b.to.id==='bamboo')
   const along=v(bridge.ux,0,bridge.uz)
   const p=bridge.a.clone().lerp(bridge.b,.43).addScaledVector(v(along.z,0,-along.x),bridge.w/2-.25)
@@ -203,14 +204,14 @@ for(const hz of rates){
       const n=Math.ceil(dt/.025)
       for(let j=0;j<n;j++){
         flock.update(dt/n,time+=dt/n,metal,1,metal.p,true)
-        assert.ok(Math.hypot(metal.p.x-ox,metal.p.z-oz)>=radius+.31-1e-7,label)
+        assert.ok(Math.hypot(metal.p.x-ox,metal.p.z-oz)>=radius+BODY_RADIUS-1e-7,label)
         if(metal.p.x>ox+radius&&metal.p.z<oz)passed=true
       }
       trace(label,hz,i,metal)
     }
     assert.ok(!metal.launch)
     if(bias)assert.ok(passed,'slide along column before meeting the next one')
-    else close(metal.p.z,oz+radius+.31)
+    else close(metal.p.z,oz+radius+BODY_RADIUS,1e-6)
   }
 }
 for(const list of Object.values(distances))assert.ok(Math.max(...list)/Math.min(...list)<=1.01)

@@ -57,7 +57,7 @@ export async function inspectWorld(){
           else delete globalThis.window
         }
       }
-      return {world:geometry(before,render),move}
+      return {world:geometry(before,render),move,parts}
     })
   }finally{
     for(const key of Object.keys(mocks)){

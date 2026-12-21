@@ -117,14 +117,18 @@ function render(mini,cx,cz,level,scale){
  }
  if(mini)for(const o of obstacles){
   const {x,z,r,base,top}=o
-  if(!inside(o,r)||top<=0&&level>=0||base>=0&&level<0&&Math.hypot(x,z)<12)continue
+  if(!inside(o,r)||o.prop||o.kind==='lintel'||(top<=0&&level>=0||base>=0&&level<0)&&Math.hypot(x,z)<12)continue
+  if(o.hx!=null){
+   g.fillStyle=ink;g.fillRect(x-o.hx,z-o.hz,2*o.hx,2*o.hz)
+   continue
+  }
   g.beginPath();g.arc(x,z,Math.max(.65,r),0,Math.PI*2)
   g.fillStyle='#302e30';g.fill()
  }
  for(const {p,w,d,gable} of rooftops){
   if(!inside(p,Math.max(w,d))||level<0&&Math.hypot(p.x,p.z)<12)continue
   // A pavilion is open between pillars; houses have solid walls.
-  g.fillStyle=gable?ink:'#42595d52'
+  g.fillStyle=gable?'#42595d77':'#42595d52'
   g.fillRect(p.x-w,p.z-d,2*w,2*d)
   g.strokeStyle=gable?paper:ink;g.lineWidth=.95
   g.strokeRect(p.x-w,p.z-d,2*w,2*d)

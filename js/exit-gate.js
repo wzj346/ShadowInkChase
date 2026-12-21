@@ -1,19 +1,9 @@
 import {decks,ground} from './terrain.js'
 import {FAST_SPEED} from './speed.js'
 import {routeDistance} from './runner-motion.js'
-import {PAD_RADIUS,gatePoint,blockedByGate} from './exit-wall.js'
+import {PAD_RADIUS,gatePoint,blockedByGate,bearings} from './exit-wall.js'
 export {blockedByGate,resolveGateMove,gateWaypoint,gatePoint,PAD_RADIUS} from './exit-wall.js'
 
-// Inward normal in 1/32 turns. Picked against the fully built islands,
-// checking approach routes and clearance near bridge mouths and portals.
-// Keep the same layout in headless matches where roofs are not registered.
-const bearings={
- bamboo:25,ruin:6,town:0,maple:20,ferry:16,snow:29,temple:20,steps:26,star:24,ridge:10,
- east:22,teaHill:4,falls:25,elbow:16,bend:0,pool:8,reef:21,reed:0,lotusLake:20,mirror:28,
- canal:29,mill:29,grove:3,hollow:3,desert:30,oasis:13,bell:13,clay:24,spa:31,ice:3,
- aurora:6,cloud:16,mirrorSky:9,sword:20,crater:11,port:15,cape:9,spine:17,sail:7,
- lagoon:6,marsh:8,fire:3,islet:31,rain:30,moon:20
-}
 export function exitGate({id,name}){
  const deck=decks.find(q=>q.id===id),angle=bearings[id]*Math.PI/16
  if(!deck||!Number.isFinite(angle))throw new Error('未核对的门位 '+id)

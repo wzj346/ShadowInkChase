@@ -13,6 +13,7 @@ import {arenaVision,mapEnemies,visibleAt,observer,mapVisibleAt,mapSightRadius,sc
  visibleInk,inkPoint,skillView} from './vision.js'
 import {paintGate,drawGate} from './exit-art.js'
 import {paintSkills,drawSkills} from './talent-art.js'
+import {spaceActors,clearDisplayPath} from './actor-spacing.js'
 const items=new Map(),dots=[]
 let time=0
 function item(key,make,b){
@@ -141,6 +142,7 @@ export function paintWorld(b,s,p,radar,dt,tracked,range){
   else pillar(b,'exit'+a.id,a,s.radius,'#ffd165',12)
  }
  const visiblePlayers=scenePlayers(s,p,canCatch)
+ const travellers=[]
  if(limited)paintSkills(item,b,skillView(s,p),p,time,visiblePlayers)
  for(const [i,m] of s.marks.entries())if(m.h===p.h)pillar(b,'mark'+i,m,1,'#ff8256',10)
  for(const q of visiblePlayers){
@@ -153,9 +155,18 @@ export function paintWorld(b,s,p,radar,dt,tracked,range){
   if(a&&p!==q){
    const o=item('p'+q.id+'-'+q.g,()=>travellerModel(a),b)
    const serial=[q.warp,q.blinkSerial,!!q.seal,!!q.frozen,s.epoch].join('/')
-   if(o.userData.serial!==serial||dist(q,o.position)>6){o.position.copy(q);o.userData.serial=serial}
+   if(o.userData.serial!==serial||dist(q,o.userData.anchor)>6){
+    o.userData.anchor=new T.Vector3().copy(q);o.userData.serial=serial
+   }
+   const anchor=o.userData.anchor
+   o.position.copy(anchor)
    animateTraveller(o,q,s.pause?0:dt)
    o.position.lerp(q,1-Math.exp(-dt*22));o.rotation.y=Math.atan2(q.dir.x,q.dir.z)
+   // A delayed snapshot can skip a corner. Do not interpolate through
+   // masonry or across a gate to catch up with the authoritative position.
+   if(limited&&!clearDisplayPath(s,q,o.position))o.position.copy(q)
+   anchor.copy(o.position)
+   travellers.push(o)
    o.visible=p!==q||!b.eye
    if(s.practiceSeed&&p.h&&q.ai&&!q.h)pursuitCue(b,p,q,o)
   }
@@ -186,6 +197,7 @@ export function paintWorld(b,s,p,radar,dt,tracked,range){
    dots.push({id:q.id,x:q.x,y:q.y+.23,z:q.z,color,t:time,life:q.power?8:q.fast?6:q.still?5:4,w:q.power?1:q.fast?.6:Math.min(1,.18+(q.still||0)/32)})
   }
  }
+ if(limited)spaceActors(b,s,p,travellers,s.pause?0:dt)
  // Extraction beams are an explicit public warning. Keep them independent
  // of the hidden player's label, model, direction and individual timer.
  for(const q of s.ps)if(!q.out&&guided(q)){

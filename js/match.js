@@ -1,4 +1,4 @@
-import {regions,crossesDeck,obstacles,v,pushOut,ground,nodes,route,nearest as nearNode} from './terrain.js'
+import {regions,sweepMove,v,pushOut,ground,nodes,route,nearest as nearNode} from './terrain.js'
 import {speedFor,isNight,PURSUIT_RANGE} from './speed.js'
 import {charms,owns,duplicate,scatterCharms,retireCharm,refillCharms,expireCharms,BIND_SECONDS} from './charms.js'
 export {charms} from './charms.js'
@@ -6,7 +6,7 @@ import {stepRunners} from './runner-ai.js'
 import {patrol,walkPatrol,huntTarget,huntPlan,followHunt,assignHunters} from './hunter-ai.js'
 import {beginSeal,clearSeal,answerRune,advanceSeal,rescueFraction} from './rescue.js'
 import {visibleJobs,visibleDoors} from './balance-intel.js'
-import {arenaVision as arena,sees,knownEnemies,updateVision,skillView} from './vision.js'
+import {arenaVision as arena,sees,knownEnemies,updateVision,skillView,clearTerrain} from './vision.js'
 import {chooseExitGates,exitGate,gatePoint,exitPad,PAD_RADIUS,nearestPad,blockedByGate,resolveGateMove,gateWaypoint} from './exit-gate.js'
 import {setupTalents,resetTalents,advanceTalents,checkTraps,talent,endTalent,interrupt,interactSkill,effect,pulse,hunterChoice} from './talents.js'
 import {landY,sea,limitX,limitZ,worldRatio} from './frontier.js'
@@ -206,14 +206,7 @@ export function start(s){
  job(s,runners[0]);job(s,runners[0]);scatter(s)
  if(s.arena)setupTalents(s)
 }
-export function clearLine(a,b){
- if(crossesDeck(a,b))return false
- for(let i=1;i<12;i++){
-  const t=i/12,x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t+.55,z=a.z+(b.z-a.z)*t
-  if(landY(x,z)>y||obstacles.some(o=>y>o.base&&y<o.top&&Math.hypot(o.x-x,o.z-z)<o.r))return false
- }
- return true
-}
+export const clearLine=clearTerrain
 // Coordinates are feet. Compare centres at identical vertical offsets.
 export function airborne(p){
  if(p.y<=sea+.25)return false
@@ -313,9 +306,10 @@ function release(p){p.use=false;p.useTarget=null;if(p.cutting){p.disarm=0;p.cutt
 export function interactionTarget(s,p){
  if(s.phase!=='常规'||!p||p.h||!active(p)||p.away||p.frozen||p.body||p.burst||p.cast||p.pull||p.cutting||p.disguise)return
  const carried=s.jobs.find(j=>j.owner===p.id)
+ const reachable=q=>!arena(s)||clearLine(p,q)&&!blockedByGate(s,p,q)
  const jobs=(carried?[carried]:s.jobs).filter(j=>
-  (!j.owner||j.owner===p.id||j.need>1)&&dist(p,j)<5)
- const rescues=s.ps.filter(q=>!q.h&&q.seal&&dist(p,q)<4)
+  (!j.owner||j.owner===p.id||j.need>1)&&dist(p,j)<5&&reachable(j))
+ const rescues=s.ps.filter(q=>!q.h&&q.seal&&dist(p,q)<4&&reachable(q))
  const nearest=(a,b)=>dist(p,a)-dist(p,b)
  if(p.use&&p.useTarget!=null){
   const held=rescues.find(q=>q.id===p.useTarget)||jobs.find(j=>j.uid===p.useTarget)
@@ -575,6 +569,7 @@ function bot(s,p,dt,guard){
  }
  if(smart&&(aim||p.seek))return followHunt(s,p,aim||p.seek,dt,!!aim&&sees(s,p,aim))
  if(patrolJobs&&!p.seek&&p.dest)return walkPatrol(s,p,dt)
+ if(smart&&p.dest)return followHunt(s,p,p.dest,dt,false)
  p.fly=!arena(s)&&p.g===1;p.shade=!arena(s)&&p.g===3&&!!p.seek
  p.fast=!!p.seek||!!(p.ai&&p.dest&&dist(p,p.dest)>50)||(!p.h&&!!nearest.length&&dist(nearest[0],p)<35)
  let a=p.seek||p.dest
@@ -598,7 +593,7 @@ function bot(s,p,dt,guard){
  const floor=ground(b,1,1.2)
  if(p.g!==1&&floor&&Math.abs(floor.y-p.y)<1.5)b.y=floor.y
  b.y=Math.max(landY(b.x,b.z),b.y,a.y<sea? -205:sea)
- pushOut(b,1)
+ sweepMove(p,b)
  b.x=Math.max(-limitX,Math.min(limitX,b.x));b.z=Math.max(-limitZ,Math.min(limitZ,b.z))
  Object.assign(p,pos(resolveGateMove(s,p,b)))
 }

@@ -1,10 +1,11 @@
 import {landmarks} from './landmarks.js';
+import {registerFurnishings} from './prop-sites.js';
 import {outer} from './frontier.js';
 import {trunk} from './shadow.js';
 import {buildValleys} from './valleys.js';
 import {scrollArt} from './scroll-art.js';
 import * as T from 'three';
-import {registerRoof,v,bridges,docks,pillars,obstacle,spring,portals} from './terrain.js';
+import {registerRoof,v,bridges,docks,pillars,trunks,obstacle,spring,portals} from './terrain.js';
 const PI=Math.PI, TAU=PI*2, up=v(0,1,0);
 function texture(size,draw,h=size){
   const c=document.createElement('canvas');c.width=size;c.height=h;
@@ -176,6 +177,7 @@ export function buildGarden(scene) {
     m.position.set(x,y+.018,z);m.rotation.x=-PI/2;scene.add(m);details.push(m);
   }
   function tree(x,y,z,size,colors){
+    if(!trunks.some(([tx,tz])=>tx===x&&tz===z))obstacle(x,z,1.1*size,y,y+5.6*size,'tree');
     const base=v(x,y,z),p=(a,b,c)=>v(a,b,c).multiplyScalar(size).add(base);
     const joints=[base,p(-.32,2,.2),p(.38,4.1,-.1),p(.08,5.6,.2),p(-.92,7.8,0),p(-.18,9.6,0)];
     trunk(x,z,size*1.1,y,y+9.6*size,joints.map((point,i)=>({...point,r:size*(1.1-i*.18)})));
@@ -196,6 +198,7 @@ export function buildGarden(scene) {
     softShadow(x,y,z,3.1*size);
   }
   function pine(x,y,z,s){
+    obstacle(x,z,.19*s,y,y+2.9*s,'tree');
     const tip=v(x-.4*s,y+2.9*s,z);
     trunk(x,z,.19*s,y,tip.y,[{x,y,z,r:.19*s},{...tip,r:.065*s}]);
     pole(v(x,y,z),tip,.19*s,wood,.065*s);
@@ -492,6 +495,7 @@ export function buildGarden(scene) {
   const start=parts.length;
   buildValleys({art,block,pole,rock,face,disk,chunk,rand,pick,pine,tree,arch,falls,roof,pavilion,lantern,glow,moving});
   landmarks({art,block,pole,rock,face,disk,chunk,rand,pine,tree,roof,pavilion,lantern,glow,moving});
+  registerFurnishings();
   // Each pair of red lanterns frames the wide seaward end of a ramp.
   for(const {a,b,ux,uz,w,len,deck} of docks){
     const at=(d,side,h=0)=>v(a.x+ux*d-uz*side,a.y+(b.y-a.y)*Math.max(0,d/len)+h,a.z+uz*d+ux*side);

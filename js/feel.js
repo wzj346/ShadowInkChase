@@ -1,4 +1,7 @@
 import {Box3,Ray,Vector3,MathUtils} from 'three'
+import {gateCameraFraction} from './exit-wall.js'
+import {nearbyObstacles} from './terrain.js'
+import {cameraContact} from './collision.js'
 
 // Remember which action a physical key started. A second Shift can keep the
 // same action down, but must not start a second charge. Ignore orphan keyups.
@@ -84,7 +87,7 @@ export function createOrbitProbe(parts){
   function reset(){fraction=1;state.ideal=state.actual=0;state.hit=''}
   // The optical axis is already set by the caller. Retract relative to the
   // actor, not the delayed follow point, without rotating the aiming ray.
-  function place(camera,anchor,dt,cut=0,reduced=false,near=camera.near){
+  function place(camera,anchor,dt,cut=0,reduced=false,near=camera.near,doors){
     const target=camera.position
     const ideal=state.ideal=dir.subVectors(target,anchor).length()
     state.hit=''
@@ -117,7 +120,16 @@ export function createOrbitProbe(parts){
         }
       }
     }
-    const limit=Math.max(0,(closest-margin)/ideal)
+    let limit=Math.max(0,(closest-margin)/ideal)
+    // Furnishings are instanced separately from the static garden mesh.
+    // Use the registered solids so a low camera also clears their lids.
+    for(const o of nearbyObstacles(anchor.x,anchor.z,ideal+margin)){
+      if(!o.prop||cut&&o.base>cut)continue
+      const t=cameraContact(anchor,target,o,margin)
+      if(t<limit){limit=t;state.hit=o.prop.disguise}
+    }
+    const gate=gateCameraFraction(doors,anchor,target,margin)
+    if(gate<1&&gate<limit){limit=gate;state.hit='灵门'}
     fraction=Math.min(limit,reduced?1:fraction+(1-fraction)*damp(dt,.2))
     state.actual=ideal*fraction
     target.copy(anchor).addScaledVector(dir,state.actual)

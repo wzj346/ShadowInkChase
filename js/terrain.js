@@ -1,6 +1,7 @@
 import {worldRegion,scale,frontier,routes,outer,heights,unit,cols,rows,landY,sea,limitX,limitZ} from './frontier.js';
 // Positions are foot coordinates. A deck and a cave may share the same x,z.
 import {Vector3} from 'three';
+import {separate,slide,intersectsBody} from './collision.js';
 export const v = (x=0,y=0,z=0) => new Vector3(x,y,z);
 export const clamp = (n,lo,hi) => Math.max(lo, Math.min(hi,n));
 export const decks = [], paths = [], obstacles = [], nodes = {};
@@ -125,16 +126,65 @@ for(const {a,b,w,len,ux,uz,from,to,deck} of [...bridges,...docks]){
 }
 export const pillars=[[-5.8,1.2,1.3],[-3,-3.4,1.45],[2,-3,1.55],[5.9,1.8,1.22]];
 export const trunks=[[1.35,-4.55,1.05],[-20.7,-4.1,.55],[15.8,-4.4,.45]];
-export function obstacle(x,z,r,base,top){obstacles.push({x,z,r,base,top})}
+export function obstacle(x,z,r,base,top,kind){obstacles.push({x,z,r,base,top,kind})}
+export function wall(x,z,hx,hz,base,top,kind='wall'){
+  obstacles.push({x,z,hx,hz,r:Math.hypot(hx,hz),base,top,kind});
+}
 pillars.forEach(([x,z,r])=>obstacle(x,z,r,-5.8,0));
 trunks.forEach(([x,z,r],i)=>obstacle(x,z,r,[0,4,6][i],i?9:9.6));
-export function pushOut(p,sign=1){
+// A one-metre apron around each cell covers a normal physics substep
+// plus the body radius. Large deltas query all cells along their path.
+const solidCells=new Map(),empty=[];
+let indexed=-1;
+function indexSolids(){
+  if(indexed===obstacles.length)return;
+  solidCells.clear();
   for(const o of obstacles){
-    const h=p.y+sign*.38;
-    if(h<=o.base||h>=o.top)continue;
-    const dx=p.x-o.x,dz=p.z-o.z,d=Math.hypot(dx,dz),r=o.r+.31;
-    if(d<r){p.x=o.x+(d?dx/d:1)*r;p.z=o.z+(d?dz/d:0)*r}
+    const w=(o.hx??o.r)+1,d=(o.hz??o.r)+1;
+    for(let i=cell(o.x-w);i<=cell(o.x+w);i++)
+      for(let j=cell(o.z-d);j<=cell(o.z+d);j++){
+        const k=key(i,j);
+        if(!solidCells.has(k))solidCells.set(k,[]);
+        solidCells.get(k).push(o);
+      }
   }
+  indexed=obstacles.length;
+}
+export function obstaclesAt(x,z){
+  indexSolids();
+  return solidCells.get(key(cell(x),cell(z)))||empty;
+}
+export function nearbyObstacles(x,z,r){
+  indexSolids();
+  const near=o=>(x-o.x)**2+(z-o.z)**2<=(r+o.r)**2;
+  if(r>60)return obstacles.filter(near);
+  const found=new Set();
+  for(let i=cell(x-r);i<=cell(x+r);i++)for(let j=cell(z-r);j<=cell(z+r);j++)
+    for(const o of solidCells.get(key(i,j))||empty)if(near(o))found.add(o);
+  return [...found];
+}
+export function pushOut(p,sign=1){
+  for(let step=0;step<4;step++){
+    let moved=false;
+    for(const o of obstaclesAt(p.x,p.z))if(separate(p,o,sign))moved=true;
+    if(!moved)break;
+  }
+}
+function along(from,to){
+  const dx=to.x-from.x,dz=to.z-from.z;
+  return Math.abs(dx)+Math.abs(dz)<=.54?obstaclesAt(from.x,from.z):
+    nearbyObstacles(from.x,from.z,Math.hypot(dx,dz)+1);
+}
+export function bodyBlocked(from,to,sign=1){
+  return along(from,to).some(o=>intersectsBody(from,to,o,sign));
+}
+export function sweepMove(from,to,sign=1){
+  const list=along(from,to);
+  if(list.length){
+    slide(from,to,list,sign);
+    pushOut(to,sign);
+  }
+  return to;
 }
 export function heightAt(s,x,z,margin=0){
   if(s.roof){

@@ -6,6 +6,7 @@ import {balanceSession} from './balance-session.js'
 import {newHunt} from './match.js'
 import {arenaVision as arena,dangerNear,skillView,HUNTER_RADAR} from './vision.js'
 import {resolveGateMove,nearestPad} from './exit-gate.js'
+import {sweepMove} from './terrain.js'
 import {talentHud,talentGuide,talentCards} from './talent-hud.js'
 import {relayAllowed} from './talents.js'
 import {helpSeconds,rescueFraction,runeCount,runeOpen} from './rescue.js'
@@ -138,6 +139,17 @@ export function launch(scene){
 
   competitive:()=>!!s&&!exploring(s),
   arena:()=>arena(s),
+  beforeCamera(){
+   if(!arena(s))return
+   const p=subject(),a=b.actor
+   if(!p||!a)return
+   // Correct this frame's movement before using it as the camera anchor.
+   if(p===me()&&movable()&&!dialog&&p.warp===warp){
+    if(p.fold||p.cast?.kind==='缩地')a.p.copy(p)
+    else a.p.copy(resolveGateMove(s,p,a.p))
+   }
+   return visibleDoors(s,p)
+  },
   // Send a discontinuity with the first post-blink position. A separate command
   // could arrive a host tick early and leave a sweep across the whole jump.
   blink:()=>{tutor.blink();blinkSerial++;stamp=-Infinity},
@@ -185,8 +197,6 @@ export function launch(scene){
    if(!movable())b.actor.p.copy(p)
    if(p===me()&&movable()&&!dialog&&p.warp===warp){
     const a=b.actor,dir=b.camera.getWorldDirection(new T.Vector3())
-    if(p.fold||p.cast?.kind==='缩地')a.p.copy(p)
-    else if(arena(s))a.p.copy(resolveGateMove(s,p,a.p))
     const running=arena(s)&&!a.swim&&Math.hypot(a.vel.x,a.vel.z)>6
     const data={...point(a.p),blinkSerial,dir:point(dir),fly:!!a.fly,lotus:!!a.waterJumps,dashing:!!(a.launch||b.flock.metal.moving),windRush:!!a.windRush,attached:b.attached,shade:!!a.shading,aim:b.target?point(b.target):null,fast:!!(running||a.flowing||b.flock.metal.moving||a.crossing||b.keys.has('shift')),warp}
     if(host===id)move(p,data)
@@ -230,7 +240,8 @@ export function launch(scene){
    if(d.blinkSerial!==0)return
    p.blinkSerial=0
    if(p.fold||p.cast?.kind==='缩地'){p.dir=point(d.dir);p.fast=false;return}
-   Object.assign(p,point(resolveGateMove(s,p,d)),{dir:point(d.dir),fast:!!d.fast&&!p.veil&&!p.focused,
+   const destination=sweepMove(p,point(d))
+   Object.assign(p,point(resolveGateMove(s,p,destination)),{dir:point(d.dir),fast:!!d.fast&&!p.veil&&!p.focused,
     fly:p.g===1&&!!d.fly,shade:p.g===3&&!!d.shade,lotus:p.g===2&&!!d.lotus})
    return
   }

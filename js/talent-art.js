@@ -83,6 +83,19 @@ function lacquer(kind){
 }
 const solid=()=>new T.MeshLambertMaterial({vertexColors:true})
 const matrix=new T.Matrix4()
+// Free exploration has the same colliders, with no competitive fog.
+export function explorationProps(){
+ const group=new T.Group()
+ const all=furnishingsAt({}, {x:0,y:0,z:0},Infinity)
+ for(const kind of props){
+  const sites=all.filter(q=>q.disguise===kind)
+  const mesh=new T.InstancedMesh(lacquer(kind),solid(),sites.length)
+  sites.forEach((q,i)=>mesh.setMatrixAt(i,propMatrix(q)))
+  group.add(mesh)
+ }
+ return group
+}
+const propMatrix=q=>matrix.makeRotationY(Math.round(q.x+q.z)*Math.PI/2).setPosition(q.x,q.y,q.z)
 function paintProps(item,b,s,p,people){
  // 真摆件也受同一视野约束，避免从远处观察突然出现的物件来识破藏器。
  const nearby=furnishingsAt(s,p,sightRadius(p)).filter(a=>visibleAt(s,p,a))
@@ -95,7 +108,7 @@ function paintProps(item,b,s,p,people){
   },b)
   let i=0
   for(const q of nearby)if(q.disguise===kind&&i<mesh.instanceMatrix.count)
-   mesh.setMatrixAt(i++,matrix.makeRotationY(Math.round(q.x+q.z)*Math.PI/2).setPosition(q.x,q.y,q.z))
+   mesh.setMatrixAt(i++,propMatrix(q))
   mesh.count=i;mesh.instanceMatrix.needsUpdate=true
  }
 }

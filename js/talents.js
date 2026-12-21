@@ -1,7 +1,7 @@
 // Authoritative competitive skills. Timers, casts and world objects live in the
 // match snapshot so a pause or a change of host cannot restart an ability.
 import {active,dist,gates,guided,warp} from './match.js'
-import {ground,v,pushOut} from './terrain.js'
+import {ground,v,pushOut,bodyBlocked} from './terrain.js'
 import {sea,limitX,limitZ} from './frontier.js'
 import {visibleAt,blockedFloor} from './vision.js'
 import {resolveGateMove,blockedByGate} from './exit-wall.js'
@@ -63,7 +63,7 @@ function landing(s,p,d,n,road=false){
  const a=add(p,d,n),f=ground(a,1,1.1)
  if(!f||f.y<sea||Math.abs(f.y-p.y)>2)return
  a.y=f.y
- if(!visibleAt(s,p,a)||solid(s,a)||resolveGateMove(s,p,a,true)!==a||blockedFloor(p,a))return
+ if(!visibleAt(s,p,a)||bodyBlocked(p,a)||solid(s,a)||resolveGateMove(s,p,a,true)!==a||blockedFloor(p,a))return
  if(road&&(nearProtected(s,a,12,12)||s.ps.some(q=>!q.out&&dist(a,q)<1.2)))return
  return a
 }
@@ -228,7 +228,7 @@ function moveBurst(s,p,dt){
   }else if(p.g===2&&p.y<sea+.2)a.y=p.y
   else if(!floor||Math.abs(floor.y-p.y)>1.1)break
   else a.y=floor.y
-  if(solid(s,a)||resolveGateMove(s,p,a,true)!==a)break
+  if(bodyBlocked(p,a)||solid(s,a)||resolveGateMove(s,p,a,true)!==a)break
   Object.assign(p,a)
   if(dt<=1e-8&&b.left)return
  }
@@ -319,8 +319,10 @@ function control(s,q,kind,source){
   let to=q
   for(let n=.25;n<=Math.min(4,d-6);n+=.25){
    const a=add(q,{x:dx/d,z:dz/d},n),floor=ground(a,1,.45)
-   if(!floor||Math.abs(floor.y-to.y)>.45||solid(s,a)||resolveGateMove(s,q,a,true)!==a)break
-   a.y=floor.y;to=a
+   if(!floor||Math.abs(floor.y-to.y)>.45)break
+   a.y=floor.y
+   if(bodyBlocked(to,a)||solid(s,a)||resolveGateMove(s,q,a,true)!==a)break
+   to=a
   }
   if(to===q)return
   interrupt(s,q);q.pull={from:xyz(q),to,left:.25}

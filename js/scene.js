@@ -17,6 +17,7 @@ import * as audio from './audio.js';
 import {state,commit,spendDust,todayISO} from './store.js';
 import {nodes,springs,ground,v,clamp,waterfall} from './terrain.js';
 import {buildGarden} from './garden.js';
+import {explorationProps} from './talent-art.js';
 import {createFlock,powerKeys,giftGuide,travelSpeed,dress} from './flock.js';
 import {cacheScenery,createMonitor} from './performance.js';
 
@@ -1163,7 +1164,7 @@ function clearHillside(center,dir,r){
   }
   dir.set(ux,slope,uz).normalize();
 }
-function cameraStep(dt){
+function cameraStep(dt,doors){
   const scope=aim?.active,eye=scope||first&&!high;
   const chase=player&&!eye&&!high,quiet=lessMotion();
   // Explicit jumps also flag short blinks. Catch respawns from the physics
@@ -1241,7 +1242,7 @@ function cameraStep(dt){
   compass.update(dir,sign,player);
   camera.up.set(0,sign,0);camera.position.copy(view.center).addScaledVector(dir,r);
   camera.lookAt(view.center);
-  if(chase)orbit.place(camera,view.target,dt,cut,quiet,.06);
+  if(chase)orbit.place(camera,view.target,dt,cut,quiet,.06,doors);
   else orbit.reset();
   // Never clip through the obstacle when the wind column pulls the view back.
   const near=watchingWind&&!orbit.state.hit?Math.max(.06,Math.min(r,orbit.state.actual)-3.2):.06;
@@ -1252,6 +1253,7 @@ function cameraStep(dt){
   // Residents take over from distant silhouettes near each island.
   // Disguise hides only the controlled actor. Lessons hide both levels of detail.
   flock.silhouettes.visible=!lesson;
+  garden.props.visible=!match?.arena();
   for(const b of flock.blobs){
     if(b===player?match?.arena()&&b.inkState?.disguise:lesson){
       b.root.visible=b.shadow.visible=false;
@@ -1316,6 +1318,7 @@ export function initScene(){
   monitor=createMonitor(renderer,{query:perfOptions.get('perfGpu')==='1',optimized,reuseScratch,notice:hint});
   scene=new T.Scene();camera=new T.PerspectiveCamera(39,1,.06,1350);
   garden=buildGarden(scene);orbit=createOrbitProbe(garden.parts);flock=createFlock(scene,garden.lampMap);
+  garden.props=explorationProps();scene.add(garden.props);
   if(optimized)cacheScenery(scene,garden.parts);
   feelPanel=createFeelPanel(space);
   companion=createCompanion(scene,garden.lampMap);companion.bind(flock);
@@ -1340,17 +1343,20 @@ export function update(ms){
   }
   book.tick(player,dt,now);shelf.sync();
   if(match?.frozen()&&player)match.pin(player);
+  const doors=match?.beforeCamera?.();
   monitor.section('simMs');
-  flock.wind.draw(first&&!high);cameraStep(dt);markShadow();
+  flock.wind.draw(first&&!high);cameraStep(dt,doors);markShadow();
   feelPanel?.(ms,dt,player,match,view,orbit.state,edges,keys,ground,travelSpeed);
   companion.update(now,reduced.matches);
   monitor.section('cameraMs');
-  flock.syncEyes();garden.update(now,camera,cut,quality==='low',view.center,view.r);hud();
+  garden.update(now,camera,cut,quality==='low',view.center,view.r);hud();
   ocean.update(now,camera,player,view.center,quality==='low',state.settings.universe==='night',outer.get(place)?.[2]<sea);
   air(now,camera,view.center,state.settings,ocean.underwater,quality==='low',player);
   ink.update(dt,flock,player,view.center,state.settings,retain,quality==='low');
   monitor.section('environmentMs');
   match?.draw(dt);
+  // Arena residents may just have stepped aside. Batch eyes in the final pose.
+  flock.syncEyes();
   if(monitor.lost){monitor.end();return}
   const fog=scene.fog.density,background=scene.background,shade=reuseScratch?fogShade.copy(scene.fog.color):scene.fog.color.clone();
   if(ocean.underwater){

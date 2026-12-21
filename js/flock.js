@@ -8,7 +8,7 @@ import {createMetal} from './metal.js';
 import {speedFor} from './speed.js';
 import {inkKit,beginInkPose,clearInkPose} from './ink-gel.js';
 import * as T from 'three';
-import {nodes,decks,regions,spring,springs,crossings,route,nearest,ground,pushOut,clamp,v} from './terrain.js';
+import {nodes,decks,regions,spring,springs,crossings,route,nearest,ground,pushOut,sweepMove,clamp,v} from './terrain.js';
 import {state,commit,uid} from './store.js';
 import * as audio from './audio.js';
 
@@ -134,6 +134,8 @@ function slopeLift(p){
 }
 function animate(b,t,dt,selected,kit,low){
   if(kit)beginInkPose(b);
+  // Discard last frame's cosmetic sidestep before posing or cloning a model.
+  b.body.position.x=b.body.position.z=b.magic.position.x=b.magic.position.z=0;
   const speed=1-Math.exp(-dt*12),walk=b.vel.lengthSq()>.02&&b.floor;
   if(b.cling)b.root.quaternion.setFromUnitVectors(v(0,1,0),b.cling.n);
   else b.root.rotation.set(0,0,b.sign<0||b.ceiling?pi:0);
@@ -728,6 +730,7 @@ export function createFlock(scene,map){
     else if(!b.dive&&b.p.y>sea-.75)b.p.y+=(level-b.p.y)*(1-Math.exp(-dt*8));
     b.p.y=Math.min(level,b.p.y);
     b.p.x=clamp(b.p.x,2-limitX,limitX-2);b.p.z=clamp(b.p.z,2-limitZ,limitZ-2);
+    sweepMove(old,b.p);
     const terrain=landY(b.p.x,b.p.z);
     if(spirit&&b.dive>0&&b.flowing&&old.y<sea-.12&&b.p.y>=sea-.12){
       b.swim=false;b.p.y=Math.max(sea+.14,terrain);b.vel.y=36;b.cast=1.2;b.waterJumps=0;
@@ -751,6 +754,7 @@ export function createFlock(scene,map){
     b.p.y=Math.max(b.p.y,bottom+.05);
     b.floor=false;b.waterJumps=0;
   }
+  const prior=v();
   function physics(b,dt){
     if(b.host||water.move(b,dt))return;
     if(b.crossing){crossStep(b,dt);return}
@@ -765,12 +769,13 @@ export function createFlock(scene,map){
         const step=Math.min(dt,impulse.left);
         const n=Math.ceil(step*impulse.speed/.14);
         for(let i=0;i<n;i++){
+          prior.copy(b.p);
           b.p.addScaledVector(impulse.dir,step*impulse.speed/n);
           b.p.x=clamp(b.p.x,2-limitX,limitX-2);b.p.z=clamp(b.p.z,2-limitZ,limitZ-2);
           const floor=ground(b.p,b.sign,.25);
           if(floor&&(b.p.y-floor.y)*b.sign<0)b.p.y=floor.y;
           b.p.y=clamp(b.p.y,landY(b.p.x,b.p.z),b.sign<0?7:420);
-          pushOut(b.p,b.sign);
+          sweepMove(prior,b.p,b.sign);
         }
         b.floor=false;b.vel.set(0,0,0);
         if((impulse.left-=step)<1e-6)b.windRush=b.launch=null;
@@ -806,6 +811,7 @@ export function createFlock(scene,map){
     }
   }
   function integrate(b,dt){
+    prior.copy(b.p);
     const sign=b.sign,was=b.p.y;
     const water=b.d.gift==='御水'&&b.cast>0;
     if(!b.fly)b.vel.y-=dt*sign*(water?(b.mode==='player'?11.5:3.3):19);
@@ -815,7 +821,7 @@ export function createFlock(scene,map){
       b.p.x=clamp(b.p.x,-limitX+1.1,limitX-1.1);
       b.p.z=clamp(b.p.z,-limitZ+1.1,limitZ-1.1);
     }
-    b.p.y=clamp(b.p.y,-210,420);pushOut(b.p,sign);
+    b.p.y=clamp(b.p.y,-210,420);sweepMove(prior,b.p,sign);
     // The step limit is for platforms we can pass underneath. The height
     // field is solid even if a jump or a sprint crosses a steep triangle.
     const traveller=sign>0&&(b.mode==='player'||b.mode==='follow');
@@ -958,6 +964,16 @@ export function createFlock(scene,map){
     }
     look(b,Math.hypot(vx,vz)>.4?b.vel:lead.p.clone().sub(b.p));
   }
+  // A resident's scripted hops and pair games interpolate around friends.
+  // Even if both endpoints were clear, the path may cross a pavilion post.
+  const residentPoint=v();
+  function clearResident(b){
+    if(!b.local||!nodes[b.local.id]?.remote||!(b.mode==='idle'||b.mode==='pair'||b.mode==='base'||b.mode==='wave'))return;
+    residentPoint.copy(b.p);pushOut(residentPoint,b.sign);
+    if(residentPoint.equals(b.p))return;
+    const before=ground(b.p,b.sign),after=ground(residentPoint,b.sign);
+    if(before&&after&&Math.abs(after.y-before.y)<.16)b.p.copy(residentPoint);
+  }
   let tripTime=22;
   function update(dt,t,selected,speed,target,low=false){
     localGames(t,target,selected,low);
@@ -976,7 +992,7 @@ export function createFlock(scene,map){
       }
       else if(b.mode==='follow'){followStep(b,dt,t);if(b.mode==='follow')physics(b,dt)}
       else if(b.mode==='player'||b.mode==='air')physics(b,dt);
-      springStep(b);animate(b,t,dt,b===selected,kit,low);
+      clearResident(b);springStep(b);animate(b,t,dt,b===selected,kit,low);
     }
     for(const b of blobs)if(b.host)followShadow(b,blobs,dt);
     trail.update(selected,dt);metal.update(selected,t,dt);

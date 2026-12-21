@@ -1,5 +1,6 @@
 // Local runner pilots. Keep plans off the replicated actor, especially aim/jump.
-import {clamp,crossings,rooftops,townRooms,ground,nearest,nodes,obstacles,v,pushOut} from './terrain.js'
+import {bodyBlocked,clamp,crossings,ground,nearest,nodes,obstacles,nearbyObstacles,pushOut,v,sweepMove} from './terrain.js'
+import {intersectsBody,intersectsObstacle} from './collision.js'
 import {landY,limitX,limitZ,sea} from './frontier.js'
 import {speedFor,isNight} from './speed.js'
 import {blinkPoint,recover} from './space.js'
@@ -101,7 +102,11 @@ function detour(path,p,goal,guard){
       const theta=start+turn*i/steps
       arc.push(v(guard.x+9.5*Math.cos(theta),deck.p.y,guard.z+9.5*Math.sin(theta)))
      }
-     if(arc.every(inside)){points.push(...arc);break}
+     if(arc.every(inside)){
+      // Some points along the guard's arc may be inside a wall or tree.
+      points.push(...arc.filter(q=>!bodyBlocked(q,q)))
+      break
+     }
     }
    }
   }
@@ -215,14 +220,15 @@ function ability(p,m,target,u,dt,hard,evade){
  m.cool=wind?3:hard?1:1.8
 }
 
-// Small collision steps prevent tunnelling even on a delayed host frame.
-// Nudge along the obstacle tangent when pushOut cancels all forward motion.
+// Substeps follow the height field. Sweep the full body on each substep,
+// including committed dashes and any sideways slide along a corner.
 function stride(p,u,step,state){
  if(step<=0)return
  const n=Math.ceil(step/.18)
  const q=vec(p),next=v(),delta=step/n
+ let sliding=false
  if(state?.arena&&state.doors?.length)q.copy(resolveGateMove(state,q,q))
- for(let i=0;i<n;i++){
+ strideLoop:for(let i=0;i<n;i++){
   let side=1
   for(let attempt=0;attempt<3;attempt++){
    next.copy(q)
@@ -239,16 +245,17 @@ function stride(p,u,step,state){
    }
    if(state?.arena)next.copy(resolveGateMove(state,q,next))
    const {x,z}=next
-   pushOut(next)
+   sweepMove(q,next)
    if(x!==next.x||z!==next.z){
+    sliding=true
     if(!attempt)side=Math.sign((next.z-z)*u.x-(next.x-x)*u.z)||1
-    // Two touching house pillars can push through each other in one pass.
-    const check=next.clone()
-    pushOut(check)
-    if(check.distanceTo(next)>1e-6)continue
+    if(state?.doors?.length&&resolveGateMove(state,q,next,true)!==next)continue
    }
    const moved=next.distanceTo(q)
    if(moved>delta+1e-6||moved<delta*.15)continue
+   // Interpolation between network samples must not cut the inside
+   // of a curve, even if each individual slide cleared the obstacle.
+   if(i&&sliding&&bodyBlocked(p,next))break strideLoop
    q.copy(next)
    break
   }
@@ -256,55 +263,64 @@ function stride(p,u,step,state){
  p.x=q.x;p.y=q.y;p.z=q.z
 }
 
-// The island graph ends at street level. Build a tiny visibility graph
-// around the town houses, including both mouths of the open shops.
-let streets
-function streetTurn(p,target,m){
- const town=nodes.town.p
- if(Math.abs(p.y-town.y)>.3||Math.abs(target.y-town.y)>.3||
-    dist(p,town)>49||dist(target,town)>49||!rooftops.length)return target
- if(streets?.length!==obstacles.length){
-  const points=[],walls=obstacles.filter(o=>o.base<=town.y&&o.top>town.y+.38&&Math.hypot(o.x-town.x,o.z-town.z)<54)
-  const free=(a,b)=>{
-   const x=b.x-a.x,z=b.z-a.z,d=x*x+z*z||1
-   for(const o of walls){
-    const t=clamp(((o.x-a.x)*x+(o.z-a.z)*z)/d,0,1)
-    if((a.x+t*x-o.x)**2+(a.z+t*z-o.z)**2<(o.r+.309)**2)return false
-   }
-   return true
-  }
-  for(const roof of rooftops){
-   if(!roof.gable||Math.hypot(roof.p.x-town.x,roof.p.z-town.z)>48)continue
-   const open=townRooms.some(([x,z])=>town.x+x===roof.p.x&&town.z+z===roof.p.z)
-   for(const side of [-1,1])for(const dx of open?[-1,0,1]:[-1,1]){
-    const point=v(roof.p.x+dx*(roof.w+.5),town.y,roof.p.z+side*(roof.d+.9))
-    if(dist(point,town)<47&&free(point,point))points.push(point)
-   }
-  }
-  const links=points.map(a=>points.filter(b=>a!==b&&free(a,b)))
-  streets={length:obstacles.length,points,links,free}
+// The island graph gets us from bridge to bridge. Only search on a blocked
+// local leg. A metre grid fits the shop doorways after allowing for the body.
+// Keep the next visible bend, so a moving opponent doesn't make us zigzag.
+const searchRadius=22,refreshDistance=5
+function localTurn(p,target,m,state){
+ if(!m.origin||m.count!==obstacles.length||dist(p,m.origin)>refreshDistance){
+  m.origin=vec(p);m.count=obstacles.length
+  m.solids=nearbyObstacles(p.x,p.z,searchRadius+refreshDistance+1)
  }
- const {free,points,links}=streets
- if(free(p,target)){m.turn=null;return target}
- if(m.turn&&dist(m.turn,p)>.35&&dist(m.turnGoal,target)<3&&free(p,m.turn))return m.turn
- const cost=points.map(a=>free(p,a)?dist(p,a):Infinity),start=points.slice()
- const done=new Set()
- while(true){
-  let best=Infinity,i
-  for(const [j,a] of points.entries())if(!done.has(j)&&cost[j]+dist(a,target)<best){
-   i=j;best=cost[j]+dist(a,target)
-  }
-  if(i===undefined)return target
-  if(free(points[i],target)){
-   m.turnGoal=vec(target)
-   return m.turn=start[i]
-  }
-  done.add(i)
-  for(const a of links[i]){
-   const j=points.indexOf(a),d=cost[i]+dist(points[i],a)
-   if(d<cost[j]){cost[j]=d;start[j]=start[i]}
+ const guard=m.guard&&dist(m.guard,p)>8&&dist(m.guard,target)>8?
+  {...m.guard,r:8,base:m.guard.y-1,top:m.guard.y+1}:null
+ const obstructed=(a,b)=>m.solids.some(o=>intersectsBody(a,b,o))||guard&&intersectsObstacle(a,b,guard)
+ if(!obstructed(p,target)){m.turn=null;return target}
+ const floor=ground(p)?.s
+ // Stay on this deck. The inter-island planner owns lips and ramps.
+ if(!floor?.r||Math.abs(p.y-floor.p.y)>.25||dist(target,floor.p)>floor.r+.25)return target
+ // Prediction and evasion can aim inside a wall. Route to its surface
+ // without writing the adjusted position back to the actual objective.
+ if(bodyBlocked(target,target)){
+  target=vec(target)
+  pushOut(target)
+  if(dist(target,floor.p)>floor.r)return p
+  if(!obstructed(p,target)){m.turn=null;return target}
+ }
+ const blocked=(a,b)=>obstructed(a,b)||state?.doors?.length&&resolveGateMove(state,a,b,true)!==b
+ if(m.turn&&dist(p,m.turn)>.01&&dist(m.turnGoal,target)<3&&!blocked(p,m.turn))return m.turn
+ m.turn=null
+ const first={point:p,dx:0,dz:0,cost:0,score:dist(p,target)}
+ const frontier=[first],costs=new Map([[0,0]])
+ let best=first
+ const limit=guard?640:320
+ for(let step=0;step<limit&&frontier.length;step++){
+  let index=0
+  for(let j=1;j<frontier.length;j++)if(frontier[j].score<frontier[index].score)index=j
+  const current=frontier.splice(index,1)[0],a=current.point
+  if(!blocked(a,target)){best=current;break}
+  if(dist(a,target)<dist(best.point,target))best=current
+  for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++){
+   const dx=current.dx+x,dz=current.dz+z
+   if(dx*dx+dz*dz>searchRadius**2)continue
+   const key=dx*64+dz,known=costs.get(key)??Infinity
+   if(current.cost>=known)continue
+   const b=v(p.x+dx,floor.p.y,p.z+dz)
+   // A metre grid can miss the walkable strip between a shore rock and
+   // the cliff. Project its outer row onto the rim and sweep each chord.
+   const radius=dist(b,floor.p)
+   if(radius>floor.r+1)continue
+   if(radius>floor.r-.08)b.sub(floor.p).setLength(floor.r-.08).add(floor.p)
+   const cost=current.cost+dist(a,b)
+   if(cost>=known-1e-6||blocked(a,b))continue
+   costs.set(key,cost)
+   frontier.push({point:b,dx,dz,cost,score:cost+dist(b,target),prev:current})
   }
  }
+ if(best===first)return target
+ while(best.prev!==first&&blocked(p,best.point))best=best.prev
+ m.turnGoal=vec(target)
+ return m.turn=best.point
 }
 
 export function moveRunner(p,brain,goal,dt,{evade=false,hard=false,state,direct=false,flight:takeoff=false}={}){
@@ -325,8 +341,8 @@ export function moveRunner(p,brain,goal,dt,{evade=false,hard=false,state,direct=
  // from the old position could cut diagonally off the next bridge.
  const walls=state?.arena&&state.doors?.length
  let target=m.burst||direct?goal:flying?airTarget(p,m,goal,evade):evade?escape(p,goal):waypoint(p,m,goal)
- if(m.arena&&!evade)target=streetTurn(p,target,m)
  if(walls&&!m.burst)for(const door of state.doors)target=gateWaypoint(door,p,target)
+ if(m.arena)target=localTurn(p,target,m,state)
  const u=vec(target).sub(p).normalize()
  p.fly=flying||takeoff
  p.shade=p.g===3&&(!m.arena||p.h&&p.ai&&!p.veil&&p.y>=sea&&dist(p,goal)>8)

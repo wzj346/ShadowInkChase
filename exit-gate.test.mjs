@@ -5,6 +5,8 @@ import {decks,ground,obstacles,heightAt,rooftops,docks,bridges} from './js/terra
 import {sea,landY} from './js/frontier.js'
 import {exitGate,exitPad,chooseExitGates,gatePoint,gateWaypoint,resolveGateMove,blockedByGate,nearestPad} from './js/exit-gate.js'
 import {paintGate,drawGate} from './js/exit-art.js'
+import {POST_DEPTH} from './js/exit-wall.js'
+import {BODY_RADIUS} from './js/collision.js'
 import {moveRunner} from './js/runner-motion.js'
 import {visibleDoors} from './js/balance-intel.js'
 import {setupTalents} from './js/talents.js'
@@ -60,7 +62,7 @@ for(const d of doors){
  assert.deepEqual(resolveGateMove(s,a,b,true),a)
  const clipped=resolveGateMove(s,a,b)
  assert.ok(!blockedByGate(s,a,clipped)&&dist(clipped,b)>3)
- assert.ok(dist(resolveGateMove(s,a,at(3,-3)),at(3,.63))<.002)
+ assert.ok(dist(resolveGateMove(s,a,at(3,-3)),at(3,POST_DEPTH/2+BODY_RADIUS))<.002)
  const turn=gateWaypoint(d,d.pads[0],d.pads[1])
  assert.ok(!blockedByGate(s,d.pads[0],turn)&&dist(turn,d.pads[1])>5)
 

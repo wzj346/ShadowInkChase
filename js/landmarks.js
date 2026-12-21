@@ -1,4 +1,5 @@
-import {v,docks} from './terrain.js';
+import {v,docks,obstacle,wall} from './terrain.js';
+import {sceneryPoint} from './scenery.js';
 import {frontier,sea} from './frontier.js';
 
 export function landmarks(api){
@@ -11,6 +12,7 @@ export function landmarks(api){
   }
   function mill(x,y,z,wind){
     const h=wind?7:3;
+    obstacle(x,z,wind?1.42:.4,y,y+h,'mill');
     pole(v(x,y,z),v(x,y+h,z),wind?1.5:.4,wood,.32);chunk('轮架');
     const at=(a,r)=>v(Math.sin(a)*r,Math.cos(a)*r,0);
     for(let i=0;i<16;i++){
@@ -42,6 +44,7 @@ export function landmarks(api){
     }
   }
   function fungus(x,y,z,h){
+    obstacle(x,z,h*.12,y,y+h,'tree');
     pole(v(x,y,z),v(x+.25,y+h,z),h*.12,cream,h*.07);
     rock(x+.25,y+h,z,h*.49,h*.25,h*.49,0x7774a4,0,true);
     for(let j=0;j<6;j++)rock(x+.25+h*.28*Math.cos(j),y+h*1.2,z+h*.28*Math.sin(j),.15,.1,.15,cream);
@@ -60,13 +63,19 @@ export function landmarks(api){
       if(w>z&&Math.abs(u-x)<r*.6)continue;
       if(landings.some(({ux,uz})=>(u-x)*ux+(w-z)*uz>0&&Math.abs((u-x)*uz-(w-z)*ux)<3))continue;
       const s=1.3+rand()*2.2;
+      const soft=['reed','coral','palace','bone'].includes(kind);
+      const site=soft?[u,w]:sceneryPoint(id,u,w,kind==='lantern'||kind==='spirit'?.45:1.25*s);
+      if(!site)continue;
+      const [px,pz]=site;
       if(['ice','aurora','meteor'].includes(kind)){
-        pole(v(u,y,w),v(u+s*.71,y+s*4.6,w),s*.82,k%2?0x7ebabc:0xc7e7ee,.03);
-      }else if(['grove','hollow','spa','bell','mill'].includes(id)&&k%3===0)pine(u,y,w,s*1.45);
-      else if(kind==='mushroom'&&k%2)fungus(u,y,w,s*2);
+        pole(v(px,y,pz),v(px+s*.71,y+s*4.6,pz),s*.82,k%2?0x7ebabc:0xc7e7ee,.03);
+        for(let n=0;n<4;n++)obstacle(px+s*.71*(n+.5)/4,pz,s*.82*(1-n/4),y+s*1.15*n,y+s*1.15*(n+1),'ice');
+      }else if(['grove','hollow','spa','bell','mill'].includes(id)&&k%3===0)pine(px,y,pz,s*1.45);
+      else if(kind==='mushroom'&&k%2)fungus(px,y,pz,s*2);
       else if(kind==='lantern'||kind==='spirit'){
-        block(u,y+.36,w,.51,.68,.51,kind==='spirit'?0x47cabb:gold);
-        block(u,y+.04,w,.73,.12,.73,wood);glow(v(u,y+.47,w),2.3,kind==='spirit'?0x62eeef:0xffac43);
+        wall(px,pz,.31,.31,y,y+.7,'lantern');
+        block(px,y+.36,pz,.51,.68,.51,kind==='spirit'?0x47cabb:gold);
+        block(px,y+.04,pz,.73,.12,.73,wood);glow(v(px,y+.47,pz),2.3,kind==='spirit'?0x62eeef:0xffac43);
       }else if(kind==='reed'){
         for(let j=0;j<8;j++){
           const q=v(u+rand(),y+1+rand(),w+rand());
@@ -78,7 +87,10 @@ export function landmarks(api){
           pole(v(u,y,w),p,.13,k%2?0xe7624d:0xf0a882,.05);
           rock(p.x,p.y,p.z,.2,.35,.2,0xff8880);
         }
-      }else rock(u,y,w,s*1.4,s*.5,s,y< -11?0xe3d0a0:0x7c9588,a);
+      }else{
+        rock(px,y,pz,s*1.4,s*.5,s,y< -11?0xe3d0a0:0x7c9588,a);
+        obstacle(px,pz,s*1.13,y,y+s*.45,'shore');
+      }
     }
     chunk(name+'岸');
     if(['market','rain','bell','palace','spirit','mill'].includes(kind)){
@@ -92,18 +104,23 @@ export function landmarks(api){
         rock(x+s*7,y+2,back+4,.85,.85,.85,0xb6ffe9);glow(v(x+s*7,y+2,back+4),5,0x74ffef);
       }
       if(kind==='bell'){
-        pole(v(x,y+.78,back),v(x,y+2.8,back),1.24,0xb18641,.65);
-        rock(x,y+.66,back,.27,.57,.27,gold);
+        obstacle(x-1,back,1.24,y+.1,y+2.8,'bell');
+        pole(v(x-1,y+.78,back),v(x-1,y+2.8,back),1.24,0xb18641,.65);
+        rock(x-1,y+.66,back,.27,.57,.27,gold);
       }
-      if(kind==='mill')mill(x+6,y,back,false);
+      if(kind==='mill')mill(x+5,y,back,false);
       if(kind==='market'){
+        // Keep the stall row beside the station, clear of both bridge lanes.
         for(let i=-1;i<=1;i++){
-          block(x+i*5,y+.78,z+1,3.3,.2,1.32,wood);
+          const u=x-9+i*5,w=z+7;
+          wall(u,w,1.65,.66,y,y+1.33,'stall');
+          wall(u,w,1.86,1.3,y+2.59,y+2.81,'lintel');
+          block(u,y+.78,w,3.3,.2,1.32,wood);
           for(let k=-3;k<=3;k++){
-            block(x+i*5+k*.53,y+2.7,z+1,.55,.21,2.6,k%2?cream:ruby);
-            rock(x+i*5+k*.4,y+1.09,z+1,.24,.24,.24,k%2?gold:jade);
+            block(u+k*.53,y+2.7,w,.55,.21,2.6,k%2?cream:ruby);
+            rock(u+k*.4,y+1.09,w,.24,.24,.24,k%2?gold:jade);
           }
-          for(const s of [-1,1])pole(v(x+i*5+1.5*s,y,z+1),v(x+i*5+1.5*s,y+2.68,z+1),.07,wood);
+          for(const s of [-1,1])pole(v(u+1.5*s,y,w),v(u+1.5*s,y+2.68,w),.07,wood);
         }
         sail(x+r+10,sea,z+7,1);
       }
@@ -121,15 +138,17 @@ export function landmarks(api){
       for(let i=0;i<r/.91;i++)block(x,y-.05,z+i*.91,3,.17,.88,wood);
       for(const s of [-1,1])for(let i=0;i*3.3<r;i++)pole(v(x+s*1.6,y-1,z+i*3.3),v(x+s*1.6,y+.65,z+i*3.3),.13,wood);
       if(kind==='port'){
-        const a=x-9;
-        for(let i=0;i<6;i++)pole(v(a,y+i*1.68,z),v(a,y+(i+1)*1.68,z),2-.18*i,i%2?cream:ruby,1.82-.18*i);
-        disk(a,y+10.1,z,2.05,tile);rock(a,y+11,z,.91,1.2,.91,gold);roof(a,y+12,z,2.3,1.6);
-        glow(v(a,y+11,z),7,0xffbc54);
+        const a=x-9,w=z-3;
+        obstacle(a,w,2,y,y+10.1,'tower');
+        for(let i=0;i<6;i++)pole(v(a,y+i*1.68,w),v(a,y+(i+1)*1.68,w),2-.18*i,i%2?cream:ruby,1.82-.18*i);
+        disk(a,y+10.1,w,2.05,tile);rock(a,y+11,w,.91,1.2,.91,gold);roof(a,y+12,w,2.3,1.6);
+        glow(v(a,y+11,w),7,0xffbc54);
       }
     }
     if(kind==='palm'||kind==='shell'){
       for(let i=-2;i<=2;i++){
         const base=v(x+4*i,y,back+.72*i*i),tip=base.clone().add(v(i,6+Math.sin(i*5),0));
+        obstacle(base.x,base.z,.37,y,tip.y,'tree');
         pole(base,tip,.37,wood,.18);
         for(let k=0;k<10;k++){
           const a=k*tau/10,p=tip.clone().add(v(Math.cos(a)*2,-.22,Math.sin(a)*2));
@@ -140,13 +159,17 @@ export function landmarks(api){
       else for(let j=-4;j<=4;j++)pole(v(x,y,back+4),v(x+Math.sin(j*.3)*4,y+Math.cos(j*.3)*4,back+4),.13,0xffbfa7,.68);
     }
     if(kind==='bone'||kind==='spine'){
+      // Keep the full archway together, parallel to the road. The original
+      // rows lay across the station and both central approaches.
+      const bone=kind==='bone',u=x+(bone?12:-1),front=z-(bone?0:18);
       for(let i=-4;i<=4;i++){
-        const w=z+2.3*i,h=6.9-.21*i*i;
+        const w=front+2.3*i,h=6.9-.21*i*i;
         for(const side of [-1,1]){
-          if(kind==='bone'){
-            const p=j=>v(x+side*5*Math.cos(j*.31),y+h*Math.sin(j*.31),w);
+          obstacle(u+side*5,w,bone?.3:1.49,y,y+(bone?h*.4:h*.85),'rib');
+          if(bone){
+            const p=j=>v(u+side*5*Math.cos(j*.31),y+h*Math.sin(j*.31),w);
             for(let j=0;j<5;j++)pole(p(j),p(j+1),.26,cream,.29-j*.047);
-          }else rock(x+side*5,y,w,1.42,h,1.65,tile,i);
+          }else rock(u+side*5,y,w,1.42,h,1.65,tile,i);
         }
       }
     }
@@ -166,29 +189,38 @@ export function landmarks(api){
     }
     if(kind==='sand'||kind==='ruins'){
       for(const s of [-1,1])for(let i=0;i<5;i++){
-        const h=2+rand()*6;
-        pole(v(x+6*s,y,z-10+i*4),v(x+6*s,y+h,z-10+i*4),.83,kind==='sand'?0xb67340:0x91aaa3);
-        block(x+6*s,y+h,z-10+i*4,2,.6,2,cream);
+        const h=2+rand()*6,u=x+6*s+(kind==='sand'?-13:1),w=z+(kind==='sand'?-10:7)+i*4;
+        obstacle(u,w,.83,y,y+h+.3,'pillar');
+        pole(v(u,y,w),v(u,y+h,w),.83,kind==='sand'?0xb67340:0x91aaa3);
+        block(u,y+h,w,2,.6,2,cream);
       }
     }
     if(['moon','ruins','mirror','sand','spirit'].includes(kind))arch(x,y,back);
     if(kind==='moon')arch(x,y,z+6);
     if(kind==='kiln'){
-      rock(x,y,back,6,5,4.2,0xa86848,0,true);
-      rock(x,y+.5,back+3.6,1.7,2.2,.6,wood);glow(v(x,y+1,back+4.4),3,gold);
+      const k=x-6,w=back+8;
+      for(const d of [-1,0,1])obstacle(k+d*2.4,w,d?3.55:4.2,y,y+(d?3.7:4.8),'kiln');
+      rock(k,y,w,6,5,4.2,0xa86848,0,true);
+      rock(k,y+.5,w+3.6,1.7,2.2,.6,wood);glow(v(k,y+1,w+4.4),3,gold);
       for(let i=-4;i<=4;i++){
-        const u=x+2.3*i;rock(u,y+.85,z-1,.72,1,.72,jade,0,true);
-        pole(v(u,y+1.35,z-1),v(u,y+1.97,z-1),.45,jade,.32);
+        const u=k+2.3*i;
+        obstacle(u,z+7,.72,y,y+1.97,'pot');
+        rock(u,y+.85,z+7,.72,1,.72,jade,0,true);
+        pole(v(u,y+1.35,z+7),v(u,y+1.97,z+7),.45,jade,.32);
       }
     }
     if(kind==='sword'){
       for(let j=-2;j<=2;j++){
         const h=j?5:13,u=x+3.5*j;
+        wall(u,back,.6,.205,y,y+h,'sword');
         block(u,y+h*.5,back,1.2,h,.41,0x99bbbd);
         block(u,y+h,back,3.7,.4,.7,gold);block(u,y+h+1.45,back,.55,2.8,.55,wood);
       }
     }
-    if(kind==='meteor'){rock(x,y+2,back,5,4,4,tile,.4);glow(v(x,y+2,back+3),7,0xff9e51)}
+    if(kind==='meteor'){
+      obstacle(x,back,4.2,y,y+5.5,'meteor');
+      rock(x,y+2,back,5,4,4,tile,.4);glow(v(x,y+2,back+3),7,0xff9e51);
+    }
     if(kind==='mushroom')fungus(x,y,back,11);
     if(kind==='firefly'||kind==='lantern'){
       tree(x-6,y,back,1.25,[jade,0x485844,0xa6a349]);

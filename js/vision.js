@@ -3,6 +3,7 @@
 import {bridges,docks,decks,rooftops,heightAt,obstacles} from './terrain.js'
 import {landY,limitX,limitZ,unit} from './frontier.js'
 import {blockedByGate} from './exit-wall.js'
+import {intersectsObstacle} from './collision.js'
 
 const eye=.55
 const point=a=>({x:a.x,y:a.y,z:a.z})
@@ -70,22 +71,11 @@ export function blockedFloor(a,b,zone=distance2(a,b)<=HUNTER_RADAR**2?nearby(a):
  return false
 }
 
-// Clip the horizontal chord of every cylinder to the vertical interval of
-// the wall. Testing only a handful of samples lets thin columns leak sight.
+// Shared by optical rays, capture, pickups and effects. A prop may be
+// drawn at its own centre, but it blocks rays to everything behind it.
 function walls(a,b,zone){
- const dx=b.x-a.x,dz=b.z-a.z,dy=b.y-a.y,y=a.y+eye,len=dx*dx+dz*dz
- for(const o of zone.obstacles){
-  if(Math.min(y,y+dy)>=o.top||Math.max(y,y+dy)<=o.base)continue
-  const x=o.x-a.x,z=o.z-a.z
-  if(x<Math.min(0,dx)-o.r||x>Math.max(0,dx)+o.r||z<Math.min(0,dz)-o.r||z>Math.max(0,dz)+o.r)continue
-  let t=len?(x*dx+z*dz)/len:0
-  if(dy){
-   const lo=(o.base-y)/dy,hi=(o.top-y)/dy
-   t=Math.max(Math.min(lo,hi),Math.min(Math.max(lo,hi),t))
-  }
-  t=Math.max(0,Math.min(1,t))
-  if((x-t*dx)**2+(z-t*dz)**2<o.r*o.r)return true
- }
+ const dx=b.x-a.x,dz=b.z-a.z,dy=b.y-a.y,y=a.y+eye
+ for(const o of zone.obstacles)if(o.prop!==b&&intersectsObstacle(a,b,o))return true
  // landY is planar on each half of a grid square. Extremes along a
  // segment occur at its endpoints or an x, z or diagonal grid crossing.
  if(landY(a.x,a.z)>y||landY(b.x,b.z)>y+dy)return true
@@ -102,12 +92,12 @@ function walls(a,b,zone){
  }
  return false
 }
-function direct(s,a,b){
- const zone=distance2(a,b)<=1600?nearby(a):ground
- return !blockedByGate(s,a,b)&&!walls(a,b,zone)&&!blockedFloor(a,b,zone)
+export function clearTerrain(a,b){
+ const zone=distance2(a,b)<=HUNTER_RADAR**2?nearby(a):ground
+ return !walls(a,b,zone)&&!blockedFloor(a,b,zone)
 }
 function inSight(s,p,pos,radius){
- return !!pos&&!pos.hidden&&(!arenaVision(s)||observer(p)&&distance2(p,pos)<=radius**2&&direct(s,p,pos))
+ return !!pos&&!pos.hidden&&(!arenaVision(s)||observer(p)&&distance2(p,pos)<=radius**2&&!blockedByGate(s,p,pos)&&clearTerrain(p,pos))
 }
 export const visibleAt=(s,p,pos)=>inSight(s,p,pos,sightRadius(p))
 export const mapVisibleAt=(s,p,pos)=>inSight(s,p,pos,mapSightRadius(p))
