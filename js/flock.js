@@ -982,5 +982,5 @@ export function createFlock(scene,map){
     trail.update(selected,dt);metal.update(selected,t,dt);
     toys(dt);
   }
-  return {seal,wind,water,metal,highlight:trail.highlight,blobs,towns,get total(){return family+towns.reduce((n,t)=>n+t.group.count,0)},get family(){return family},items,effects,outing,dispose,syncEyes,visit,update,population,stop,release,split,jump,cast,call,toy,burst,adopt};
+  return {seal,wind,water,metal,highlight:trail.highlight,blobs,towns,silhouettes,get total(){return family+towns.reduce((n,t)=>n+t.group.count,0)},get family(){return family},items,effects,outing,dispose,syncEyes,visit,update,population,stop,release,split,jump,cast,call,toy,burst,adopt};
 }

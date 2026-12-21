@@ -437,7 +437,7 @@ export function launch(scene){
  function settings(){
   dialog='settings'
   const scrollTop=screen.querySelector('.inkSettings')?.scrollTop||0
-  const labels={w:'前进',a:'左转',s:'后退',d:'右转',q:'轻点位移 / 按住观察',r:'阵营技能',f:'天赋身法',b:'附影技能',e:'交互',g:'标记',z:'视角',x:'俯瞰',c:'下潜',m:'开关地图',n:'导航',y:'按住看 400 米',t:'说明',' ':'跳跃',shift:'追逐位移 / 探索加速'}
+  const labels={w:'前进',a:'左转',s:'后退',d:'右转',q:'轻点位移 / 按住观察',r:'阵营技能',f:'天赋身法',b:'附影技能',e:'交互',g:'标记',z:'视角',x:'俯瞰',c:'下潜',m:'开关地图',n:'导航',y:'按住看 400 米',t:'说明',' ':'跳跃',shift:'位移 / 按住加速'}
   const sliders=group=>Object.entries(group).map(([id,label])=>
    `<label class="inkLevel">${label}<input id="${id}" type="range" ${group===looks?'min=".25" max="3" step=".05"':'min="0" max="1" step=".01"'} value="${conf[id]}"><output for="${id}">${levelText(id,conf[id])}</output></label>`).join('')
   const keyLabel=k=>k===' '?'空格':esc(String(k).toUpperCase())
@@ -472,7 +472,7 @@ export function launch(scene){
   <p>按 M 打开山海图，点击地点直接前往。点同伴旁的「会合」可传送到对方身边。按 G 报点，长按选择标记。N 切换司南，Esc 打开菜单。</p>
   ${gifts.map(x=>'<p><b>'+x+'</b>　'+giftGuide[x]+'</p>').join('')}${btn('back','返回')}`)
   const formal=!s||s.arena
-  const moveHelp=`地面默认每秒 ${NORMAL_SPEED} 米，轻按 ${esc(conf.bindings.shift?.toUpperCase()||'Shift')} 位移，水中按住加速游泳。轻点 ${esc(conf.bindings.q?.toUpperCase()||'Q')} 也可位移，按住则减速观察，视野从 40 米扩大到 64 米，墙壁依然遮挡视线`
+  const moveHelp=`地面默认每秒 ${NORMAL_SPEED} 米，御水按住 ${esc(conf.bindings.shift?.toUpperCase()||'Shift')} 持续加速，松开恢复。其他天赋轻按位移，水中按住加速游泳。轻点 ${esc(conf.bindings.q?.toUpperCase()||'Q')} 也可位移，按住则减速观察，视野从 40 米扩大到 64 米，墙壁依然遮挡视线`
   show(`<h2>山海行旅指南</h2><p>W 前进，A / D 转向，S 掉头，Tab 切换操控方式。空格上升，C 下降或下潜。${formal?moveHelp+'。F 天赋身法，R 阵营技能，T 查看天赋和用法':speedHelp}。Z 切换视角，X 俯瞰。Alt 释放鼠标。</p>
  <p>常规局的任务数是逃方人数加 2，完成一项就补一项。追方能看到全部当前任务点。逃方共享在场队友周围 ${JOB_REACH} 米的任务，分头探路能发现更多。接货或跑完路线第一站后，下一站会持续显示。没有可做任务时，沿小地图金色弧线指示的方向探索。</p>
  <p>点地图上的数字或右侧「列表」追踪任务，金色数字是导航目标。逃跑者靠近青色任务光圈，按住 E，符文题按 1～3。多个光圈重叠时优先做圈内已追踪的任务，松开 E 再按可切换。靠近被封印的队友时，重新按住 E 优先救援。施法会中断交互。</p>
@@ -784,7 +784,7 @@ export function launch(scene){
   const stop=()=>{e.stopImmediatePropagation();e.preventDefault()}
   if(tutor.active){
    if(tutor.panel&&e.key!=='Escape'&&!(tutor.sheet&&(['t','m','1','2','3','4'].includes(k)))){e.stopImmediatePropagation();return}
-   if(tutor.key(k==='shift'&&!b.actor?.swim?'q':k,down,e.repeat))stop()
+   if(tutor.key(k==='shift'&&me()?.g!==2&&!b.actor?.swim?'q':k,down,e.repeat))stop()
    return
   }
   if(bind&&down){
@@ -853,9 +853,9 @@ export function launch(scene){
    }
    return
   }
-  // Keep Shift edges available to the scene for swimming, even across the shoreline.
+  // Water uses held movement across land, air and water. Q still issues a discrete dash.
   if(arena(s)&&k==='shift'){
-   if(!commandKeys.accept(e,k))return
+   if(p.g===2||!commandKeys.accept(e,k))return
    if(!down&&foldHeld){foldHeld=false;command('foldRelease')}
    else if(down&&!b.actor?.swim&&!b.actor?.fly&&!b.actor?.shading){
     if(p.g===4){foldHeld=true;command('foldStart')}

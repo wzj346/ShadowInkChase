@@ -434,6 +434,25 @@ wave.flow(aqua,v(1,0,0),true,.025);assert.equal(drops(),12);assert.ok(aqua.flowi
 wave.flow(aqua,v(),false,.025);
 waters.cast(aqua,null,true);wetFrames(4);
 wave.flow(aqua,v(0,0,1),true,.025);assert.equal(drops(),12);assert.ok(aqua.jet>0);
+// One held key crosses the old .48s burst boundary, a lotus jump and
+// the shoreline. Releasing it and pressing again never requires a timer.
+setWater(nodes.town.p);
+aqua.inkState={};
+for(const [floor,swim,y,speed] of [[true,false,0,22],[false,false,4,22],[false,true,sea,28],[false,true,sea-2,32],[true,false,0,22]]){
+  Object.assign(aqua,{floor,swim});aqua.p.y=y;
+  for(let i=0;i<50;i++){
+    const dir=i<25?v(1,0,0):v(0,0,1);
+    wave.flow(aqua,dir,true,.025,true);
+    assert(aqua.flowing&&!aqua.jet);
+    assert.equal(dir.z,i<25?0:1);
+    assert.equal(travelSpeed(aqua,true),speed);
+  }
+}
+wave.flow(aqua,v(0,0,1),false,.025,true);
+assert(!aqua.flowing);assert.equal(travelSpeed(aqua,false),16);
+wave.flow(aqua,v(0,0,1),true,.025,true);
+assert.equal(travelSpeed(aqua,true),22);
+delete aqua.inkState;
 setWater(v(nodes.falls.p.x,-11,nodes.falls.p.z+decks.find(d=>d.id==='falls').r));assert.ok(wave.climb(aqua));wetFrames(100);
 assert.equal(aqua.p.y,24);assert.ok(aqua.floor&&!aqua.climbing);
 setWater(v(137*worldRatio,sea-3,13*worldRatio));wetFrames(120);assert.equal(drops(),12);

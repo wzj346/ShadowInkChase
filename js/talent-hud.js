@@ -14,7 +14,7 @@ const schools=[
 const moves=[
  ['短冲','连续借力从 26 加速到 42 米/秒','踏金连跳'],
  ['越障','腾空越过障碍，最高 6 米','起降，飞行中按住 Shift 加速'],
- ['穿流','向前冲出约 11 米，水中按住加速','按住连续踏莲'],
+ ['穿流',bindings=>'按住 '+key(bindings,'shift')+' 持续加速，松开恢复。轻点 '+key(bindings,'q')+' 冲出约 11 米','按住连续踏莲'],
  ['疾影','日行 28、夜行 34 米/秒','切换化影，迎墙攀爬'],
  ['短闪','连闪距离递减，长按位移键蓄力 2 秒最远 400 米','设锚，30 秒内再按返回']
 ]
@@ -35,10 +35,14 @@ const hunter=[
 const skill=(g,h)=>(h?hunter:runner)[g]
 const key=(bindings,k)=>String(bindings[k]||k).toUpperCase().replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
 const moveKeys=bindings=>(bindings?.shift?key(bindings,'shift'):'Shift')+'/'+key(bindings,'q')
+function moveInfo(g,bindings){
+ const [move,desc,extra]=moves[g]
+ return [move,typeof desc==='function'?desc(bindings):desc,extra]
+}
 const cooldown=n=>n?'冷却 '+n+' 秒':'无冷却'
 const sigil=i=>'<svg viewBox="0 0 40 40" aria-hidden="true"><path d="'+schools[i][2]+'"/></svg>'
 export function talentGuide(g,h,bindings={}){
- const [move,desc,extra]=moves[g],[name,delay,text]=skill(g,h)
+ const [move,desc,extra]=moveInfo(g,bindings),[name,delay,text]=skill(g,h)
  const after=h&&g===4?'，落地 0.5 秒内禁抓':''
  const end=!h&&g===4?' 在入口按 '+key(bindings,'e')+' 通过。':
   (!h&&g===0||g===3)?' 再按 '+key(bindings,'r')+' 提前结束。':''
@@ -47,7 +51,7 @@ export function talentGuide(g,h,bindings={}){
 export function talentCards(h,selected,bindings={}){
  const q=moveKeys(bindings),r=key(bindings,'r')
  return '<div class="inkCards talentCards">'+schools.map(([title,color],g)=>{
-  const [move,desc,extra]=moves[g],[name,delay,text]=skill(g,h)
+  const [move,desc,extra]=moveInfo(g,bindings),[name,delay,text]=skill(g,h)
   return '<button data-do="gift:'+g+'" class="'+(selected===g?'chosen':'')+'" aria-pressed="'+(selected===g)+'" style="--tone:'+color+'">'+
    '<span class="schoolSeal">'+sigil(g)+'</span><strong>'+title+'</strong>'+
    '<span class="skillHead"><kbd>'+r+'</kbd>'+name+'<small>'+cooldown(delay)+'</small></span>'+

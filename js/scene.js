@@ -1109,8 +1109,7 @@ function drive(dt){
     const b=player;
     if(watery()){
       if(keys.has(' ')&&!b.climbing&&cascadeAt(b))flock.water.climb(b);
-      if(!match?.arena()||b.swim)flock.water.flow(b,dir,keys.has('shift'),dt);
-      else b.flowing=false;
+      flock.water.flow(b,dir,keys.has('shift'),dt,!!match?.arena());
     }
     b.boosting=keys.has('shift');
     const speed=travelSpeed(b,b.boosting);
@@ -1250,8 +1249,11 @@ function cameraStep(dt){
   camera.updateMatrixWorld();
   const host=bond?.host||player?.host,lesson=match?.lesson();
   const closeEye=eye||chase&&orbit.state.actual<.67;
+  // Residents take over from distant silhouettes near each island.
+  // Disguise hides only the controlled actor. Lessons hide both levels of detail.
+  flock.silhouettes.visible=!lesson;
   for(const b of flock.blobs){
-    if((lesson||match?.arena())&&b!==player||match?.arena()&&b.inkState?.disguise){
+    if(b===player?match?.arena()&&b.inkState?.disguise:lesson){
       b.root.visible=b.shadow.visible=false;
       continue;
     }

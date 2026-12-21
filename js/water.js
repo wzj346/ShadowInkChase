@@ -33,7 +33,7 @@ export function createWater(scene,blobs,items,release,burst){
     b.climbing=f;b.swim=b.floor=false;b.jet=0;b.waterJumps=0;
     b.vel.set(0,0,0);b.cast=0;return true;
   }
-  function flow(b,dir,held,dt){
+  function flow(b,dir,held,dt,arena=false){
     const start=held&&!b.flowHeld;
     b.flowHeld=held;
     if(b.boat||b.climbing||tide?.riding){b.flowing=false;return}
@@ -42,7 +42,9 @@ export function createWater(scene,blobs,items,release,burst){
       if(held&&!dir.lengthSq())dir.set(Math.sin(b.facing),0,Math.cos(b.facing));
       return;
     }
-    if(b.floor){
+    // Competitive Shift is steerable even during a lotus jump. Only
+    // exploration has the initial upward jet on an airborne press.
+    if(b.floor||arena){
       b.jet=0;
       b.flowing=held&&dir.lengthSq()>0;
     }else{
@@ -50,8 +52,12 @@ export function createWater(scene,blobs,items,release,burst){
         b.jet=.48;b.jetDir=dir.lengthSq()?dir.clone().normalize():v(Math.sin(b.facing)*b.sign,0,Math.cos(b.facing));
         b.vel.y=4.55*b.sign;b.cast=0;burst(b.p,0x87e7ea,6);
       }
-      b.flowing=b.jet>0;
-      if(b.jet>0){dir.copy(b.jetDir);b.jet=Math.max(0,b.jet-dt)}
+      if(!held)b.jet=0;
+      if(b.jet>0){
+        if(!dir.lengthSq())dir.copy(b.jetDir);
+        b.jet=Math.max(0,b.jet-dt);
+      }
+      b.flowing=held&&dir.lengthSq()>0;
     }
   }
   function wave(b,dir){
