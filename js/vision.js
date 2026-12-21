@@ -159,8 +159,15 @@ export function scenePlayers(s,p,canCatch){
  return people
 }
 
+// Navigation may use anonymous minimap dots. Only direct sight authorises skills.
+export function mapEnemies(s,p){
+ if(s.mist?.[+!p.h])return []
+ if(s.vision)return s.vision.enemies||[]
+ return s.ps.filter(q=>q.h!==p.h&&!q.out&&!q.away&&!q.hidden&&!q.disguise).map(point)
+}
 const life=2
 function remember(s,h,previous){
+ if(s.mist?.[+!h])return []
  const old=new Map(previous.map(a=>[a.key,a])),next=[]
  const lit=pos=>s.ps.some(p=>p.h===h&&mapVisibleAt(s,p,pos))
  for(const q of bodies(s,!h)){
@@ -215,7 +222,7 @@ export function updateVision(s){
 // A move or a command may arrive between two snapshots on the same tick.
 // Reuse the shared visibility calculation until any sight source changes.
 const lastView=new WeakMap()
-const signature=s=>[s.effect,s.doors.length,obstacles.length,rooftops.length,
+const signature=s=>[s.effect,s.mist,s.doors.length,obstacles.length,rooftops.length,
  ...s.ps.map(q=>[q.id,q.h,q.x,q.y,q.z,q.seal,q.out,q.away,q.focused,q.disguise,q.body?.x,q.body?.y,q.body?.z])].join('|')
 export function visionMap(s,p){
  if(!arenaVision(s))return []
@@ -298,9 +305,6 @@ export function visionPacket(s,p,canCatch){
  const handle=anonymousIds(s,p)
  const contacts=bodies(s,!p.h).filter(visible).map(q=>publicActor(q,handle(q),visible,canCatch))
  const ink=(s.visionMemory?.ink||[]).filter(d=>d[3]>s.t*100&&visible(inkPoint(d)))
- // The minimap always shows opposing player actors, even beyond sight.
- // Positions stay separate from contacts so the 3D scene, AI and skills
- // keep using their own visibility rules.
- const enemies=s.ps.filter(q=>q.h!==p.h&&!q.out&&!q.away&&!q.hidden&&!q.disguise).map(q=>point(q))
+ const enemies=mapEnemies(s,p)
  return {viewer:p.id,h:p.h,map,ink,contacts,enemies,warnings:observers.filter(q=>dangerNear(s,q)).map(q=>q.id)}
 }

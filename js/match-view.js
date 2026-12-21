@@ -1,3 +1,5 @@
+import {nearbyLoot,owns,duplicate,formal} from './charms.js'
+import {PURSUIT_RANGE} from './speed.js'
 import * as T from 'three'
 import {inkMaterial} from './feedback.js'
 import {animateTraveller} from './ink-gel.js'
@@ -7,7 +9,7 @@ import {limitX,limitZ} from './frontier.js'
 import {NORMAL} from './radar.js'
 import {drawTerrain} from './map-terrain.js'
 import {mapGoal,drawJobPins,drawSearch} from './map-jobs.js'
-import {arenaVision,observer,mapVisibleAt,mapSightRadius,scenePlayers,visionMap,
+import {arenaVision,mapEnemies,visibleAt,observer,mapVisibleAt,mapSightRadius,scenePlayers,visionMap,
  visibleInk,inkPoint,skillView} from './vision.js'
 import {paintGate,drawGate} from './exit-art.js'
 import {paintSkills,drawSkills} from './talent-art.js'
@@ -70,7 +72,7 @@ function pursuitCue(b,p,q,body){
   return group
  },b)
  const d=dist(p,q)
- cue.visible=!!p.pursuing&&!q.seal&&!q.immune&&!q.reveal&&d<30&&clearLine(p,q)
+ cue.visible=!!p.pursuing&&!q.seal&&!q.immune&&!q.reveal&&d<=PURSUIT_RANGE&&clearLine(p,q)
  if(!cue.visible)return
  const size=Math.max(.58,d*.038)
  cue.scale.setScalar(size);cue.quaternion.copy(b.camera.quaternion)
@@ -94,26 +96,41 @@ export function paintWorld(b,s,p,radar,dt,tracked,range){
   if(v.z>1||v.z<0||Math.abs(v.x)>1||Math.abs(v.y)>1)return
   tags.push([text,(v.x+1)*50,(1-v.y)*50,color])
  }
- for(const a of s.loot){
-  const ch=charms[a.type],own=p.h===ch.hunterOwned
-  const pickup=item('loot'+a.uid,()=>{
+ for(const a of nearbyLoot(s,p)){
+  const ch=charms[a.type]
+  if(!ch||formal(s)&&!visibleAt(s,p,a))continue
+  const own=owns(p,ch),neutral=ch.hunterOwned===null
+  const pickup=item('loot'+a.uid+'-'+a.type,()=>{
    const g=new T.Group()
-   const diamond=new T.Mesh(new T.OctahedronGeometry(.68),material(ch.color,.97))
+   const paper=document.createElement('canvas')
+   paper.width=128;paper.height=224
+   const ctx=paper.getContext('2d')
+   ctx.fillStyle=ch.color;ctx.fillRect(0,0,128,224)
+   ctx.lineWidth=5;ctx.strokeStyle='#573022';ctx.strokeRect(8,8,112,208)
+   ctx.textAlign='center';ctx.fillStyle='#41231f';ctx.font='bold 83px serif'
+   ctx.fillText(ch.symbol,64,139)
+   for(const y of [34,188])for(const x of [42,64,86])ctx.fillRect(x-6,y-6,12,12)
+   const mat=material('#ffffff',1)
+   mat.map=new T.CanvasTexture(paper);mat.map.colorSpace=T.SRGBColorSpace
+   mat.addEventListener('dispose',()=>mat.map.dispose())
+   const slip=new T.Mesh(new T.PlaneGeometry(.86,1.5),mat)
    const halo=new T.Mesh(new T.TorusGeometry(.94,.046,6,36),material(ch.color,.86))
-   halo.rotation.x=.6;g.add(diamond,halo)
-   const base=new T.Mesh(new T.TorusGeometry(1.38,.04,6,36),material(ch.color,.9))
+   halo.rotation.x=.6;g.add(slip,halo)
+   const base=new T.Mesh(new T.TorusGeometry(1.1,.04,6,36),material(ch.color,.9))
    base.rotation.x=Math.PI/2;g.add(base)
    return g
   },b)
-  pickup.position.copy(a);pickup.rotation.y=time*1.8
-  pickup.children[0].position.y=pickup.children[1].position.y=1.2+.23*Math.sin(time*3)
+  pickup.position.copy(a)
+  pickup.children[0].quaternion.copy(b.camera.quaternion)
+  pickup.children[1].rotation.y=time*1.8
+  pickup.children[0].position.y=pickup.children[1].position.y=1.2+.18*Math.sin(time*3)
   pickup.children[2].position.y=.12
-  pickup.children[2].material.color.set(own?'#52e5bb':'#ff7465')
+  pickup.children[2].material.color.set(neutral?'#ffdc84':own?'#52e5bb':'#ff7465')
   const d=dist(p,a)
-  if(d<42){
-   const title=(own?'己方 · ':'敌方 · ')+ch.name
-   const info=own?(s.pulse?'冷却 '+s.pulse.toFixed(1)+' 秒':'使用 · '+(limited?'探查 35 米内可疑区域':ch.hint)):'碰触摧毁'
-   label({...a,y:a.y+1.1},d<15?title+' · '+info:title,own?'#a6ffdf':'#ffad9f')
+  if(d<=40){
+   const title=(neutral?'双方 · ':own?'己方 · ':'敌方 · ')+ch.name
+   const info=!own?'碰触摧毁':duplicate(p,ch)?'已持有':ch.hint
+   label({...a,y:a.y+1.1},d<15?title+' · '+info:title,neutral?'#ffe096':own?'#a6ffdf':'#ffad9f')
   }
  }
  if(!s.tutorial)for(const g of gates)if(openGate(s,g))pillar(b,'gate'+g.id,g,5,'#eda949',.45)
@@ -304,10 +321,7 @@ export function mapDots(c,s,p,mini,tracked,range=NORMAL){
  const avoid=[{x:x(p),y:y(p),r:mini?28:10}]
  if(mini)avoid.push({x:180,y:20,r:16},{x:180,y:337,r:34})
  if(limited)mapSight(ctx,s,p,x,y,mini,range)
- // Formal minimaps show opposing players whatever the sight rules say.
- // The scene, alerts, AI and atlas keep their own visibility limits.
- const targets=mini&&limited&&!s.tutorial?(s.vision?s.vision.enemies||[]:
-  s.ps.filter(q=>q.h!==p.h&&!q.out&&!q.away&&!q.hidden&&!q.disguise)):[]
+ const targets=mini&&limited&&!s.tutorial?mapEnemies(s,p):[]
  const dot=(a,color,text='',r=6)=>{
   ctx.fillStyle=color;ctx.beginPath();ctx.arc(x(a),y(a),r,0,Math.PI*2);ctx.fill()
   ctx.font='15px serif';if(!mini)ctx.fillText(text,x(a)+7,y(a)-6)
@@ -337,10 +351,15 @@ export function mapDots(c,s,p,mini,tracked,range=NORMAL){
   else dot(d,'#bf780f','撤离',13)
  }
  if(limited)drawSkills(ctx,x,y,skillView(s,p,true),p,mini)
- for(const a of s.loot){
+ for(const a of nearbyLoot(s,p)){
+  if(mini&&Math.hypot(x(a)-180,y(a)-180)>176)continue
+  if(a.type===undefined){
+   if(mini){dot(a,'#684d29','',7);dot(a,'#ffecad','',4)}
+   continue
+  }
   avoid.push({x:x(a),y:y(a),r:mini?16:12})
-  const ch=charms[a.type],own=p.h===ch.hunterOwned
-  dot(a,own?'#056952':'#a93325','',mini?15:11)
+  const ch=charms[a.type],own=owns(p,ch)
+  dot(a,ch.hunterOwned===null?'#b37913':own?'#056952':'#a93325','',mini?15:11)
   dot(a,ch.color,'',mini?11:7)
   ctx.fillStyle='#152c2b';ctx.font=mini?'bold 18px sans-serif':'bold 12px sans-serif'
   ctx.fillText(own?ch.symbol:'毁',x(a)-(mini?9:6),y(a)+(mini?6:4))

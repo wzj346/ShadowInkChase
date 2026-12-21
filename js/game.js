@@ -1,3 +1,4 @@
+import {charmStatus,hastePercent,BIND_SECONDS} from './charms.js'
 import {createFeedback} from './feedback.js'
 import {season} from './season.js'
 import {visibleJobs,visibleDoors,searchBearing,JOB_REACH} from './balance-intel.js'
@@ -10,7 +11,7 @@ import {relayAllowed} from './talents.js'
 import {helpSeconds,rescueFraction,runeCount,runeOpen} from './rescue.js'
 import {result as rankings,radar as chart} from './score.js'
 import * as T from 'three'
-import {NORMAL_SPEED,PURSUIT_RATE,isNight} from './speed.js'
+import {NORMAL_SPEED,PURSUIT_RATE,PURSUIT_RANGE,pursuitRate,isNight} from './speed.js'
 import {guided,OPEN_SECONDS,EXIT_SECONDS,gifts,colors,spots,gates,openGate,active,playing,newPractice,exploring,exploreRoom,instantTravel,markLabels,interactionTarget,act,tick,dist,radius,canCatch,GROUND_RADIUS,AIR_RADIUS,verdict} from './match.js'
 import {limitX,limitZ} from './frontier.js'
 import {giftGuide} from './flock.js'
@@ -477,9 +478,11 @@ export function launch(scene){
  <p>点地图上的数字或右侧「列表」追踪任务，金色数字是导航目标。逃跑者靠近青色任务光圈，按住 E，符文题按 1～3。多个光圈重叠时优先做圈内已追踪的任务，松开 E 再按可切换。靠近被封印的队友时，重新按住 E 优先救援。施法会中断交互。</p>
  <p><b>解封</b>　首封 60 秒、二封 120 秒，到时自动重生。进入撤离也会解封。按 G 求救，队友救援和自救共用进度。按住 E 的最后一名队友松手时，协救部分保留七成。</p>
  <p><b>自救</b>　看墨环，每拍按一次 1、2 或 3，首封答对 12 次、二封 20 次即可独自脱困。每拍 1.5 秒，只剩一名逃跑者时每拍 1 秒。漏按只损失这一拍。按错会让封印和下一题都延后 2 秒，每次封印最多加 6 秒。自动解封更快或一样快时免加时。</p>
- <p>小地图始终显示对手角色的位置，当前半径内为红点，超出后在边缘用红箭头指方向，AI 对手同样显示。对手的纸替本体和藏器伪装不显示。M 图与场景仍按视野显示：追方能发现 ${HUNTER_RADAR} 米内的目标，逃方为 40 米，观察时 64 米，纸替为 24 米。墙体和楼层会挡住视线。实心红点表示当前发现，丢失目标后，空心环在原地停留 2 秒。双方场景视野为 40 米，观察时 64 米，纸替为 24 米。</p>
+ <p>小地图通常显示对手角色的位置，当前半径内为红点，超出后在边缘用红箭头指方向，AI 对手同样显示。纸替本体、藏器伪装和隐墨中的对手不显示。M 图受视野限制，追方能发现 ${HUNTER_RADAR} 米内的目标，逃方为 40 米，观察时 64 米，纸替为 24 米。墙体和楼层会挡住视线。实心红点表示当前发现，丢失目标后，空心环在原地停留 2 秒。双方场景视野为 40 米，观察时 64 米，纸替为 24 米。</p>
  <p>抓捕者自动抓取球内最近一人，地面半径 ${GROUND_RADIUS} 米，腾空后 ${AIR_RADIUS} 米。成功后冷却 5 秒。三次被捕即淘汰。</p>
- <p>碰到己方道具自动使用，碰到敌方道具自动摧毁。地图上「毁」代表敌方道具。正式对局的照影符只提示 35 米内的可疑区域，持续 2 秒。</p><p>M 开关世界图，N 切换小地图和司南。小地图平时显示半径 200 米，近身追逃时缩到 90 米，按住 ${esc((conf.bindings.y||"y").toUpperCase())} 查看 400 米，松开恢复，G 标记，T 技能说明，Esc 菜单。抓捕者在 30 米内追逐无遮挡、无保护的目标时，移速乘 ${PURSUIT_RATE}。化影与弹射抓捕半径 3 米，风冲 4 米，御水深潜 5 米。最终阶段到门墙正面任一印台站满 3 秒，提前离开或换印保留 70% 进度。金光接引后可离开，躲过追捕 2 秒即可撤离。</p>
+ <p>长廊、桥头、民居和楼阁里都有符。小地图 100 米内亮点，40 米内显示符字。绿边可收，红边「毁」碰触摧毁，金边双方可用。每种被动符各存一张，重复不捡。撤离阶段重新收集。</p>
+ <p>轻身符和疾猎符在 35 米内遇敌自动加速 5 秒，分别加 ${hastePercent(false)} 和 ${hastePercent(true)}。护身符挡一次抓捕并保护 2 秒。回元符让下次抓捕免冷却，遇到护身符则两符抵消，照常抓获并冷却 5 秒。</p>
+ <p>隐墨符拾取即隐去全队在敌方地图上的标记 15 秒，近处仍能看见角色。封灵符拾取即定住敌方全员 ${BIND_SECONDS} 秒。赛前练习保留照影符。</p><p>M 开关世界图，N 切换小地图和司南。小地图平时显示半径 200 米，近身追逃时缩到 90 米，按住 ${esc((conf.bindings.y||"y").toUpperCase())} 查看 400 米，松开恢复，G 标记，T 技能说明，Esc 菜单。抓捕者在 ${PURSUIT_RANGE} 米内追逐无遮挡、无保护的目标时，移速乘 ${PURSUIT_RATE}。化影与弹射抓捕半径 3 米，风冲 4 米，御水深潜 5 米。最终阶段到门墙正面任一印台站满 3 秒，提前离开或换印保留 70% 进度。金光接引后可离开，躲过追捕 2 秒即可撤离。</p>
  ${gifts.map((x,i)=>'<p><b>'+x+'</b>　'+(formal?'逃 · '+talentGuide(i,false,conf.bindings)+'<br>抓 · '+talentGuide(i,true,conf.bindings):giftGuide[x])+'</p>').join('')}${btn('back','返回')}`)}
  function close(){dialog=bind='';if(!s)home();else{show('');last='';refresh()}}
  function menu(){
@@ -596,12 +599,17 @@ export function launch(scene){
    const event=s.events.find(e=>s.t<e.t&&e.t-s.t<=5)
    const warning=run?([120,60].find(v=>s.left>v&&s.left-v<=5)):null
    const pauseHint=q.frozen?'定身 '+q.frozen.toFixed(1)+' 秒':s.noticeTime?s.notice:prep&&s.practiceHit&&s.t-s.practiceHit.t<1.8?s.practiceHit.who+' 抓到 '+s.practiceHit.target:q.reveal?'已被照影 '+Math.ceil(q.reveal)+' 秒':q.alert?'你已被标记':warning?'传送阵即将关闭':s.locked?s.locked+'胜局已定':s.effect||(event&&s.phase==='常规'?event.title+' 即将发生':'')
+   const status=charmStatus(q)
+   const effects=[+q.h,+!q.h].flatMap(i=>{
+    const side=i===+q.h?'我方':'敌方'
+    return [s.mist?.[i]?side+'隐墨 '+Math.ceil(s.mist[i])+'s':'',s.bind?.[i]&&i!==+q.h?side+'定身 '+Math.ceil(s.bind[i])+'s':'']
+   }).filter(Boolean).join('　')
    const remaining=t=>(Math.ceil((t-q.exit)*10-1e-8)/10).toFixed(1)
    const exitHint=!(run||prep)||q.h?'':guided(q)?'金光接引 · 可离开　'+remaining(EXIT_SECONDS)+' 秒':q.exitDoor?'开启灵门　'+remaining(OPEN_SECONDS)+' 秒':''
    const exitInfo=q.h?'守住正面双印 · 屏风挡抓取':guided(q)?'已开门 · 自由移动躲避追捕':q.exitDoor?'离印或换边保留 70% 进度':q.exit?'已保留 '+q.exit.toFixed(1)+' 秒 · 回到任一印台继续':'到墙前任一印台站 3 秒 · 接引 2 秒'
 
    const markup=exploring(s)?tourBoard(q):`<div id="bar" class="hudbox"><meter min="0" max="${s.limit}" value="${s.red}"></meter>　${s.phase}　${clock(s.left)}　<meter min="0" max="${s.target}" value="${s.green}"></meter></div>
-    <div id="callout">${esc(pauseHint)}${q.immune?'　保护 '+Math.ceil(q.immune)+'s':''}${q.jump?'　传送 '+Math.ceil(q.jump.time):''}${exitHint?'　'+exitHint:''}</div>
+    <div id="callout">${effects?effects+'　':''}${esc(pauseHint)}${q.immune?'　保护 '+Math.ceil(q.immune)+'s':''}${q.jump?'　传送 '+Math.ceil(q.jump.time):''}${exitHint?'　'+exitHint:''}</div>
     <div id="party" class="hudbox">${team(q)} · ${gifts[q.g]}　${btn('guide','?')}${btn('menu','☰')}<br>${s.ps.filter(a=>a.h===q.h).map(a=>esc(a.name)+'　'+(a.out|| (a.seal?'解封 '+sealPercent(a)+'% · 最快 '+Math.ceil(soloTime(s,a)-1e-8)+' 秒':a.away?'离线':gifts[a.g]))).join('<br>')}<br>${btn('map','M 山海图')}${btn('nav','N')}<br><small>${fps} FPS　${migration?'恢复中 '+Math.ceil(Math.max(0,migration-performance.now())/1000)+'s':link?'联机':'本地'}</small></div>
     <div id="quests" class="hudbox">${prep?q.gateView===q.warp?(q.h?'守住手印 · 屏风挡抓取':'向前走进印台 · 站满 3 秒<br>金光接引后可离开，再等 2 秒'):'赛前练习 · 可换阵营<br>点「练开门」前往双印门<br>按 M 换地点，准备后再选角':run?'已撤离 '+escaped+' / '+s.n+' 人<br>逃跑方需 '+required+' 人撤离获胜<p>'+exitInfo+'</p>':(q.h?'情报':'任务')+'　'+btn('more',showAll?'收起':'列表')+'<br>抓 '+s.red+' / '+s.limit+'　逃 '+s.green+' / '+s.target}
     ${s.phase==='常规'?'<div class="jobIntel">'+(q.h?'全图任务':'团队共享 · '+JOB_REACH+' 米')+'　'+jobs.length+' 处</div>':''}
@@ -618,7 +626,8 @@ export function launch(scene){
     p?.out||!p?'观战 · '+esc(q.name)+' '+btn('watch','下一位'):`
     ${prep?'<div>'+gifts.map((g,i)=>btn('gift:'+i,g,i===p.g)).join('')+btn('rolePractice',team(p)+' ⇄')+btn('free','冷却 '+(p.free?'关':'开'))+btn('town','回村')+btn('gatePractice','练开门')+btn('finish',p.ready?'已准备':'练习完毕',true)+'</div>':''}
     ${focus?.code?'依次按 '+focus.code.split('').join(' · ')+'　已完成 '+Math.round(focus.code.length*focus.progress)+' / '+focus.code.length+'<br>':''}
-    ${p.pursuing?'追逐 ×'+PURSUIT_RATE+'　':''}${p.h?'自动抓捕 · '+radius(p)+' m　'+(p.cd?Math.ceil(p.cd)+'s':canCatch(p)?'就绪':'暂停'):''}
+    ${status?'<div class="charmStatus">'+status+'</div>':''}
+    ${p.pursuing?'追逐 ×'+pursuitRate(p).toFixed(p.haste?2:1)+'　':''}${p.h?'自动抓捕 · '+radius(p)+' m　'+(p.cd?Math.ceil(p.cd)+'s':canCatch(p)?'就绪':'暂停'):''}
     ${arena(s)?talentHud(s,p,conf.bindings):'Q '+gifts[q.g]+' '+b.status()+'　E 交互　G 标记　Esc 菜单'}
     ${!p.body&&gates.some(g=>dist(p,g)<6)?btn('map',p.gateCd?'传送冷却 '+Math.ceil(p.gateCd):'传送阵'):''}`}</div>`
    const t=document.createElement('template');t.innerHTML=markup

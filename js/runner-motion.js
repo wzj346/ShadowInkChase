@@ -1,5 +1,5 @@
 // Local runner pilots. Keep plans off the replicated actor, especially aim/jump.
-import {clamp,crossings,ground,nearest,nodes,obstacles,v,pushOut} from './terrain.js'
+import {clamp,crossings,rooftops,townRooms,ground,nearest,nodes,obstacles,v,pushOut} from './terrain.js'
 import {landY,limitX,limitZ,sea} from './frontier.js'
 import {speedFor,isNight} from './speed.js'
 import {blinkPoint,recover} from './space.js'
@@ -113,7 +113,10 @@ function detour(path,p,goal,guard){
 
 function waypoint(p,m,goal){
  // Delivery and multi-step jobs move in place, sometimes keeping their ID.
- if(!m.goal||dist(m.goal,goal)>.25){
+ // A moving dot on the same island must not keep sending the hunter
+ // back to the centre while they are already walking to a bridge.
+ const sameLeg=p.h&&m.arena&&m.path?.length&&m.goal&&ground(goal)?.s?.r&&ground(goal).s===ground(m.goal)?.s
+ if(!sameLeg&&(!m.goal||dist(m.goal,goal)>.25)){
   m.goal=vec(goal)
   m.path=[]
   plan(p,goal,m.path,m.guard,m.arena)
@@ -244,7 +247,58 @@ function stride(p,u,step,state){
  p.x=q.x;p.y=q.y;p.z=q.z
 }
 
-export function moveRunner(p,brain,goal,dt,{evade=false,hard=false,state}={}){
+// The island graph ends at street level. Build a tiny visibility graph
+// around the town houses, including both mouths of the open shops.
+let streets
+function streetTurn(p,target,m){
+ const town=nodes.town.p
+ if(Math.abs(p.y-town.y)>.3||Math.abs(target.y-town.y)>.3||
+    dist(p,town)>49||dist(target,town)>49||!rooftops.length)return target
+ if(streets?.length!==obstacles.length){
+  const points=[],walls=obstacles.filter(o=>o.base<=town.y&&o.top>town.y+.38&&Math.hypot(o.x-town.x,o.z-town.z)<54)
+  const free=(a,b)=>{
+   const x=b.x-a.x,z=b.z-a.z,d=x*x+z*z||1
+   for(const o of walls){
+    const t=clamp(((o.x-a.x)*x+(o.z-a.z)*z)/d,0,1)
+    if((a.x+t*x-o.x)**2+(a.z+t*z-o.z)**2<(o.r+.309)**2)return false
+   }
+   return true
+  }
+  for(const roof of rooftops){
+   if(!roof.gable||Math.hypot(roof.p.x-town.x,roof.p.z-town.z)>48)continue
+   const open=townRooms.some(([x,z])=>town.x+x===roof.p.x&&town.z+z===roof.p.z)
+   for(const side of [-1,1])for(const dx of open?[-1,0,1]:[-1,1]){
+    const point=v(roof.p.x+dx*(roof.w+.5),town.y,roof.p.z+side*(roof.d+.9))
+    if(dist(point,town)<47&&free(point,point))points.push(point)
+   }
+  }
+  const links=points.map(a=>points.filter(b=>a!==b&&free(a,b)))
+  streets={length:obstacles.length,points,links,free}
+ }
+ const {free,points,links}=streets
+ if(free(p,target)){m.turn=null;return target}
+ if(m.turn&&dist(m.turn,p)>.35&&dist(m.turnGoal,target)<3&&free(p,m.turn))return m.turn
+ const cost=points.map(a=>free(p,a)?dist(p,a):Infinity),start=points.slice()
+ const done=new Set()
+ while(true){
+  let best=Infinity,i
+  for(const [j,a] of points.entries())if(!done.has(j)&&cost[j]+dist(a,target)<best){
+   i=j;best=cost[j]+dist(a,target)
+  }
+  if(i===undefined)return target
+  if(free(points[i],target)){
+   m.turnGoal=vec(target)
+   return m.turn=start[i]
+  }
+  done.add(i)
+  for(const a of links[i]){
+   const j=points.indexOf(a),d=cost[i]+dist(points[i],a)
+   if(d<cost[j]){cost[j]=d;start[j]=start[i]}
+  }
+ }
+}
+
+export function moveRunner(p,brain,goal,dt,{evade=false,hard=false,state,direct=false}={}){
  if(!brain.motion||brain.motion.warp!==p.warp||brain.motion.g!==p.g){
   brain.motion={warp:p.warp,g:p.g,cool:0,chain:0}
  }
@@ -255,12 +309,13 @@ export function moveRunner(p,brain,goal,dt,{evade=false,hard=false,state}={}){
   m.guard=brain.avoid&&vec(brain.avoid)
   m.goal=null
  }
- if(evade||!p.fast)m.goal=null
+ if(evade||direct||!p.fast)m.goal=null
  if(!p.fast)m.burst=null
  // Do not compute a new path halfway through a committed dash. Replanning
  // from the old position could cut diagonally off the next bridge.
  const walls=state?.arena&&state.doors?.length
- let target=m.burst?goal:flying?airTarget(p,m,goal,evade):evade?escape(p,goal):waypoint(p,m,goal)
+ let target=m.burst||direct?goal:flying?airTarget(p,m,goal,evade):evade?escape(p,goal):waypoint(p,m,goal)
+ if(m.arena&&!evade)target=streetTurn(p,target,m)
  if(walls&&!m.burst)for(const door of state.doors)target=gateWaypoint(door,p,target)
  const u=vec(target).sub(p).normalize()
  p.fly=flying;p.shade=!m.arena&&p.g===3;p.fast=true
@@ -269,7 +324,7 @@ export function moveRunner(p,brain,goal,dt,{evade=false,hard=false,state}={}){
  const burst=m.burst
  p.dashing=!!burst&&p.g===0
  p.windRush=!!burst&&p.fly
- const mode={p,d:{gift:p.g===2?'御水':p.g===3?'遁影':''},swim:p.y<sea-.1,night:isNight(state?.clock),flowing:!m.arena&&p.g===2,fly:p.fly,shading:p.shade}
+ const mode={p,inkState:p,pursuing:p.pursuing,d:{gift:p.g===2?'御水':p.g===3?'遁影':''},swim:p.y<sea-.1,night:isNight(state?.clock),flowing:!m.arena&&p.g===2,fly:p.fly,shading:p.shade}
  const speed=speedFor(mode,true,sea)
  if(burst){
   u.copy(burst.direction)

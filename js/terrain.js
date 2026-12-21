@@ -73,6 +73,8 @@ export const regions=[...valleys.map(worldRegion),...frontier];
 for(const [id,x,y,z,r,name] of regions){
   deck(id,x,y,z,r,name);nodes[id].remote=true;
 }
+// These six lots have clear approaches on both sides of the street.
+export const townRooms=[[-26,-16],[-13,-16],[13,-16],[26,-16],[-13,16],[13,16]];
 export const waterfall=decks.find(d=>d.id==='falls');
 export const roads=[
   ['west','bamboo'],['bamboo','ruin'],['ruin','town'],['town','maple'],['maple','ferry'],['ferry','turn'],

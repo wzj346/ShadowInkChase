@@ -15,7 +15,7 @@ function round(n=1,hard=false){
   warp(h,nodes.town.p)
   h.skillCd=90
  }
- s.loot=[];s.refills=[]
+ s.loot=[];s.refills=[];s.mist[0]=90
  s.jobs=[job('maple',51),job('ruin',52)]
  return [s,r,...hunters]
 }
@@ -82,7 +82,9 @@ for(const hard of [false,true]){
  warp(r,site('star'))
  tick(s,dt)
  assert.equal(h.seek.x,x+25,'remember only the last observed position')
- for(let i=0;i<40;i++)tick(s,dt)
- assert.ok(!h.seek&&h.dest?.uid,'resume patrol after the two-second memory')
+ for(let i=0;i<100;i++)tick(s,dt)
+ assert.ok(h.seek)
+ for(let i=0;i<21;i++)tick(s,dt)
+ assert.ok(!h.seek&&h.dest?.uid,'resume patrol after the six-second memory')
 }
 console.log('PASS public patrol, split coverage, moving tasks, stacked routes, pursuit and sight expiry')

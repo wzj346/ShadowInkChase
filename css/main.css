@@ -1118,3 +1118,5 @@ input[type=range]::-moz-range-thumb{width:15px;height:15px;border-radius:50%;bac
 @media(prefers-reduced-motion:reduce){
  .inkFriend,.lessonSummary,#lessonToast:not(:empty){animation:none}
 }
+
+#actionsInk .charmStatus { color: #ffdf97; font-weight: 700; line-height: 1.6; text-shadow: 0 1px 3px #1b1a12; }

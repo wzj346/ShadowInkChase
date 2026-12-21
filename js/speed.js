@@ -1,7 +1,11 @@
 // Metres per second. Apply pursuit once, after selecting the movement mode.
 export const NORMAL_SPEED=16, FAST_SPEED=NORMAL_SPEED, FLIGHT_SPEED=24, SHADE_SPEED=28
-export const PURSUIT_RATE=1.3
-export const pursuitRate=b=>b.pursuing?PURSUIT_RATE:1
+export const PURSUIT_RATE=1.3, PURSUIT_RANGE=35
+export const LIGHT_BONUS=.4,HUNT_BONUS=.25
+export function pursuitRate(b){
+ const actor=b.inkState||b
+ return (b.pursuing?PURSUIT_RATE:1)+(actor.haste?(actor.h?HUNT_BONUS:LIGHT_BONUS):0)
+}
 export const isNight=clock=>clock>=700
 export const shadowSpeed=(night,surge)=>night?(surge?34:26):(surge?SHADE_SPEED:20)
 export function tierSpeed(b,fast,skill=false){

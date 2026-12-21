@@ -266,7 +266,7 @@ function exitFixture(){
 }
 {
  const {s,a,h}=fixture()
- a.x=30;tick(s,.05);assert(!h.pursuing)
+ a.x=35.01;tick(s,.05);assert(!h.pursuing)
  a.x=25;tick(s,.05);assert(h.pursuing)
  a.x=15;tick(s,.05);assert(h.pursuing&&!a.pursuing)
  a.immune=1;tick(s,.05);assert(!h.pursuing)
@@ -296,7 +296,7 @@ for(const [state,r] of [[{shade:true},3],[{dashing:true},3],[{windRush:true},4],
 for(let hunter=0;hunter<5;hunter++)for(let runner=0;runner<5;runner++){
  const {s,a,h}=fixture()
  h.g=hunter;a.g=runner;h.shade=hunter===3
- for(const [d,pursuing] of [[30,false],[20,true],[10,true],[9,true]]){
+ for(const [d,pursuing] of [[35.01,false],[35,true],[30,true],[20,true],[10,true],[9,true]]){
   a.x=d;tick(s,.025);assert.equal(h.pursuing,pursuing)
  }
  a.x=2;tick(s,.025);assert.equal(a.hits,1)

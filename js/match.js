@@ -1,7 +1,9 @@
 import {regions,crossesDeck,obstacles,v,pushOut,ground,nodes,route,nearest as nearNode} from './terrain.js'
-import {speedFor,isNight} from './speed.js'
+import {speedFor,isNight,PURSUIT_RANGE} from './speed.js'
+import {charms,owns,duplicate,scatterCharms,retireCharm,refillCharms,expireCharms,BIND_SECONDS} from './charms.js'
+export {charms} from './charms.js'
 import {stepRunners} from './runner-ai.js'
-import {patrol,walkPatrol} from './hunter-ai.js'
+import {patrol,walkPatrol,huntPlan,followHunt} from './hunter-ai.js'
 import {beginSeal,clearSeal,answerRune,advanceSeal,rescueFraction} from './rescue.js'
 import {visibleJobs,visibleDoors} from './balance-intel.js'
 import {arenaVision as arena,sees,knownEnemies,updateVision,skillView} from './vision.js'
@@ -138,6 +140,7 @@ export function spawn(s,p,again=false){
  if(!a){p.seal=.5;return false}
  if(s.arena){p.birth=pos(a);p.exitPad=null}
  warp(p,a);p.exit=0;p.exitDoor=null;p.spawned=true;p.frozen=p.reveal=0;p.immune=p.h?0:again?5:10;p.dest=null;p.seek=null;release(p)
+ if(s.bind?.[+p.h])p.frozen=s.bind[+p.h]
  return true
 }
 const jobKinds=[
@@ -244,7 +247,18 @@ function strike(s,p){
  }
  if(!q)return
  if(q.body)endTalent(s,q)
- p.cd=p.free?0:5
+ const shield=q.shield,renew=p.renew
+ p.cd=p.free||renew&&!shield?0:5
+ if(renew)p.renew=false
+ if(shield){
+  q.shield=false
+  if(!renew){
+   q.immune=q.shieldTime=2
+   announce(s,q.name+' 的护身符挡下抓捕 · 保护 2 秒')
+   return
+  }
+  announce(s,p.name+' 的回元符抵消护身符 · 正常冷却')
+ }else if(renew)announce(s,p.name+' 的回元符生效 · 抓捕已就绪')
  if(s.phase==='练习'){
   if(arena(s)){
    interrupt(s,q)
@@ -396,11 +410,6 @@ export function act(s,p,cmd,arg){
  }
 }
 
-export const charms=[
- {name:'照影符',hunterOwned:true,effect:'reveal',symbol:'眼',color:'#ffc651',hint:'抓捕者看见逃跑者 6 秒'},
- {name:'镇墨符',hunterOwned:false,effect:'freeze',symbol:'猎',color:'#57e6cd',hint:'定住抓捕方 2 秒'},
- {name:'凝霜符',hunterOwned:true,effect:'freeze',symbol:'逃',color:'#bd98ff',hint:'定住逃跑方 2 秒'}
-]
 function drop(s,site){
  const bases=shuffle(s,land.filter(a=>!s.loot.some(x=>x.site===a.id)))
  for(const a of site?[site]:bases){
@@ -410,17 +419,59 @@ function drop(s,site){
    const p=v(spec[1]+Math.cos(f)*r,a.y,spec[3]+Math.sin(f)*r)
    pushOut(p,1)
    if(!ground(p,1,.4)||dist(p,a)<5||s.ps.some(q=>!q.out&&dist(q,p)<4))continue
-   s.loot.push({...pos(p),site:a.id,uid:++s.uid,type:s.arena?0:Math.floor(random(s)*charms.length),ttl:75+random(s)*45})
+   s.loot.push({...pos(p),site:a.id,uid:++s.uid,type:s.arena?0:Math.floor(random(s)*3),ttl:75+random(s)*45})
    return
   }
  }
  s.refills.push(2)
 }
 function scatter(s){
+ if(s.arena)return scatterCharms(s,()=>random(s))
  // Stratify across the world so a single valley cannot contain every charm.
  for(const a of shuffle(s,land).slice(0,16))drop(s,a)
 }
+function announce(s,text){
+ s.notice=text;s.noticeTime=2.5
+}
+function playCharms(s,dt){
+ const rng=()=>random(s)
+ refillCharms(s,dt,rng)
+ s.noticeTime=remaining(s.noticeTime,dt)
+ for(const team of [0,1]){
+  s.bind[team]=remaining(s.bind[team],dt)
+  s.mist[team]=remaining(s.mist[team],dt)
+ }
+ for(const a of [...s.loot]){
+  const c=charms[a.type]
+  const taker=s.ps.filter(p=>active(p)&&!p.away&&!p.body&&!p.disguise&&!p.frozen&&!duplicate(p,c)&&
+   dist(p,a)<2.6&&clearLine(p,a)&&!blockedByGate(s,p,a))
+   .sort((p,q)=>dist(p,a)-dist(q,a))[0]
+  if(!taker)continue
+  const side=+taker.h
+  if(c.effect==='bind'&&s.bind[1-side])continue
+  retireCharm(s,a,rng)
+  if(!owns(taker,c)){
+   announce(s,taker.name+' 摧毁了'+c.name)
+  }else if(c.slot){
+   taker[c.slot]=true
+   announce(s,taker.name+' 拾取了'+c.name)
+  }else if(c.effect==='mist'){
+   s.mist[side]=15
+   announce(s,taker.name+' 使用隐墨符 · 全队隐去地图标记 15 秒')
+  }else{
+   s.bind[1-side]=BIND_SECONDS
+   for(const p of s.ps)if(active(p)&&p.h!==taker.h){
+    interrupt(s,p);release(p)
+    p.frozen=Math.max(BIND_SECONDS,p.frozen||0);p.aim=null;p.fast=false
+    p.warp++;p.sample=null
+   }
+   announce(s,taker.name+' 使用封灵符 · 敌方定身 '+BIND_SECONDS+' 秒')
+  }
+ }
+ expireCharms(s,dt,rng)
+}
 function updateLoot(s,dt){
+ if(s.arena&&s.lootBlocks)return playCharms(s,dt)
  s.refills=s.refills.map(t=>t-dt)
  const due=s.refills.filter(t=>t<=0).length
  s.refills=s.refills.filter(t=>t>0)
@@ -461,6 +512,8 @@ export const guardsNearestExit=(hunters,runners,hard)=>hunters===1&&(runners===3
 const localDefence=(s,p)=>p.ai&&guardsNearestExit(s.ps.length-s.n,s.n,s.hard)
 function bot(s,p,dt,guard){
  if(p.burst||p.pull||p.cast||p.disguise)return
+ const smart=arena(s)&&p.ai&&p.h&&!s.tutorial&&s.phase!=='练习'
+ let aim
  const patrolJobs=s.arena&&p.ai&&p.h&&s.phase==='常规'
  const nearest=(arena(s)?knownEnemies(s,p):enemies(s,p)).sort((a,b)=>dist(a,p)-dist(b,p))
  if(!p.h){
@@ -468,18 +521,17 @@ function bot(s,p,dt,guard){
   if(a&&dist(a,p)<35)p.dest={x:p.x*2-a.x,y:p.y,z:p.z*2-a.z}
  }else{
   const target=nearest.filter(a=>!a.immune&&(arena(s)||a.reveal||dist(a,p)<(s.hard?135:85)&&clearLine(p,a))).sort((a,b)=>s.hard?b.hits-a.hits:0)[0]
-  if(target){
-   // On normal, react to the sighting immediately but give the runner a
-   // moment to sidestep before casting a combat skill.
-   if(patrolJobs&&!p.seek&&!s.hard)p.think=.65
-   // A sighting shared by a teammate contains a point, never a heading.
-   const lead=p.temper==='拦截'&&target.fast&&target.dir?2:0
-   p.seek={...pos(target),life:arena(s)?2:s.hard?15:5}
-   if(lead){p.seek.x+=lead*target.dir.x;p.seek.z+=lead*target.dir.z}
-   p.dir=pos(v().subVectors(target,p).normalize())
+  if(smart)aim=huntPlan(s,p,target,dt)
+  else{
+   if(target){
+    const lead=p.temper==='拦截'&&target.fast&&target.dir?2:0
+    p.seek={...pos(target),life:arena(s)?2:s.hard?15:5}
+    if(lead){p.seek.x+=lead*target.dir.x;p.seek.z+=lead*target.dir.z}
+    p.dir=pos(v().subVectors(target,p).normalize())
+   }
+   if(p.seek&&(p.seek.life-=dt)<=0)p.seek=null
   }
-  if(p.seek&&(p.seek.life-=dt)<=0)p.seek=null
-  if(arena(s)&&!target&&!p.seek){
+  if(arena(s)&&!target&&!p.seek&&!aim){
    const signal=skillView(s,p).effects.find(e=>['铃响','听岚','照影','门铃'].includes(e.kind)&&e.id!==(p.signal||0))
    if(signal){
     p.signal=signal.id
@@ -492,12 +544,14 @@ function bot(s,p,dt,guard){
    // Replan only once the signal is public. A live chase still takes priority.
    p.dest=null;p.path=null;p.seenDoors=true
   }
-  if(patrolJobs)patrol(s,p)
+  if(smart&&aim){
+   p.dest=target?null:pos(aim);p.until=s.t
+  }else if(patrolJobs)patrol(s,p)
   else if(!p.dest||dist(p,p.dest)<5||p.until<s.t){
    const goals=doors||visibleJobs(s,p)
    const post=s.hard&&p.temper==='伏击'&&s.ps.find(x=>x.seal&&(!arena(s)||sees(s,p,x)))
    const mark=s.marks.find(m=>m.h)
-   const power=s.loot.find(x=>charms[x.type].hunterOwned===p.h&&dist(p,x)<45)
+   const power=!smart&&s.loot.find(x=>charms[x.type].hunterOwned===p.h&&dist(p,x)<45)
    const gate=defend?doors.reduce((a,b)=>dist(a,p)<dist(b,p)?a:b):null
    const a=post||mark||power||gate||pick(s,goals)||pick(s,zone(s))
    p.dest=a.pads?pos(nearestPad(a,p)):{...pos(a),x:a.x+random(s)*14-7};p.until=s.t+32
@@ -507,6 +561,7 @@ function bot(s,p,dt,guard){
    if(p.cast||p.burst)return
   }
  }
+ if(smart&&(aim||p.seek))return followHunt(s,p,aim||p.seek,dt,!!aim&&sees(s,p,aim))
  if(patrolJobs&&!p.seek&&p.dest)return walkPatrol(s,p,dt)
  p.fly=!arena(s)&&p.g===1;p.shade=!arena(s)&&p.g===3&&!!p.seek
  p.fast=!!p.seek||!!(p.ai&&p.dest&&dist(p,p.dest)>50)||(!p.h&&!!nearest.length&&dist(nearest[0],p)<35)
@@ -525,7 +580,7 @@ function bot(s,p,dt,guard){
  if(arena(s))for(const door of visibleDoors(s,p))a=gateWaypoint(door,p,a)
  const u=v().subVectors(a,p),d=u.length()
  if(d<1)return
- const mode={p,d:{gift:gifts[p.g]},swim:p.y<sea-.1,shading:p.shade,fly:p.fly,pursuing:p.pursuing,night:isNight(s.clock)}
+ const mode={p,inkState:p,d:{gift:gifts[p.g]},swim:p.y<sea-.1,shading:p.shade,fly:p.fly,pursuing:p.pursuing,night:isNight(s.clock)}
  const b=v().copy(p).addScaledVector(u.normalize(),Math.min(d,dt*(p.veil?6:speedFor(mode,p.fast,sea))))
  if(arena(s)&&!p.seek)p.dir=pos(u)
  const floor=ground(b,1,1.2)
@@ -539,7 +594,7 @@ export const OPEN_SECONDS=3,GUIDE_SECONDS=2
 export const EXIT_SECONDS=OPEN_SECONDS+GUIDE_SECONDS
 export const guided=p=>p.exit>=OPEN_SECONDS
 function advanceExit(s,p,dt){
- if(!active(p))return
+ if(!active(p)||p.frozen&&guided(p))return
  if(s.phase==='练习'){
   if(p.practiceDone){
    if(s.doors.some(d=>d.pads.some(a=>Math.hypot(p.x-a.x,p.z-a.z)<=PAD_RADIUS+1e-8)))return
@@ -555,7 +610,7 @@ function advanceExit(s,p,dt){
   if(s.arena)p.exitPad=index??null
   if(!door)return
   if(s.arena){
-   p.immune=0
+   p.immune=p.shieldTime||0
    if(p.frozen||p.pull)return
    if(p.exit<.5&&p.exit+dt>=.5-1e-8&&!(door.ring>s.t)){
     door.ring=s.t+3;effect(s,'门铃',door,door,1.5,true)
@@ -576,7 +631,7 @@ function advanceExit(s,p,dt){
 export function final(s){
  s.lead=s.red>=s.limit&&s.green>=s.target?'持平':s.red*s.target>s.green*s.limit?'抓捕方':s.red*s.target<s.green*s.limit?'逃跑方':'持平'
  phase(s,'撤离',180)
- s.jobs=[];s.effect=null;s.events=[];s.refills=[];s.loot=[];scatter(s)
+ s.jobs=[];s.effect=null;s.events=[];s.refills=[];s.loot=[];if(!s.arena)scatter(s)
  if(s.arena){
   for(const p of s.ps)interrupt(s,p)
   s.sounds=[];s.effects=[];s.paths=[]
@@ -588,6 +643,10 @@ export function final(s){
  }else s.doors=pick(s,s.lead==='抓捕方'?exitPairs:exitTriples).slice()
  s.kept=shuffle(s,gates).sort((a,b)=>Number(s.doors.some(d=>dist(a,d)<150))-Number(s.doors.some(d=>dist(b,d)<150))).slice(0,2).map(g=>g.id)
  for(const p of s.ps){if(p.seal)spawn(s,p,true);release(p);p.dest=p.seek=null;p.exit=0;p.exitDoor=null}
+ if(s.arena){
+  for(const p of s.ps)if(s.bind?.[+p.h])p.frozen=0
+  scatter(s)
+ }
  s.radius=s.n<=2?4:s.n<=4?6:s.n<=6?8:10
  updateVision(s)
 }
@@ -625,7 +684,7 @@ export function tick(s,dt,guard=localDefence){
  s.marks=s.marks.filter(m=>(m.life-=dt)>0)
  for(const p of s.ps){
   // Expire all protection before any player chooses a pursuit target.
-  for(const k of ['frozen','reveal','alert','cd','immune','lock','gateCd','power','markCd']){
+  for(const k of ['shieldTime','haste','frozen','reveal','alert','cd','immune','lock','gateCd','power','markCd']){
    if(p[k])p[k]=remaining(p[k],dt)
   }
  }
@@ -670,10 +729,15 @@ export function tick(s,dt,guard=localDefence){
  for(const p of s.ps){
   p.pursuing=false
   if(!active(p)||p.frozen)continue
+  if(p.light&&!p.haste&&!p.body&&!p.disguise&&s.ps.some(q=>q.h&&active(q)&&!q.away&&
+    dist(p,q)<=PURSUIT_RANGE&&sees(s,p,q)&&clearLine(p,q))){
+   p.light=false;p.haste=5
+  }
   if(p.h&&(s.phase!=='练习'||arena(s))){
-   const near=(arena(s)?knownEnemies(s,p).filter(q=>sees(s,p,q)):enemies(s,p)).filter(q=>!q.immune&&dist(q,p)<30&&clearLine(p,q)).sort((a,b)=>dist(a,p)-dist(b,p))[0]
+   const near=(arena(s)?knownEnemies(s,p).filter(q=>sees(s,p,q)):enemies(s,p)).filter(q=>!q.immune&&dist(q,p)<=PURSUIT_RANGE&&clearLine(p,q)).sort((a,b)=>dist(a,p)-dist(b,p))[0]
    if(near){
     p.pursuing=true
+    if(p.hunt&&!p.haste){p.hunt=false;p.haste=5}
     if(s.phase!=='练习'&&!near.body){p.chase+=dt;const owner=s.ps.find(q=>q===near||q.body&&'body/'+q.id===near.id);if(owner)owner.chase+=dt}
    }
   }
@@ -698,7 +762,7 @@ export function tick(s,dt,guard=localDefence){
   for(const j of [...s.jobs]){
    j.need=Math.min(j.need,runners.length)
    const group=j.code
-    ?runners.filter(p=>j.people?.includes(p.id)&&active(p)&&(j.progress>=.99999||interactionTarget(s,p)===j))
+    ?runners.filter(p=>j.people?.includes(p.id)&&active(p)&&!p.frozen&&(j.progress>=.99999||interactionTarget(s,p)===j))
     :runners.filter(p=>active(p)&&holding.get(p)===j&&dist(p,j)<5&&facing(p,j))
    j.people=group.map(p=>p.id)
    if(group.length)j.idle=0;else j.idle+=dt

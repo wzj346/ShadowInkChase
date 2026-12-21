@@ -141,7 +141,7 @@ export function scrollArt(params=new URLSearchParams(globalThis.location?.search
    face([x+dx,y,z+dz],[x+dx+.07,y,z+dz+.04],[x+1.85*dx,y+.24+.13*sin(i*5),z+1.94*dz],null,0x425b46,0x98a66b)
   }
  }
- function house(x,y,z,s){
+ function house(x,y,z,s,open){
   const shop=Math.abs(Math.floor(x*.077+z*.12))%3
   const cloth=[0x52767a,0x965344,0x515d74][shop]
   for(const d of [-1,1]){
@@ -149,9 +149,11 @@ export function scrollArt(params=new URLSearchParams(globalThis.location?.search
    const pt=(u,h,q)=>[x+u*s,y+h*s,z+q*d*s]
    const panel=(u,h,w,l,q,c,edge=c)=>face(pt(u-w/2,h,q),pt(u+w/2,h,q),pt(u+w/2,h+l,q),pt(u-w/2,h+l,q),c,edge)
    const beam=(u,h,w,l,c)=>panel(u,h,w,l,1.76,c)
-   panel(0,0,4,.31,1.614,slate,0x748589)
-   for(let i=-4;i<=4;i++)panel(.44*i,.008,.012,.29,1.619,ink)
-   panel(0,.31,4,.065,1.63,0x424e52)
+   if(!open){
+    panel(0,0,4,.31,1.614,slate,0x748589)
+    for(let i=-4;i<=4;i++)panel(.44*i,.008,.012,.29,1.619,ink)
+    panel(0,.31,4,.065,1.63,0x424e52)
+   }
    panel(0,2.41,4,.4,1.614,0xe8d6b7,0x978671)
    for(const side of [-1,1]){
     const u=1.22*side
@@ -200,14 +202,16 @@ export function scrollArt(params=new URLSearchParams(globalThis.location?.search
     face(pt(1.79*side,2.26,1.78),pt(2.02*side,2.58,1.78),pt(1.47*side,2.58,1.78),null,wood)
     face(pt(1.8*side,2.38,1.79),pt(1.93*side,2.54,1.79),pt(1.6*side,2.54,1.79),null,gold)
    }
-   panel(0,.04,1.11,2.08,1.74,0x553a37,0x674337)
-   beam(0,.08,.032,1.96,ink)
-   for(const side of [-1,1]){
-    panel(.29*side,.24,.39,.62,1.75,wood)
-    panel(.29*side,1.16,.39,.71,1.75,0x977352)
-    for(let j=-1;j<=1;j++)beam(.29*side+j*.105,1.15,.034,.75,wood)
-    beam(.29*side,1.72,.4,.029,wood)
-    beam(.085*side,.95,.053,.074,gold)
+   if(!open){
+    panel(0,.04,1.11,2.08,1.74,0x553a37,0x674337)
+    beam(0,.08,.032,1.96,ink)
+    for(const side of [-1,1]){
+     panel(.29*side,.24,.39,.62,1.75,wood)
+     panel(.29*side,1.16,.39,.71,1.75,0x977352)
+     for(let j=-1;j<=1;j++)beam(.29*side+j*.105,1.15,.034,.75,wood)
+     beam(.29*side,1.72,.4,.029,wood)
+     beam(.085*side,.95,.053,.074,gold)
+    }
    }
    beam(0,2.065,1.33,.075,ink)
    beam(0,2.46,4.13,.147,wood)

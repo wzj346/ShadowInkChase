@@ -1,3 +1,4 @@
+import {nearbyLoot} from './charms.js'
 import {visibleJobs,visibleDoors,searchBearing} from './balance-intel.js'
 import {limitX,limitZ} from './frontier.js'
 import {canCatch,guided} from './match.js'
@@ -51,7 +52,7 @@ export function projectState(s,id){
  if(s.phase==='探索')return s
  const viewer=s.ps.find(q=>q.id===id)
  if(!viewer)return null
- const {zone,refills,bots,visionMemory,sounds,...world}=s
+ const {zone,refills,lootBlocks,bots,visionMemory,sounds,...world}=s
  const limited=arenaVision(s)
  world.marks=s.marks.filter(m=>m.h===viewer.h)
  world.jobs=visibleJobs(s,viewer).map(j=>{
@@ -65,6 +66,7 @@ export function projectState(s,id){
  world.doors=visibleDoors(s,viewer)
  world.events=s.events.filter(e=>e.t-s.t<=5)
  if(limited){
+  world.loot=nearbyLoot(s,viewer)
   world.doors=world.doors.map(({ring,...door})=>door)
   world.vision=visionPacket(s,viewer,canCatch)
   world.vision.search=searchBearing(s,viewer)

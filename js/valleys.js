@@ -1,6 +1,6 @@
 import {outer} from './frontier.js';
 import {facade,trunk} from './shadow.js';
-import {v,registerRoof,regions,nodes,bridges,docks,obstacle} from './terrain.js';
+import {v,registerRoof,regions,townRooms,nodes,bridges,docks,obstacle} from './terrain.js';
 
 // Keep the main line of travel clear, including approaches to each bridge.
 export function buildValleys(api){
@@ -8,11 +8,27 @@ export function buildValleys(api){
   const tau=Math.PI*2;
   const moss=[0x647b5a,0x416c5c,0x85a464],red=[0xaf4828,0xe98133,0x9c251e,0xea521b];
   const cliff=[0x41585c,0x5f7472,0x38474e,0x81948a],ice=[0xdae4e3,0xb8cfd0,0xf9f9ed];
-  function house(x,y,z,s){
-    art?.house(x,y,z,s);
+  function house(x,y,z,s,open){
+    art?.house(x,y,z,s,open);
     registerRoof(x,y+2.78*s,z,2.44*s,2.03*s,1.38*s,true);
-    facade(x,z,2.05*s,1.67*s,y,y+2.9*s);
-    block(x,y+1.45*s,z,4*s,2.9*s,3.2*s,0xf7ead1);
+    if(open){
+      // Two opposing doorways. Keep the centre walkable and climb only the walls.
+      for(const side of [-1,1]){
+        const X=x+side*2*s,Z=z+side*1.55*s;
+        facade(X,z,.12*s,1.67*s,y,y+2.9*s);
+        block(x,y+2.48*s,Z,4*s,.84*s,.13*s,0xf7ead1);
+        for(let i=-5;i<=5;i++)obstacle(X,z+i*.31*s,.18*s,y,y+2.9*s);
+        for(const dir of [-1,1]){
+          block(x+dir*1.3*s,y+1.05*s,Z,1.4*s,2.1*s,.13*s,0xf7ead1);
+          facade(x+dir*1.3*s,Z,.7*s,.1*s,y,y+2.9*s);
+          for(let i=0;i<4;i++)obstacle(x+dir*(.78+.35*i)*s,Z,.19*s,y,y+2.9*s);
+        }
+      }
+      block(x,y+.018,z,3.9*s,.036,3*s,0xa07252);
+    }else{
+      facade(x,z,2.05*s,1.67*s,y,y+2.9*s);
+      block(x,y+1.45*s,z,4*s,2.9*s,3.2*s,0xf7ead1);
+    }
     for(const side of [-1,1]){
       block(x+1.82*s*side,y+1.45*s,z+1.62*s,.18*s,2.9*s,.15*s,0x823b2a);
       block(x+1.22*s*side,y+1.55*s,z+1.62*s,.77*s,.98*s,.13*s,0xf1a448);
@@ -22,9 +38,9 @@ export function buildValleys(api){
       for(let k=-8;k<=8;k++)pole(at(k/8,0),at(k/8,side),.045*s,0x556160);
       block(x+2.05*side*s,y+2.2*s,z,.25*s,3.18*s,3.4*s,0xf6ebd4);
       block(x+2.05*side*s,y+3.98*s,z,.4*s,.23*s,3.67*s,0x2a4046);
-      obstacle(x+side*s,z,s,y,y+3*s);
+      if(!open)obstacle(x+side*s,z,s,y,y+3*s);
     }
-    block(x,y+s,z+1.66*s,1.15*s,2.09*s,.13*s,0x593932);
+    if(!open)block(x,y+s,z+1.66*s,1.15*s,2.09*s,.13*s,0x593932);
     lantern(x+.84*s,y+2.58*s,z+1.93*s,s*.84);
   }
   for(const [id,x,y,z,r,name] of regions){
@@ -92,7 +108,7 @@ export function buildValleys(api){
       for(const side of [-1,1])for(const row of [16,35])for(let i=-3;i<=3;i++){
         const dx=i*13;
         if(Math.hypot(dx,row)>r-8||!clear(dx,row*side,6))continue;
-        house(x+dx,y,z+side*row,2+rand()*.42);chunk('水巷民居');
+        house(x+dx,y,z+side*row,2+rand()*.42,townRooms.some(([a,b])=>a===dx&&b===row*side));chunk('水巷民居');
       }
       art?.street(x,y,z);
       for(let i=-20;i<=20;i++){

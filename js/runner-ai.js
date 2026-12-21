@@ -1,3 +1,4 @@
+import {charmDetour} from './charms.js'
 // Decisions live outside of players and snapshots. Only the offline hunter
 // mode calls this module. All interactions go through the normal match rules.
 import {moveRunner,routeDistance} from './runner-motion.js'
@@ -254,6 +255,7 @@ function accelerate(s,p,b,{act,dist,clearLine,guided}){
  if(safe([16.8,24,10.56,25.5,15][p.g])){act(s,p,'dash');b.accel=s.t+1.3}
 }
 
+const jobsInProgress=(s,p)=>s.jobs.some(j=>j.owner===p.id||j.people?.includes(p.id))
 function drive(s,p,b,dt,rules){
  const {act,interactionTarget,dist,guided}=rules
  const done=guided(p),goal=b.goal
@@ -262,6 +264,10 @@ function drive(s,p,b,dt,rules){
  if(evade){
   moveRunner(p,b,evade,dt,{hard:s.hard,evade:true,state:s})
   return
+ }
+ if(!done&&!goal?.seal&&s.phase==='常规'&&!jobsInProgress(s,p)&&(!b.threat||dist(p,b.threat)>40)){
+  const loot=charmDetour(s,p,goal)
+  if(loot){moveRunner(p,b,loot,dt,{state:s});return}
  }
  if(!goal||done){stop(p,b);return}
  const door=s.phase==='撤离'

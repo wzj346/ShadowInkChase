@@ -269,7 +269,7 @@ for(let g=0;g<5;g++){
  assert.equal(s.phase,'常规')
  assert.equal(b.skillCd,25)
  assert(!a.skillCd&&!a.free&&a.immune===10&&!s.doors.length)
- assert.equal(s.loot.length+s.refills.length,16)
+ assert.equal(s.loot.length+s.refills.length,28)
  const serial=a.warp
  travel(s,a);act(s,a,'free');toggle(s,a);pick(s,a,1)
  assert(!a.free&&!a.h&&a.g===3&&a.warp===serial)
