@@ -3,7 +3,7 @@ import {speedFor,isNight,PURSUIT_RANGE} from './speed.js'
 import {charms,owns,duplicate,scatterCharms,retireCharm,refillCharms,expireCharms,BIND_SECONDS} from './charms.js'
 export {charms} from './charms.js'
 import {stepRunners} from './runner-ai.js'
-import {patrol,walkPatrol,huntPlan,followHunt} from './hunter-ai.js'
+import {patrol,walkPatrol,huntTarget,huntPlan,followHunt,assignHunters} from './hunter-ai.js'
 import {beginSeal,clearSeal,answerRune,advanceSeal,rescueFraction} from './rescue.js'
 import {visibleJobs,visibleDoors} from './balance-intel.js'
 import {arenaVision as arena,sees,knownEnemies,updateVision,skillView} from './vision.js'
@@ -110,7 +110,12 @@ function resolveConflicts(s){
  return conflict
 }
 function assign(s){
- for(const h of [true,false]){
+ for(const h of [false,true]){
+  // The runner draft is final before the automatic hunters are assigned.
+  if(h&&s.arena&&s.ps.some(p=>p.ai&&p.h)){
+   assignHunters(s,()=>random(s))
+   continue
+  }
   const team=shuffle(s,s.ps.filter(p=>p.h===h)).sort((a,b)=>Number(!!a.ai)-Number(!!b.ai)),used=new Set(team.filter(p=>!p.ai).map(p=>p.g))
   const passed=new Set()
   for(const p of team){
@@ -235,6 +240,12 @@ function contact(s,p,q,r){
  const h=v().lerpVectors(a,p,t),u=v().lerpVectors(b,q,t)
  return dist(h,u)<=Math.min(r,a.radius)&&clearLine(h,u)&&!blockedByGate(s,h,u)
 }
+// The roster is fixed during play. Mirror each charge on the existing
+// teammate fields so HUD, AI and standby agree. Clear all copies before
+// evaluating the next actor, including simultaneous contacts in one tick.
+function setTeamCharm(s,p,slot,value){
+ for(const q of s.ps)if(q.h===p.h)q[slot]=value
+}
 function strike(s,p){
  if(!canCatch(p))return
  const r=radius(p)
@@ -249,9 +260,9 @@ function strike(s,p){
  if(q.body)endTalent(s,q)
  const shield=q.shield,renew=p.renew
  p.cd=p.free||renew&&!shield?0:5
- if(renew)p.renew=false
+ if(renew)setTeamCharm(s,p,'renew',false)
  if(shield){
-  q.shield=false
+  setTeamCharm(s,q,'shield',false)
   if(!renew){
    q.immune=q.shieldTime=2
    announce(s,q.name+' 的护身符挡下抓捕 · 保护 2 秒')
@@ -453,8 +464,8 @@ function playCharms(s,dt){
   if(!owns(taker,c)){
    announce(s,taker.name+' 摧毁了'+c.name)
   }else if(c.slot){
-   taker[c.slot]=true
-   announce(s,taker.name+' 拾取了'+c.name)
+   setTeamCharm(s,taker,c.slot,true)
+   announce(s,taker.name+' 为全队拾取了'+c.name+' · 共用一次')
   }else if(c.effect==='mist'){
    s.mist[side]=15
    announce(s,taker.name+' 使用隐墨符 · 全队隐去地图标记 15 秒')
@@ -520,7 +531,8 @@ function bot(s,p,dt,guard){
   const a=nearest[0]
   if(a&&dist(a,p)<35)p.dest={x:p.x*2-a.x,y:p.y,z:p.z*2-a.z}
  }else{
-  const target=nearest.filter(a=>!a.immune&&(arena(s)||a.reveal||dist(a,p)<(s.hard?135:85)&&clearLine(p,a))).sort((a,b)=>s.hard?b.hits-a.hits:0)[0]
+  const candidates=nearest.filter(a=>!a.immune&&(arena(s)||a.reveal||dist(a,p)<(s.hard?135:85)&&clearLine(p,a)))
+  const target=smart?huntTarget(s,p,candidates):candidates.sort((a,b)=>s.hard?b.hits-a.hits:0)[0]
   if(smart)aim=huntPlan(s,p,target,dt)
   else{
    if(target){
@@ -557,7 +569,7 @@ function bot(s,p,dt,guard){
    p.dest=a.pads?pos(nearestPad(a,p)):{...pos(a),x:a.x+random(s)*14-7};p.until=s.t+32
   }
   if(arena(s)&&!(p.think=remaining(p.think||0,dt))){
-   p.think=.4;hunterChoice(s,p,target)
+   p.think=smart&&s.hard?.18:.4;hunterChoice(s,p,target,smart&&aim)
    if(p.cast||p.burst)return
   }
  }
@@ -731,13 +743,13 @@ export function tick(s,dt,guard=localDefence){
   if(!active(p)||p.frozen)continue
   if(p.light&&!p.haste&&!p.body&&!p.disguise&&s.ps.some(q=>q.h&&active(q)&&!q.away&&
     dist(p,q)<=PURSUIT_RANGE&&sees(s,p,q)&&clearLine(p,q))){
-   p.light=false;p.haste=5
+   setTeamCharm(s,p,'light',false);p.haste=5
   }
   if(p.h&&(s.phase!=='练习'||arena(s))){
    const near=(arena(s)?knownEnemies(s,p).filter(q=>sees(s,p,q)):enemies(s,p)).filter(q=>!q.immune&&dist(q,p)<=PURSUIT_RANGE&&clearLine(p,q)).sort((a,b)=>dist(a,p)-dist(b,p))[0]
    if(near){
     p.pursuing=true
-    if(p.hunt&&!p.haste){p.hunt=false;p.haste=5}
+    if(p.hunt&&!p.haste){setTeamCharm(s,p,'hunt',false);p.haste=5}
     if(s.phase!=='练习'&&!near.body){p.chase+=dt;const owner=s.ps.find(q=>q===near||q.body&&'body/'+q.id===near.id);if(owner)owner.chase+=dt}
    }
   }

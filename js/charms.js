@@ -32,7 +32,8 @@ export function nearbyLoot(s,p){
  return list
 }
 export function charmStatus(p){
- const lines=charms.filter(c=>c.slot&&p[c.slot]).map(c=>c.name+'待触发')
+ const held=charms.filter(c=>c.slot&&p[c.slot]).map(c=>c.name)
+ const lines=held.length?['全队共享 · '+held.join('、')+'待触发']:[]
  if(p.haste)lines.push((p.h?'疾猎 +':'轻身 +')+hastePercent(p.h)+' · '+Math.ceil(p.haste)+'s')
  return lines.join('　')
 }
@@ -44,8 +45,12 @@ function site(kind,id,a,dx=0,dz=0){
  sites.push({kind,site:id,x:a.x+dx,y:a.y,z:a.z+dz})
 }
 for(const b of bridges){
- if(b.len<28||Math.min(b.a.y,b.b.y)<sea)continue
- for(const t of [.3,.4,.5,.6,.7])site('road',b.id,b.a.clone().lerp(b.b,t))
+ if(b.len<28)continue
+ for(const t of [.3,.4,.5,.6,.7]){
+  const a=b.a.clone().lerp(b.b,t)
+  if(a.y<sea-3)site('dive',b.id,a)
+  else if(Math.min(b.a.y,b.b.y)>=sea)site('road',b.id,a)
+ }
 }
 for(const [x,z] of townRooms)site('room','town/'+x+'/'+z,nodes.town.p,x,z)
 for(const id of ['hall','tower'])site('room',id,nodes[id].p,2,1)
@@ -99,7 +104,7 @@ export function scatterCharms(s,rng){
  const shuffle=arr=>arr.map(x=>[rng(),x]).sort((a,b)=>a[0]-b[0]).map(t=>t[1])
  const speed=shuffle(Array(8).fill(3).concat(Array(8).fill(4)))
  const rare=shuffle([5,5,5,5,6,6,6,6,7,7,7,8])
- for(const [kind,count,advanced] of [['room',7,3],['secret',5,5],['fork',4,2],['road',10,1],['field',2,1]]){
+ for(const [kind,count,advanced] of [['room',7,3],['secret',5,5],['fork',4,2],['road',8,1],['dive',2,0],['field',2,1]]){
   for(let i=0;i<count;i++){
    const type=i<advanced?rare.pop():speed.pop()
    if(kind==='room'&&!i&&place(s,type,kind,rng,true))continue
@@ -136,17 +141,35 @@ export function retireCharm(s,a,rng,expired=false){
  s.refills.push({type,kind,left:20+rng()*(expired?4:20)})
 }
 
-// Do not identify a distant mystery dot or abandon a live chase for loot.
-export function charmDetour(s,p,goal){
+// Shadow scouts can investigate a map dot, but learn its type only at 40 m.
+// Remember rejected dots until they disappear to avoid bouncing at the rim.
+export function charmDetour(s,p,goal,scout){
  if(!formal(s)||p.body||p.disguise||p.use||p.exitDoor)return
  let best=Infinity,result
- for(const a of s.loot){
-  const d=distance(p,a)
-  if(d>40||d>=best||Math.abs(p.y-a.y)>6)continue
-  const c=charms[a.type]
-  if(!owns(p,c)||duplicate(p,c)||c.effect==='mist'&&s.mist?.[+p.h]||c.effect==='bind'&&s.bind?.[+!p.h])continue
-  if(goal&&d+distance(a,goal)-distance(p,goal)>(c.slot?16:24))continue
-  best=d;result=a
+ const dots=nearbyLoot(s,p)
+ if(scout){
+  scout.ignored??=new Set()
+  if(scout.detour&&s.t>=scout.detour.until){
+   scout.skip=scout.detour.uid
+   scout.detour=null
+  }
+  for(const id of scout.ignored)if(!dots.some(a=>a.uid===id))scout.ignored.delete(id)
  }
+ for(const a of dots){
+  const d=distance(p,a)
+  if(Math.abs(p.y-a.y)>6||scout?.skip===a.uid)continue
+  const c=charms[a.type]
+  if(!c&&(!scout||scout.ignored.has(a.uid)))continue
+  if(c&&(!owns(p,c)||duplicate(p,c)||c.effect==='mist'&&s.mist?.[+p.h]||c.effect==='bind'&&s.bind?.[+!p.h])){
+   scout?.ignored.add(a.uid)
+   continue
+  }
+  const extra=goal?d+distance(a,goal)-distance(p,goal):0
+  if(extra>(scout?(c?60:32):(c.slot?16:24)))continue
+  const cost=d+(scout?(c?.effect?-12:c?0:20):0)
+  if(cost<best){best=cost;result=a}
+ }
+ if(scout&&scout.detour?.uid!==result?.uid)
+  scout.detour=result?{uid:result.uid,until:s.t+6}:null
  return result
 }

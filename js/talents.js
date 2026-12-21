@@ -455,6 +455,7 @@ export function advanceTalents(s,dt){
     if(!solid(s,a)&&supported(a)&&!blockedByGate(s,p.fake,a))Object.assign(p.fake,a)
    }
   }
+  if(p.burst&&p.frozen)endBurst(p)
   if(p.burst)moveBurst(s,p,dt)
   if(p.cast)advanceCast(s,p,dt)
   if(p.cutting){
@@ -471,22 +472,25 @@ export function advanceTalents(s,dt){
   p.noTrail=!!(p.disguise||p.veil||!p.h&&s.effects.some(e=>e.kind==='水路'&&dist(p,close(p,e.from,e.to))<=1.5))
  }
 }
-export function hunterChoice(s,p,target){
+export function hunterChoice(s,p,target,aim){
  if(p.cast||p.burst||p.pull||p.frozen||p.jump)return
  const gap=target?dist(p,target):Infinity
- if(p.veil){if(gap<15)endTalent(s,p);return}
+ if(p.veil){if(target)endTalent(s,p);return}
+ // Keep swimming at full speed. Horizontal bursts miss high targets,
+ // and casting a scan or hiding mid-pursuit needlessly stops the chase.
+ if(p.g===2&&p.y<sea||target&&Math.abs(target.y-p.y)>4||p.fly)return
  if(!p.skillCd&&!(p.nextTactic>s.t)){
-  p.nextTactic=s.t+4
+  p.nextTactic=s.t+(p.g===2?.4:4)
   if(p.g===0&&gap>12)talent(s,p,'talent')
-  if(p.g===1&&!target&&s.t>5)talent(s,p,'talent')
-  if(p.g===2&&gap>7&&gap<16&&visibleAt(s,p,target))talent(s,p,'talent')
-  if(p.g===3&&!target&&p.seek)talent(s,p,'talent')
+  if(p.g===1&&!target&&!aim&&s.t>5)talent(s,p,'talent')
+  if(p.g===2&&gap>7&&gap<16&&supported(target)&&visibleAt(s,p,target))talent(s,p,'talent')
+  if(p.g===3&&!target&&p.seek&&!aim&&dist(p,p.seek)<8)talent(s,p,'talent')
   if(p.g===4&&p.dest&&gap>40){
    const i=gates.findIndex(a=>relayAllowed(s,a)&&dist(a,p.dest)+75<dist(p,p.dest))
    if(i>=0)talent(s,p,'talent',i)
   }
  }
- if(!p.cast&&target&&gap>10&&gap<36&&visibleAt(s,p,target)&&!(p.nextRush>s.t)){
+ if(!p.cast&&!p.shade&&target&&gap>10&&gap<36&&visibleAt(s,p,target)&&!(p.nextRush>s.t)){
   talent(s,p,'dash');p.nextRush=s.t+1.5
  }
 }

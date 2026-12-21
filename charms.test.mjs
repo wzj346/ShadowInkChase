@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {create,start,tick,act,dist,warp,final} from './js/match.js'
 import {nodes,ground,townRooms,pushOut,v} from './js/terrain.js'
 import {expireCharms,refillCharms,retireCharm} from './js/charms.js'
+import {sea} from './js/frontier.js'
 import {speedFor} from './js/speed.js'
 import {projectState,validSnapshot} from './js/network.js'
 import {mapEnemies,visionMap} from './js/vision.js'
@@ -34,6 +35,37 @@ const snapshot=(s,p)=>JSON.parse(JSON.stringify(projectState(s,p.id)))
  assert.equal(speedFor({inkState:r},false),22.4)
  assert.ok(Math.abs(speedFor({inkState:h,pursuing:true},false)-24.8)<1e-7)
  tick(s,5);assert(!r.haste&&!h.haste)
+}
+// The collector can be far away. The first eligible teammate spends
+// the charge once, even if both teams trigger on the very same tick.
+{
+ const {s,r,m,h}=round()
+ const partner={...h,id:'second',name:'抓二'}
+ s.ps.push(partner)
+ warp(partner,at(43))
+ drop(s,m,3);drop(s,partner,4);drop(s,m,5);drop(s,partner,6)
+ tick(s,.05)
+ assert(r.light&&m.light&&r.shield&&m.shield)
+ assert(h.hunt&&partner.hunt&&h.renew&&partner.renew)
+ const view=snapshot(s,r)
+ assert(view.ps.find(p=>p.id===r.id).shield)
+ assert.equal(view.ps.find(p=>p.id===h.id).renew,undefined)
+ drop(s,r,5);drop(s,h,6);tick(s,.05)
+ assert.equal(s.loot.length,2,'duplicates stay on the ground for all teammates')
+ s.loot=[]
+ warp(h,at(-18));warp(partner,at(-43));tick(s,.05)
+ assert.equal(s.ps.filter(p=>p.haste).length,2)
+ assert.equal(r.haste,5);assert.equal(h.haste,5)
+ assert(s.ps.every(p=>!p.hunt&&!p.light&&!p.renew&&!p.shield))
+ assert.equal(r.hits,1);assert.equal(m.hits,1)
+ assert.equal(h.cd,5);assert.equal(partner.cd,5)
+}
+{
+ const {s,r,m,h}=round()
+ drop(s,m,5);tick(s,.05)
+ warp(h,at(-19));tick(s,.05)
+ assert.equal(r.immune,2)
+ assert(!r.shield&&!m.shield&&!m.immune&&!r.hits)
 }
 for(const shield of [true,false])for(const renew of [true,false]){
  const {s,r,h}=round()
@@ -95,9 +127,10 @@ for(const [x,z] of townRooms)for(let i=-6;i<=6;i+=.25){
  const s=create([{id:'r'}],1,false,8)
  s.arena=true;start(s)
  assert.deepEqual([3,4,5,6,7,8].map(i=>s.loot.filter(a=>a.type===i).length),[8,8,4,4,3,1])
- const distribution=[['room',7],['secret',5],['fork',4],['road',10],['field',2]]
+ const distribution=[['room',7],['secret',5],['fork',4],['road',8],['dive',2],['field',2]]
  const checkBag=()=>{
   const bag=[...s.loot,...s.refills]
+  assert(s.loot.every(a=>a.kind!=='dive'||a.y<sea-3))
   assert.deepEqual([3,4,5,6,7,8].map(i=>bag.filter(a=>a.type===i).length),[8,8,4,4,3,1])
   for(const [kind,count] of distribution)assert.equal(bag.filter(a=>a.kind===kind).length,count)
  }

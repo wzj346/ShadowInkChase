@@ -115,11 +115,20 @@ function waypoint(p,m,goal){
  // Delivery and multi-step jobs move in place, sometimes keeping their ID.
  // A moving dot on the same island must not keep sending the hunter
  // back to the centre while they are already walking to a bridge.
- const sameLeg=p.h&&m.arena&&m.path?.length&&m.goal&&ground(goal)?.s?.r&&ground(goal).s===ground(m.goal)?.s
+ const pursuit=p.h&&m.arena
+ const surface=pursuit&&ground(goal)?.s
+ const sameLeg=surface&&!surface.wild&&m.path?.length&&m.goal&&surface===ground(m.goal)?.s
  if(!sameLeg&&(!m.goal||dist(m.goal,goal)>.25)){
   m.goal=vec(goal)
   m.path=[]
   plan(p,goal,m.path,m.guard,m.arena)
+  // A new route may share an exit with the old one. On a flat deck
+  // go to that lip directly instead of retracing the path to its centre.
+  if(pursuit){
+   const deck=ground(p)?.s
+   if(deck?.r&&m.path[0]===deck.p&&m.path[1]?.y===deck.p.y&&
+      dist(m.path[1],deck.p)<=deck.r+.1&&dist(p,m.path[1])<dist(deck.p,m.path[1]))m.path.shift()
+  }
   if(m.guard)m.path=detour(m.path,p,goal,m.guard)
  }
  while(m.path.length&&dist(p,m.path[0])<.01)m.path.shift()
@@ -298,15 +307,16 @@ function streetTurn(p,target,m){
  }
 }
 
-export function moveRunner(p,brain,goal,dt,{evade=false,hard=false,state,direct=false}={}){
+export function moveRunner(p,brain,goal,dt,{evade=false,hard=false,state,direct=false,flight:takeoff=false}={}){
  if(!brain.motion||brain.motion.warp!==p.warp||brain.motion.g!==p.g){
   brain.motion={warp:p.warp,g:p.g,cool:0,chain:0}
  }
  const m=brain.motion
  m.arena=!!state?.arena
  const flying=!m.arena&&flight(p)
- if(!flying&&(m.guard?(!brain.avoid||dist(m.guard,brain.avoid)>1):brain.avoid)){
-  m.guard=brain.avoid&&vec(brain.avoid)
+ const guard=brain.guard||brain.avoid
+ if(!flying&&(m.guard?(!guard||dist(m.guard,guard)>1):guard)){
+  m.guard=guard&&vec(guard)
   m.goal=null
  }
  if(evade||direct||!p.fast)m.goal=null
@@ -318,7 +328,9 @@ export function moveRunner(p,brain,goal,dt,{evade=false,hard=false,state,direct=
  if(m.arena&&!evade)target=streetTurn(p,target,m)
  if(walls&&!m.burst)for(const door of state.doors)target=gateWaypoint(door,p,target)
  const u=vec(target).sub(p).normalize()
- p.fly=flying;p.shade=!m.arena&&p.g===3;p.fast=true
+ p.fly=flying||takeoff
+ p.shade=p.g===3&&(!m.arena||p.h&&p.ai&&!p.veil&&p.y>=sea&&dist(p,goal)>8)
+ p.fast=true
  // Competitive abilities are scheduled by the authoritative match.
  if(!m.arena)ability(p,m,target,u,dt,hard,evade)
  const burst=m.burst

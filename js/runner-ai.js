@@ -3,10 +3,10 @@ import {charmDetour} from './charms.js'
 // mode calls this module. All interactions go through the normal match rules.
 import {moveRunner,routeDistance} from './runner-motion.js'
 import {helpSeconds,runeOpen} from './rescue.js'
-import {FAST_SPEED} from './speed.js'
+import {FAST_SPEED,PURSUIT_RATE} from './speed.js'
 import {PAD_RADIUS,blockedByGate} from './exit-wall.js'
 import {arenaVision,knownEnemies,sees} from './vision.js'
-import {ground,nodes} from './terrain.js'
+import {ground,nodes,crossings} from './terrain.js'
 import {visibleJobs,searchBearing,JOB_REACH} from './balance-intel.js'
 import {lotusTarget,validProp,nearbyPath,nearbyTrap} from './talents.js'
 
@@ -29,7 +29,7 @@ function perception(s,p,b,hunters,jobs,{dist,clearLine}){
  if(b.avoid?.until<s.t)b.avoid=null
  if(seen){
   // Keep only a stationary last sighting; never a reference to a hidden rival.
-  b.threat={...position(seen),until:s.t+(shared?2:s.hard?2.4:1.5)}
+  b.threat={...position(seen),until:s.t+(shared?(s.hard?3:2):s.hard?2.4:1.5)}
   if(!b.post||dist(seen,b.post)>3||s.t-b.post.last>3){
    b.post={...position(seen),since:s.t}
    if(b.avoid&&dist(b.avoid,seen)>6)b.avoid=null
@@ -40,7 +40,10 @@ function perception(s,p,b,hunters,jobs,{dist,clearLine}){
  if(!b.threat||b.threat.until<s.t){b.threat=null;return}
  const h=b.threat,d=dist(p,h)
  if(p.immune>1.3)return
- if(d<(s.hard?35:26)&&!b.avoid)b.fleeUntil=s.t+1.1
+ if(d<(s.hard?39:26)&&(!b.avoid||d<15)){
+  b.fleeUntil=s.t+(s.hard?1.8:1.1)
+  if(s.hard&&seen)b.danger={...position(h),until:s.t+6}
+ }
  // Remember a guarded site so that, after breaking contact, a runner
  // doesn't immediately make a U-turn into the same hunter.
  const goals=s.phase==='撤离'?s.doors:jobs
@@ -175,15 +178,37 @@ function planExits(s,team,brains,{guided,dist}){
  }
 }
 
+// Evaluate bridge mouths while there is still room to turn. A pursuer
+// can cut across the deck, so compare arrival times, not just headings.
+function safeExit(s,p,b,h,dist){
+ const deck=ground(p)?.s
+ if(!deck?.r||!deck.links.length)return
+ if(b.exit?.deck===deck&&b.exit.until>s.t&&dist(h,b.exit.lip)>9)return b.exit
+ let best=-Infinity,exit
+ for(const n of deck.links){
+  const [start,end]=crossings(nodes[deck.id],n)
+  if(!end)continue
+  const lip=start.p,far=end.p,len=dist(p,lip)
+  const margin=dist(h,lip)-len*PURSUIT_RATE
+  if(margin<5||dist(h,far)<dist(p,far))continue
+  const score=margin+Math.min(3,n.links.length)*3-len*.12
+  if(score>best){best=score;exit={deck,lip,far,until:s.t+.7}}
+ }
+ return b.exit=exit
+}
 function escapeTarget(s,p,b,{dist,guided}){
  const h=b.threat
  if(!h||p.immune>1.3)return
  const d=dist(p,h)
  // A stationary guard is a blocked route, not a chase. Re-plan around the
  // guard instead of oscillating at the exact edge of the detection radius.
- if(b.avoid&&!guided(p)||d>(s.hard?35:26)&&!(b.fleeUntil>s.t))return
+ if(b.avoid&&d>15&&!guided(p)||d>(s.hard?39:26)&&!(b.fleeUntil>s.t))return
  if(p.exitDoor&&!guided(p)&&b.gate?.id===p.exitDoor&&d>6+(3-p.exit)*24)return
  if(b.goal?.uid&&b.goal.people?.includes(p.id)&&d>8+24*(1-b.goal.progress)*b.goal.seconds)return
+ if(s.hard&&s.arena){
+  const way=safeExit(s,p,b,h,dist)
+  if(way)return dist(p,way.lip)<.25?way.far:way.lip
+ }
  const dx=p.x-h.x,dz=p.z-h.z,n=Math.hypot(dx,dz)
  const x=n?dx/n:1,z=n?dz/n:0
  // Mix a lateral cut with running away. Stick to one side long enough
@@ -234,7 +259,7 @@ function accelerate(s,p,b,{act,dist,clearLine,guided}){
  if(!next||Math.abs(p.dir.y)>.08)return
  const length=dist(p,next)
  function safe(n){
-  if(length<n+3||b.goal&&dist(p,b.goal)<n+3)return false
+  if(length<n+3||!b.evading&&b.goal&&dist(p,b.goal)<n+3)return false
   const ahead=t=>({x:p.x+p.dir.x*t,y:p.y,z:p.z+p.dir.z*t})
   const end=ahead(n)
   if(blockedByGate(s,p,end)||!clearLine(p,end))return false
@@ -260,6 +285,9 @@ function drive(s,p,b,dt,rules){
  const {act,interactionTarget,dist,guided}=rules
  const done=guided(p),goal=b.goal
  const evade=escapeTarget(s,p,b,rules)
+ b.evading=!!evade
+ // Keep the last dangerous crossing out of the return path after losing sight.
+ b.guard=b.avoid||(!evade&&b.danger?.until>s.t?b.danger:null)
  if(p.use&&(evade||!goal||p.useTarget!==focusKey(goal)||interactionTarget(s,p)!==goal))act(s,p,'use',false)
  if(evade){
   moveRunner(p,b,evade,dt,{hard:s.hard,evade:true,state:s})

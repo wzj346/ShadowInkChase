@@ -129,7 +129,7 @@ export function paintWorld(b,s,p,radar,dt,tracked,range){
   const d=dist(p,a)
   if(d<=40){
    const title=(neutral?'双方 · ':own?'己方 · ':'敌方 · ')+ch.name
-   const info=!own?'碰触摧毁':duplicate(p,ch)?'已持有':ch.hint
+   const info=!own?'碰触摧毁':duplicate(p,ch)?'全队已持有':ch.hint
    label({...a,y:a.y+1.1},d<15?title+' · '+info:title,neutral?'#ffe096':own?'#a6ffdf':'#ffad9f')
   }
  }

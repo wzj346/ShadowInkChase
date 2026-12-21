@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {newHunt,newPractice,act,tick,spots,dist,warp} from './js/match.js'
+import {nodes,crossings} from './js/terrain.js'
 import {visibleJobs} from './js/balance-intel.js'
 import {beginSeal} from './js/rescue.js'
 import {exitGate,gatePoint} from './js/exit-gate.js'
@@ -254,6 +255,28 @@ for(const g of [0,3]){
  assert.ok(!p.use&&!p.exitDoor)
  play(s,5)
  assert.ok(!p.body&&!p.disguise&&!p.skillCd)
+}
+// At a fork a hard runner takes an exit it can reach before the hunter.
+// Approaching a stationary guard still interrupts work at close range.
+{
+ const [s,h,p]=setup(1,true)
+ const deck=nodes.town
+ warp(p,deck.p)
+ const [lip]=crossings(deck,deck.links[0])
+ warp(h,deck.p.clone().lerp(lip.p,.6))
+ const initial=dist(p,h)
+ play(s,.5)
+ assert(dist(p,h)>initial+5)
+}
+{
+ const [s,h,p]=setup(1,true)
+ job(s,{seconds:12})
+ p.immune=2.9
+ warp(h,{...p,x:p.x+12})
+ play(s,1.5)
+ assert(p.use)
+ play(s,.5)
+ assert(!p.use&&dist(h,p)>15)
 }
 // End-to-end objective play with no interference, then a stationary guard.
 // Completing these cases must not rely on the 10/15 minute timeout.
