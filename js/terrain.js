@@ -1,7 +1,7 @@
 import {worldRegion,scale,frontier,routes,outer,heights,unit,cols,rows,landY,sea,limitX,limitZ} from './frontier.js';
 // Positions are foot coordinates. A deck and a cave may share the same x,z.
 import {Vector3} from 'three';
-import {separate,slide,intersectsBody} from './collision.js';
+import {BODY_RADIUS,separate,slide,intersectsBody} from './collision.js';
 export const v = (x=0,y=0,z=0) => new Vector3(x,y,z);
 export const clamp = (n,lo,hi) => Math.max(lo, Math.min(hi,n));
 export const decks = [], paths = [], obstacles = [], nodes = {};
@@ -181,6 +181,10 @@ export function bodyBlocked(from,to,sign=1){
 export function sweepMove(from,to,sign=1){
   const list=along(from,to);
   if(list.length){
+    // Resolve vertical hits before horizontal separation. A water jump
+    // under the gallery must stop at the beams, not eject into an alley.
+    if(sign>0&&from.y<=headSpace&&to.y>headSpace&&intersectsBody(from,to,soffit))to.y=headSpace-.001;
+    if(sign>0&&from.y>=balcony.a.y&&to.y<soffit.top&&heightAt(balcony,to.x,to.z)!==null)to.y=balcony.a.y;
     slide(from,to,list,sign);
     pushOut(to,sign);
   }
@@ -199,6 +203,25 @@ export function heightAt(s,x,z,margin=0){
   return s.a.y+(s.b.y-s.a.y)*clamp(d/s.len,0,1);
 }
 export const floors=[...decks,...bridges,...docks];
+// Three local walking surfaces, kept out of the inter-island graph. The
+// stair treads share a continuous grade with the AI and the sight test.
+function gallerySpan(x,z,h,x1,z1,h1,w){
+  const a=nodes.town.p.clone().add(v(x,h,z)),b=nodes.town.p.clone().add(v(x1,h1,z1));
+  const len=Math.hypot(b.x-a.x,b.z-a.z);
+  return {gallery:true,id:'town',wild:true,name:'枕河镇 · 灯廊',sign:1,
+    a,b,len,ux:(b.x-a.x)/len,uz:(b.z-a.z)/len,w};
+}
+export const gallery=[
+  gallerySpan(-3.6,28.4,3.2,19,28.4,3.2,4),
+  gallerySpan(.6,19.2,0,.6,26.4,3.2,3.2),
+  gallerySpan(26.2,28.4,0,19,28.4,3.2,3.2)
+];
+// Inset the slab by the sweep radius so the stairs can meet it cleanly.
+const balcony=gallery[0],hx=balcony.len/2-BODY_RADIUS,hz=balcony.w/2-BODY_RADIUS;
+const soffit={x:(balcony.a.x+balcony.b.x)/2,z:balcony.a.z,hx,hz,r:Math.hypot(hx,hz),
+  top:balcony.a.y-.16,base:balcony.a.y-.48,kind:'gallery-floor'};
+const headSpace=soffit.base-.76;
+obstacles.push(soffit);
 // A bridge and everything above/below it share a horizontal bucket.
 const buckets=new Map(),cell=x=>Math.floor(x/10),key=(x,z)=>x*1024+z;
 function indexFloor(s){
@@ -210,6 +233,7 @@ function indexFloor(s){
     }
 }
 floors.forEach(indexFloor);
+gallery.forEach(indexFloor);
 export const rooftops=[];
 export function registerRoof(x,y,z,w,d,h,gable=false){
   const s={roof:true,wild:true,gable,p:v(x,y,z),w,d,h,sign:1,name:'屋顶'};
@@ -227,7 +251,7 @@ export function crossesDeck(a,b){
   if(Math.abs(dy)<.05)return false;
   const x=(a.x+b.x)/2,z=(a.z+b.z)/2;
   for(const s of buckets.get(key(cell(x),cell(z)))||[]){
-    if(!s.roof&&!s.from)continue;
+    if(!s.roof&&!s.from&&!s.gallery)continue;
     const y=heightAt(s,x,z);
     if(y===null)continue;
     const ya=heightAt(s,a.x,a.z)??y,yb=heightAt(s,b.x,b.z)??y;

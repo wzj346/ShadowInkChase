@@ -1,6 +1,6 @@
 import {CLOSE,NORMAL,WIDE} from './radar.js'
 import {landY,sea,limitX,limitZ,outer,worldRatio} from './frontier.js'
-import {decks,bridges,docks,obstacles,rooftops,nodes} from './terrain.js'
+import {decks,bridges,docks,obstacles,rooftops,nodes,gallery} from './terrain.js'
 
 // One padded tile per zoom level. Interpolate the crop, never resample the height field per frame.
 const tiles=new Map()
@@ -117,6 +117,7 @@ function render(mini,cx,cz,level,scale){
  }
  if(mini)for(const o of obstacles){
   const {x,z,r,base,top}=o
+  if(o.kind?.startsWith('gallery-')||o.kind?.startsWith('stair'))continue
   if(!inside(o,r)||o.prop||o.kind==='lintel'||(top<=0&&level>=0||base>=0&&level<0)&&Math.hypot(x,z)<12)continue
   if(o.hx!=null){
    g.fillStyle=ink;g.fillRect(x-o.hx,z-o.hz,2*o.hx,2*o.hz)
@@ -133,6 +134,12 @@ function render(mini,cx,cz,level,scale){
   g.strokeStyle=gable?paper:ink;g.lineWidth=.95
   g.strokeRect(p.x-w,p.z-d,2*w,2*d)
   if(gable&&mini)line({x:p.x-w+1,z:p.z},{x:p.x+w-1,z:p.z},.9,'#bcab8a')
+ }
+ if(mini&&inside(nodes.town.p,48)){
+  for(const {a,b,w} of gallery){
+   line(a,b,w+.8,'#643825')
+   line(a,b,w,'#eca551')
+  }
  }
  return {canvas,cx,cz,level,walls:obstacles.length,roofs:rooftops.length}
 }

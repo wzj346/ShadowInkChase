@@ -7,6 +7,7 @@ import {newHunt} from './match.js'
 import {arenaVision as arena,dangerNear,skillView,HUNTER_RADAR} from './vision.js'
 import {resolveGateMove,nearestPad} from './exit-gate.js'
 import {sweepMove} from './terrain.js'
+import {townBlockers,townHint} from './town.js'
 import {talentHud,talentGuide,talentCards} from './talent-hud.js'
 import {relayAllowed} from './talents.js'
 import {helpSeconds,rescueFraction,runeCount,runeOpen} from './rescue.js'
@@ -104,7 +105,7 @@ export function launch(scene){
  const corrections=new Set(),rejectedSeats=new Set(),allowMovement=motionBudget()
  const me=()=>s?.ps.find(p=>p.id===id)
  function subject(){const p=me();if(tutor.active)return p;const list=s?.ps.filter(a=>!a.out&&(!p||p.h===a.h))||[];return p&&!p.out?p:list[watch%list.length]}
- const movable=()=>s&&!tutor.paused&&playing(s)&&me()&&active(me())&&!me().frozen&&!me().burst&&!me().pull&&!s.pause&&!migration
+ const movable=()=>s&&!tutor.paused&&playing(s)&&me()&&active(me())&&!me().frozen&&!me().burst&&!me().pull&&!me().townAction&&!s.pause&&!migration
  function tell(t){$('inkNotice').textContent=t;clearTimeout(notice);notice=setTimeout(()=>$('inkNotice').textContent='',2700)}
  const key=e=>mapped[e.key.toLowerCase()]||(conf.bindings[e.key.toLowerCase()]?'unbound':e.key.toLowerCase())
  function keys(){mapped={};for(const [old,k] of Object.entries(conf.bindings))mapped[k]=old}
@@ -139,6 +140,7 @@ export function launch(scene){
 
   competitive:()=>!!s&&!exploring(s),
   arena:()=>arena(s),
+  blinds:()=>townBlockers(s),
   beforeCamera(){
    if(!arena(s))return
    const p=subject(),a=b.actor
@@ -164,6 +166,7 @@ export function launch(scene){
    const p=subject()
    if(!p)return
    const select=!b.actor||p.g!==gift||viewKey!==p.id
+   const faceAlley=(select||p.warp!==warp)&&s.phase==='练习'&&p.alleyView===p.warp
    const faceGate=(select||p.warp!==warp)&&s.phase==='练习'&&p.gateView===p.warp
    if(select){
     b.select(gifts[p.g],p);gift=p.g;warp=p.warp;viewKey=p.id
@@ -176,6 +179,10 @@ export function launch(scene){
     warp=p.warp
    }
    // A practice jump can arrive before the very first actor selection.
+   if(faceAlley){
+    b.view.yaw=p.alley===2?Math.PI:0
+    b.actor.facing=b.view.yaw+Math.PI
+   }
    if(faceGate&&s.doors[0]){
     const pad=nearestPad(s.doors[0],p)
     b.view.yaw=Math.atan2(p.x-pad.x,p.z-pad.z)
@@ -234,7 +241,7 @@ export function launch(scene){
  })
  b.home();b.quality(conf.q)
  function move(p,d){
-  if(p?.burst||p?.pull)return
+  if(p?.townAction||p?.burst||p?.pull)return
   if(!p||!active(p)||p.frozen||s.pause||!playing(s)||d.warp!==p.warp||![d.x,d.y,d.z,d.dir?.x,d.dir?.y,d.dir?.z].every(Number.isFinite)||Math.abs(d.x)>limitX||Math.abs(d.z)>limitZ||Math.abs(d.y)>500)return
   if(arena(s)){
    if(d.blinkSerial!==0)return
@@ -597,6 +604,9 @@ export function launch(scene){
    const search=searchBearing(s,q)
    const selected=jobs.find(a=>a.uid===tracked)
    const focus=q===p?interactionTarget(s,p):null
+   const useKey=(conf.bindings.e||'e').toUpperCase()
+   const alley=q===p&&!focus?townHint(s,p,useKey):''
+   const practiceHelp=['青窗 · 按 '+esc(useKey)+' 翻越<br>逃方 0.42 秒，追方 0.78 秒',q.h?'绛帘 · 靠近后按 '+esc(useKey)+' 击破':'绛帘 · 穿过后按 '+esc(useKey)+' 封路 6 秒','灯廊 · 两端木梯可上楼<br>金色缺口可跳下']
    const rescue=focus?.seal?focus:null
    const j=rescue?null:focus||mapGoal(jobs,q,tracked)
    const d=guided(q)?null:visibleDoors(s,q).slice().sort((a,b)=>dist(a,q)-dist(b,q))[0]
@@ -622,12 +632,12 @@ export function launch(scene){
    const markup=exploring(s)?tourBoard(q):`<div id="bar" class="hudbox"><meter min="0" max="${s.limit}" value="${s.red}"></meter>　${s.phase}　${clock(s.left)}　<meter min="0" max="${s.target}" value="${s.green}"></meter></div>
     <div id="callout">${effects?effects+'　':''}${esc(pauseHint)}${q.immune?'　保护 '+Math.ceil(q.immune)+'s':''}${q.jump?'　传送 '+Math.ceil(q.jump.time):''}${exitHint?'　'+exitHint:''}</div>
     <div id="party" class="hudbox">${team(q)} · ${gifts[q.g]}　${btn('guide','?')}${btn('menu','☰')}<br>${s.ps.filter(a=>a.h===q.h).map(a=>esc(a.name)+'　'+(a.out|| (a.seal?'解封 '+sealPercent(a)+'% · 最快 '+Math.ceil(soloTime(s,a)-1e-8)+' 秒':a.away?'离线':gifts[a.g]))).join('<br>')}<br>${btn('map','M 山海图')}${btn('nav','N')}<br><small>${fps} FPS　${migration?'恢复中 '+Math.ceil(Math.max(0,migration-performance.now())/1000)+'s':link?'联机':'本地'}</small></div>
-    <div id="quests" class="hudbox">${prep?q.gateView===q.warp?(q.h?'守住手印 · 屏风挡抓取':'向前走进印台 · 站满 3 秒<br>金光接引后可离开，再等 2 秒'):'赛前练习 · 可换阵营<br>点「练开门」前往双印门<br>按 M 换地点，准备后再选角':run?'已撤离 '+escaped+' / '+s.n+' 人<br>逃跑方需 '+required+' 人撤离获胜<p>'+exitInfo+'</p>':(q.h?'情报':'任务')+'　'+btn('more',showAll?'收起':'列表')+'<br>抓 '+s.red+' / '+s.limit+'　逃 '+s.green+' / '+s.target}
+    <div id="quests" class="hudbox">${prep?q.alley!=null?practiceHelp[q.alley]:q.gateView===q.warp?(q.h?'守住手印 · 屏风挡抓取':'向前走进印台 · 站满 3 秒<br>金光接引后可离开，再等 2 秒'):'赛前练习 · 可换阵营<br>点「练开门」前往双印门<br>按 M 换地点，准备后再选角':run?'已撤离 '+escaped+' / '+s.n+' 人<br>逃跑方需 '+required+' 人撤离获胜<p>'+exitInfo+'</p>':(q.h?'情报':'任务')+'　'+btn('more',showAll?'收起':'列表')+'<br>抓 '+s.red+' / '+s.limit+'　逃 '+s.green+' / '+s.target}
     ${s.phase==='常规'?'<div class="jobIntel">'+(q.h?'全图任务':'团队共享 · '+JOB_REACH+' 米')+'　'+jobs.length+' 处</div>':''}
-    ${target?`<h3>${d?'撤离 · '+d.name:(j?.slot?'<b class="jobNumber">'+j.slot+'</b> ':'')+esc(target.title||'救援')}</h3>${direction(q,target)}　${esc(target.name||'')}`:''}
+    ${target&&!(prep&&q.alley!=null)?`<h3>${d?'撤离 · '+d.name:(j?.slot?'<b class="jobNumber">'+j.slot+'</b> ':'')+esc(target.title||'救援')}</h3>${direction(q,target)}　${esc(target.name||'')}`:''}
     ${search?'<p>向'+compass(search)+'探索，留意小地图金弧</p>':''}
     ${s.practiceSeed?'<p>抓获 '+q.hunts+' 次　·　种子 '+s.practiceSeed+'</p>'+(run&&!d?'灵门位置即将公开':''):''}
-    ${rescue?'<p>按住 '+esc((conf.bindings.e||'e').toUpperCase())+' 救援 · 合计 '+sealPercent(rescue)+'%</p>':''}
+    ${rescue?'<p>按住 '+esc(useKey)+' 救援 · 合计 '+sealPercent(rescue)+'%</p>':''}
     ${j&&!q.h?'<p>'+j.need+' 人 · '+j.points+' 分 · '+Math.floor(j.progress*100)+'%<br>'+jobHint(j,q)+'</p>':''}
     ${focus&&selected&&selected!==focus?'<p>追踪 · '+esc(selected.title)+'　'+direction(q,selected)+'</p>':''}
     ${showAll?'<div class="jobList">'+jobs.map(a=>btn('track:'+a.uid,'<b>'+a.slot+'</b> '+esc(q.h?a.name||a.title:a.title)+' <span>'+Math.round(dist(q,a))+'m</span>',a.uid===tracked)).join('')+'</div>':''}
@@ -635,7 +645,8 @@ export function launch(scene){
     <div id="actionsInk" class="hudbox">
     ${p?.seal?sealPanel(s,p,conf.bindings.g||'g'):
     p?.out||!p?'观战 · '+esc(q.name)+' '+btn('watch','下一位'):`
-    ${prep?'<div>'+gifts.map((g,i)=>btn('gift:'+i,g,i===p.g)).join('')+btn('rolePractice',team(p)+' ⇄')+btn('free','冷却 '+(p.free?'关':'开'))+btn('town','回村')+btn('gatePractice','练开门')+btn('finish',p.ready?'已准备':'练习完毕',true)+'</div>':''}
+    ${prep?'<div>'+gifts.map((g,i)=>btn('gift:'+i,g,i===p.g)).join('')+btn('rolePractice',team(p)+' ⇄')+btn('free','冷却 '+(p.free?'关':'开'))+btn('town','回村')+btn('gatePractice','练开门')+btn('alleyPractice',['练翻窗','练屏风','练外廊'][((p.alley??-1)+1)%3])+btn('finish',p.ready?'已准备':'练习完毕',true)+'</div>':''}
+    ${alley?'<div class="alleyHint">'+esc(alley)+'</div>':''}
     ${focus?.code?'依次按 '+focus.code.split('').join(' · ')+'　已完成 '+Math.round(focus.code.length*focus.progress)+' / '+focus.code.length+'<br>':''}
     ${status?'<div class="charmStatus">'+status+'</div>':''}
     ${p.pursuing?'追逐 ×'+pursuitRate(p).toFixed(p.haste?2:1)+'　':''}${p.h?'自动抓捕 · '+radius(p)+' m　'+(p.cd?Math.ceil(p.cd)+'s':canCatch(p)?'就绪':'暂停'):''}
@@ -726,10 +737,10 @@ export function launch(scene){
   if(k==='gift')command('choose',n)
   if(k==='free')command('free')
   if(k==='rolePractice')command('switch')
-  if(k==='town'||k==='gatePractice'){
+  if(k==='town'||k==='gatePractice'||k==='alleyPractice'){
    if(me()?.body)return tell('请先收回纸替，再切换练习地点')
    if(k==='town')command('jump',spots.findIndex(a=>a.id==='town'))
-   else command('gatePractice')
+   else command(k)
   }
   if(k==='map')map()
   if(k==='gate'){if(me()?.body)return tell('请先收回纸替');command('jump',instantTravel(s)?spots.indexOf(gates[n]):n);close()}

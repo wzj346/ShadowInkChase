@@ -1,6 +1,7 @@
 import {bridges,docks,decks,townRooms,obstacles} from './terrain.js'
 import {overlapsObstacle} from './collision.js'
 import {bearings} from './exit-wall.js'
+import {windows,screens} from './town.js'
 
 // A solid prop must also be drawable at this location. Reserve the
 // station, both entry paths to a bridge, and every possible gate apron.
@@ -24,6 +25,9 @@ export function sceneryFits(id,px,pz,r){
  if(id==='town'&&(Math.abs(z)<11+r||Math.abs(x)<3+r||
    townRooms.some(([u,w])=>Math.abs(x-u)<r+1.4&&Math.abs(z-w)<r+6.2)))return false
  if(id==='ice'&&Math.abs(x)<8+r)return false
+ if(id==='town'&&(windows.some(w=>Math.abs(px-w.x)<7+r&&Math.abs(pz-w.z)<6+r)||
+   screens.some(w=>Math.abs(px-w.x)<2+r&&Math.abs(pz-w.z)<5+r)))return false
+ if(id==='town'&&x> -5-r&&x<28+r&&z>17-r&&z<31+r)return false
  if(bearings[id]!=null){
   const forward=x*nx+z*nz+d.r-5,across=x*nz-z*nx
   if(forward<14+r&&Math.abs(across)<13+r||Math.hypot(forward,across)<14+r)return false

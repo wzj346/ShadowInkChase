@@ -19,7 +19,8 @@ const visible=selector=>page.waitForSelector(selector,{visible:true})
 async function click(action){
  const selector='[data-do="'+action+'"]'
  await visible(selector)
- await page.$eval(selector,el=>el.click())
+ // The live HUD can replace buttons between lookup and dispatch.
+ await page.evaluate(sel=>document.querySelector(sel).click(),selector)
 }
 const read=selector=>page.$eval(selector,el=>el.innerText.trim())
 const contains=(sel,part)=>page.waitForFunction((sel,part)=>document.querySelector(sel)?.innerText.includes(part),{},sel,part)

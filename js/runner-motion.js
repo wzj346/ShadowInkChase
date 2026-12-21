@@ -1,6 +1,8 @@
 // Local runner pilots. Keep plans off the replicated actor, especially aim/jump.
-import {bodyBlocked,clamp,crossings,ground,nearest,nodes,obstacles,nearbyObstacles,pushOut,v,sweepMove} from './terrain.js'
-import {intersectsBody,intersectsObstacle} from './collision.js'
+import {bodyBlocked,clamp,crossings,decks,ground,nearest,nodes,obstacles,nearbyObstacles,pushOut,v,sweepMove} from './terrain.js'
+import {intersectsBody,intersectsObstacle,separate} from './collision.js'
+import {townTurn,townBlockers,windows} from './town.js'
+import {galleryWaypoints} from './town-gallery.js'
 import {landY,limitX,limitZ,sea} from './frontier.js'
 import {speedFor,isNight} from './speed.js'
 import {blinkPoint,recover} from './space.js'
@@ -10,6 +12,13 @@ const dist=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z)
 const vec=p=>v(p.x,p.y,p.z)
 const flight=p=>p.g===1
 const span=s=>s?.from&&s?.to
+const town=decks.find(d=>d.id==='town')
+// At the foot of a stair ground() can already see the first tread. Ground
+// routes must keep using the full island until the pilot explicitly ascends.
+function surface(p){
+ const s=ground(p)?.s
+ return s?.gallery&&Math.abs(p.y-town.p.y)<1e-6?town:s
+}
 
 // Cache only the static reverse shortest-path tree for each destination.
 // Counting bridges favours long detours. Cost in metres includes both ramps.
@@ -47,7 +56,14 @@ const leg=(p,{lip,n})=>lip?dist(p,lip)+dist(lip,n.p):dist(p,n.p)
 function plan(p,goal,points,avoid,arena){
  const direct=dist(p,goal)
  if(!arena&&flight(p))return direct
- const here=ground(p)?.s,there=ground(goal)?.s
+ const here=surface(p),there=surface(goal)
+ if(arena&&here?.id==='town'&&there?.id==='town'&&(here.gallery||there.gallery)){
+  // Re-evaluate the next landing locally as a chase turns. No detour to
+  // the island centre just because the destination is on another storey.
+  const via=galleryWaypoints(p,goal)
+  if(!via)return direct
+  return via.reduce((cost,q,i)=>cost+dist(i?via[i-1]:p,q),0)
+ }
  if(here&&here===there&&!here.wild)return direct
  let best=Infinity,a,b,tree
  const near=avoid&&nearest(vec(avoid))
@@ -143,7 +159,8 @@ function waypoint(p,m,goal){
 // Flee along a bridge, never blindly away from a pursuer into open air.
 // On a platform choose an outgoing road in the requested direction.
 function escape(p,goal){
- const floor=ground(p)?.s
+ const floor=surface(p)
+ if(floor?.gallery)return vec(goal).setY(town.p.y)
  const u=vec(goal).sub(p).setY(0).normalize()
  if(span(floor)){
   const dot=u.x*floor.ux+u.z*floor.uz
@@ -227,7 +244,8 @@ function stride(p,u,step,state){
  const n=Math.ceil(step/.18)
  const q=vec(p),next=v(),delta=step/n
  let sliding=false
- if(state?.arena&&state.doors?.length)q.copy(resolveGateMove(state,q,q))
+ const dynamic=state?.arena&&(state.doors?.length||state.boards?.length)
+ if(dynamic)q.copy(resolveGateMove(state,q,q))
  strideLoop:for(let i=0;i<n;i++){
   let side=1
   for(let attempt=0;attempt<3;attempt++){
@@ -243,13 +261,13 @@ function stride(p,u,step,state){
     next.copy(q)
     next.y=Math.min(420,q.y+delta)
    }
-   if(state?.arena)next.copy(resolveGateMove(state,q,next))
+   if(dynamic)next.copy(resolveGateMove(state,q,next))
    const {x,z}=next
    sweepMove(q,next)
    if(x!==next.x||z!==next.z){
     sliding=true
     if(!attempt)side=Math.sign((next.z-z)*u.x-(next.x-x)*u.z)||1
-    if(state?.doors?.length&&resolveGateMove(state,q,next,true)!==next)continue
+    if(dynamic&&resolveGateMove(state,q,next,true)!==next)continue
    }
    const moved=next.distanceTo(q)
    if(moved>delta+1e-6||moved<delta*.15)continue
@@ -263,26 +281,62 @@ function stride(p,u,step,state){
  p.x=q.x;p.y=q.y;p.z=q.z
 }
 
+// Use a window only if it lies on this route. Approach from the current
+// side, then let the same timed interaction as a human take over. A failed
+// interaction (e.g. a blocked landing) falls back to the ordinary path.
+function crossing(p,target,m,state,screens){
+ if(p.veil||p.body||p.use||p.exitDoor||p.disguise)return
+ const use=w=>{
+  const dz=p.z-w.z,other=target.z-w.z
+  if(dz*other>=0||Math.abs(dz)>13||Math.abs(p.x-w.x)>6)return
+  const x=p.x+(target.x-p.x)*dz/(dz-other)
+  if(Math.abs(x-w.x)>(w.hx??3.5))return
+  const entry=v(w.x,w.y,w.z+Math.sign(dz)*1.4)
+  if(m.guard&&dist(entry,m.guard)<11.1||bodyBlocked(p,entry))return
+  if(townTurn(state,p,target))return p
+  if(dist(p,entry)>.1)return entry
+ }
+ if(p.h)for(const w of screens){
+  const approach=use(w)
+  if(approach)return approach
+ }
+ if(!p.windowCd)for(const w of windows){
+  const approach=use(w)
+  if(approach)return approach
+ }
+}
+
 // The island graph gets us from bridge to bridge. Only search on a blocked
 // local leg. A metre grid fits the shop doorways after allowing for the body.
 // Keep the next visible bend, so a moving opponent doesn't make us zigzag.
 const searchRadius=22,refreshDistance=5
 function localTurn(p,target,m,state){
+ const screens=townBlockers(state)
+ if(Math.abs(p.x-town.p.x)<town.r&&Math.abs(p.z-town.p.z)<town.r){
+  const route=galleryWaypoints(p,target)
+  if(route)target=route[0]
+  else if(p.ai&&!state.tutorial&&['常规','撤离','练习'].includes(state.phase)&&
+          Math.abs(p.y-town.p.y)<.16&&Math.abs(target.y-town.p.y)<.16){
+   target=crossing(p,target,m,state,screens)||target
+  }
+ }
  if(!m.origin||m.count!==obstacles.length||dist(p,m.origin)>refreshDistance){
   m.origin=vec(p);m.count=obstacles.length
   m.solids=nearbyObstacles(p.x,p.z,searchRadius+refreshDistance+1)
  }
  const guard=m.guard&&dist(m.guard,p)>8&&dist(m.guard,target)>8?
   {...m.guard,r:8,base:m.guard.y-1,top:m.guard.y+1}:null
- const obstructed=(a,b)=>m.solids.some(o=>intersectsBody(a,b,o))||guard&&intersectsObstacle(a,b,guard)
+ const obstructed=(a,b)=>m.solids.some(o=>intersectsBody(a,b,o))||
+  screens.some(o=>intersectsBody(a,b,o))||guard&&intersectsObstacle(a,b,guard)
  if(!obstructed(p,target)){m.turn=null;return target}
- const floor=ground(p)?.s
+ const floor=surface(p)
  // Stay on this deck. The inter-island planner owns lips and ramps.
  if(!floor?.r||Math.abs(p.y-floor.p.y)>.25||dist(target,floor.p)>floor.r+.25)return target
  // Prediction and evasion can aim inside a wall. Route to its surface
  // without writing the adjusted position back to the actual objective.
- if(bodyBlocked(target,target)){
+ if(bodyBlocked(target,target)||screens.some(o=>intersectsBody(target,target,o))){
   target=vec(target)
+  for(const o of screens)separate(target,o,1)
   pushOut(target)
   if(dist(target,floor.p)>floor.r)return p
   if(!obstructed(p,target)){m.turn=null;return target}
@@ -324,6 +378,7 @@ function localTurn(p,target,m,state){
 }
 
 export function moveRunner(p,brain,goal,dt,{evade=false,hard=false,state,direct=false,flight:takeoff=false}={}){
+ if(p.townAction)return
  if(!brain.motion||brain.motion.warp!==p.warp||brain.motion.g!==p.g){
   brain.motion={warp:p.warp,g:p.g,cool:0,chain:0}
  }
@@ -343,6 +398,7 @@ export function moveRunner(p,brain,goal,dt,{evade=false,hard=false,state,direct=
  let target=m.burst||direct?goal:flying?airTarget(p,m,goal,evade):evade?escape(p,goal):waypoint(p,m,goal)
  if(walls&&!m.burst)for(const door of state.doors)target=gateWaypoint(door,p,target)
  if(m.arena)target=localTurn(p,target,m,state)
+ if(p.townAction)return
  const u=vec(target).sub(p).normalize()
  p.fly=flying||takeoff
  p.shade=p.g===3&&(!m.arena||p.h&&p.ai&&!p.veil&&p.y>=sea&&dist(p,goal)>8)

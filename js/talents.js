@@ -5,6 +5,7 @@ import {ground,v,pushOut,bodyBlocked} from './terrain.js'
 import {sea,limitX,limitZ} from './frontier.js'
 import {visibleAt,blockedFloor} from './vision.js'
 import {resolveGateMove,blockedByGate} from './exit-wall.js'
+import {cancelTown} from './town.js'
 import {disguiseAt} from './prop-sites.js'
 import {isNight,shadowSpeed,pursuitRate} from './speed.js'
 import {foldRange} from './space.js'
@@ -109,6 +110,10 @@ export function interactSkill(s,p){
 }
 
 export function resetTalents(s,p){
+ cancelTown(p)
+ delete p.alley
+ delete p.alleyView
+ delete p.windowCd
  const practice=s.phase==='练习'
  // Sparring has no protected respawn pads or opening relay delay.
  Object.assign(p,{moveSerial:0,skillSerial:0,skillCd:!practice&&p.h&&p.g===4?25:0,chain:0,chainTime:0,fold:null,anchor:null,focused:false,
@@ -117,6 +122,7 @@ export function resetTalents(s,p){
   stepNoise:0,skillHint:'',hintTime:0,cutting:null,disarm:0})
 }
 export function setupTalents(s){
+ delete s.boards
  Object.assign(s,{effects:[],sounds:[],paths:[],traps:[]})
  for(const p of s.ps)resetTalents(s,p)
 }
@@ -144,6 +150,7 @@ function fail(s,p){
  p.skillCd=p.cast?.kind==='移阵'?2:0;p.cast=null;hint(p,'施法中断')
 }
 export function interrupt(s,p){
+ cancelTown(p)
  p.fold=null;p.focused=false;p.chain=p.chainTime=0
  endTalent(s,p)
  endBurst(p)
@@ -248,7 +255,7 @@ function cast(p,kind,duration,to,extra={}){
  p.cast={kind,duration,left:duration,from:xyz(p),to:xyz(to),...extra}
 }
 export function talent(s,p,cmd,index){
- if(p.pull||p.burst||p.jump||p.cast||p.seal||p.frozen||guided(p)||p.away)return
+ if(p.townAction||p.pull||p.burst||p.jump||p.cast||p.seal||p.frozen||guided(p)||p.away)return
  if(cmd==='focus'){
   if(!p.body&&!p.skillTime&&!p.fold)p.focused=true
   return

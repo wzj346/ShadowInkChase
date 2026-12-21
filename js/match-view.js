@@ -12,6 +12,8 @@ import {mapGoal,drawJobPins,drawSearch} from './map-jobs.js'
 import {arenaVision,mapEnemies,visibleAt,observer,mapVisibleAt,mapSightRadius,scenePlayers,visionMap,
  visibleInk,inkPoint,skillView} from './vision.js'
 import {paintGate,drawGate} from './exit-art.js'
+import {paintBlinds} from './town-art.js'
+import {townBlockers,windows} from './town.js'
 import {paintSkills,drawSkills} from './talent-art.js'
 import {spaceActors,clearDisplayPath} from './actor-spacing.js'
 const items=new Map(),dots=[]
@@ -141,6 +143,7 @@ export function paintWorld(b,s,p,radar,dt,tracked,range){
   if(a.pads)paintGate(item,b,a,time)
   else pillar(b,'exit'+a.id,a,s.radius,'#ffd165',12)
  }
+ if(limited)paintBlinds(item,b,s)
  const visiblePlayers=scenePlayers(s,p,canCatch)
  const travellers=[]
  if(limited)paintSkills(item,b,skillView(s,p),p,time,visiblePlayers)
@@ -361,6 +364,18 @@ export function mapDots(c,s,p,mini,tracked,range=NORMAL){
  for(const d of visibleDoors(s,p)){
   if(d.pads)drawGate(ctx,x,y,d,mini)
   else dot(d,'#bf780f','撤离',13)
+ }
+ if(limited&&mini&&range<=200){
+  ctx.save()
+  for(const w of [...windows,...townBlockers(s)]){
+   if(Math.hypot(w.x-p.x,w.z-p.z)>range-4)continue
+   const width=Math.max(6,(w.hx||1.75)*scale*2)
+   ctx.fillStyle='#172f2f'
+   ctx.fillRect(x(w)-width/2-1,y(w)-2.5,width+2,5)
+   ctx.fillStyle=w.kind==='screen'?'#ff7450':'#50f2cd'
+   ctx.fillRect(x(w)-width/2,y(w)-1.5,width,3)
+  }
+  ctx.restore()
  }
  if(limited)drawSkills(ctx,x,y,skillView(s,p,true),p,mini)
  for(const a of nearbyLoot(s,p)){

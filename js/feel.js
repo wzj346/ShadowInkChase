@@ -87,7 +87,7 @@ export function createOrbitProbe(parts){
   function reset(){fraction=1;state.ideal=state.actual=0;state.hit=''}
   // The optical axis is already set by the caller. Retract relative to the
   // actor, not the delayed follow point, without rotating the aiming ray.
-  function place(camera,anchor,dt,cut=0,reduced=false,near=camera.near,doors){
+  function place(camera,anchor,dt,cut=0,reduced=false,near=camera.near,doors,blinds){
     const target=camera.position
     const ideal=state.ideal=dir.subVectors(target,anchor).length()
     state.hit=''
@@ -130,6 +130,10 @@ export function createOrbitProbe(parts){
     }
     const gate=gateCameraFraction(doors,anchor,target,margin)
     if(gate<1&&gate<limit){limit=gate;state.hit='灵门'}
+    if(blinds)for(const o of blinds){
+      const t=cameraContact(anchor,target,o,margin)
+      if(t<limit){limit=t;state.hit='屏风'}
+    }
     fraction=Math.min(limit,reduced?1:fraction+(1-fraction)*damp(dt,.2))
     state.actual=ideal*fraction
     target.copy(anchor).addScaledVector(dir,state.actual)

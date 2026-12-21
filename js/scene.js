@@ -1242,7 +1242,7 @@ function cameraStep(dt,doors){
   compass.update(dir,sign,player);
   camera.up.set(0,sign,0);camera.position.copy(view.center).addScaledVector(dir,r);
   camera.lookAt(view.center);
-  if(chase)orbit.place(camera,view.target,dt,cut,quiet,.06,doors);
+  if(chase)orbit.place(camera,view.target,dt,cut,quiet,.06,doors,match?.blinds?.());
   else orbit.reset();
   // Never clip through the obstacle when the wind column pulls the view back.
   const near=watchingWind&&!orbit.state.hit?Math.max(.06,Math.min(r,orbit.state.actual)-3.2):.06;

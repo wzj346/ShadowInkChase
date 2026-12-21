@@ -3,9 +3,11 @@ import {speedFor,isNight,PURSUIT_RANGE} from './speed.js'
 import {charms,owns,duplicate,scatterCharms,retireCharm,refillCharms,expireCharms,BIND_SECONDS} from './charms.js'
 export {charms} from './charms.js'
 import {stepRunners} from './runner-ai.js'
+import {patrolStart} from './opening.js'
 import {patrol,walkPatrol,huntTarget,huntPlan,followHunt,assignHunters} from './hunter-ai.js'
 import {beginSeal,clearSeal,answerRune,advanceSeal,rescueFraction} from './rescue.js'
 import {visibleJobs,visibleDoors} from './balance-intel.js'
+import {advanceTown,alleySpot,townOption,useTown} from './town.js'
 import {arenaVision as arena,sees,knownEnemies,updateVision,skillView,clearTerrain} from './vision.js'
 import {chooseExitGates,exitGate,gatePoint,exitPad,PAD_RADIUS,nearestPad,blockedByGate,resolveGateMove,gateWaypoint} from './exit-gate.js'
 import {setupTalents,resetTalents,advanceTalents,checkTraps,talent,endTalent,interrupt,interactSkill,effect,pulse,hunterChoice} from './talents.js'
@@ -132,11 +134,15 @@ export function activityZone(count,s){
  return pool.map(a=>a.id)
 }
 const zone=s=>s.zone?land.filter(a=>s.zone.includes(a.id)):land
-export function spawn(s,p,again=false){
+function spawnRules(s,p,again=false){
  const count=s.ps.length,k=count<=3?0:count<=5?1:count<=8?2:3
  const opp=s.ps.filter(q=>q.h!==p.h&&!q.out&&(again||q.spawned))
  const mates=s.ps.filter(q=>q!==p&&q.h===p.h&&q.spawned&&!q.out)
  const valid=a=>opp.every(q=>dist(a,q)>=(again?100:[200,150,120,100][k]))&&(again?dist(p,a)>=80:mates.every(q=>dist(a,q)>=[50,40,30,20][k]))
+ return {valid,mates}
+}
+export function spawn(s,p,again=false){
+ const {valid,mates}=spawnRules(s,p,again)
  const local=shuffle(s,zone(s)).filter(valid)
  const options=local.length?local:shuffle(s,land).filter(valid)
  const near=options.filter(a=>[...mates,...s.jobs].some(q=>dist(a,q)<80))
@@ -203,7 +209,15 @@ export function start(s){
  }
  const runners=s.ps.filter(p=>!p.h)
  for(const p of runners)job(s,p)
- job(s,runners[0]);job(s,runners[0]);scatter(s)
+ job(s,runners[0]);job(s,runners[0])
+ if(s.arena&&count-runners.length===1){
+  const h=s.ps.find(p=>p.h)
+  const eligible=zone(s).filter(spawnRules(s,h).valid)
+  const site=patrolStart(h,eligible,s.jobs,runners)
+  Object.assign(h,pos(site))
+  h.birth=pos(site)
+ }
+ scatter(s)
  if(s.arena)setupTalents(s)
 }
 export const clearLine=clearTerrain
@@ -220,7 +234,7 @@ export function radius(p){
  if(p.g===2&&p.y<sea-.85)return 5
  return airborne(p)?AIR_RADIUS:GROUND_RADIUS
 }
-export const canCatch=p=>p.h&&active(p)&&!p.cd&&!p.lock&&!p.frozen&&!p.attached&&!p.jump&&!p.veil&&!p.cast
+export const canCatch=p=>p.h&&active(p)&&!p.cd&&!p.lock&&!p.frozen&&!p.attached&&!p.jump&&!p.veil&&!p.cast&&!p.townAction
 // During a fast fly-by, check closest relative approach between samples.
 // Warp, immunity, cooldown and disabled states explicitly break the sweep.
 function contact(s,p,q,r){
@@ -304,7 +318,7 @@ export const markLabels=s=>exploring(s)?['集合','等一等','看这里','一�
 const targetKey=a=>a?.uid??a?.id
 function release(p){p.use=false;p.useTarget=null;if(p.cutting){p.disarm=0;p.cutting=null}}
 export function interactionTarget(s,p){
- if(s.phase!=='常规'||!p||p.h||!active(p)||p.away||p.frozen||p.body||p.burst||p.cast||p.pull||p.cutting||p.disguise)return
+ if(s.phase!=='常规'||!p||p.h||!active(p)||p.away||p.frozen||p.body||p.burst||p.cast||p.pull||p.cutting||p.disguise||p.townAction)return
  const carried=s.jobs.find(j=>j.owner===p.id)
  const reachable=q=>!arena(s)||clearLine(p,q)&&!blockedByGate(s,p,q)
  const jobs=(carried?[carried]:s.jobs).filter(j=>
@@ -327,7 +341,7 @@ export function act(s,p,cmd,arg){
  if(p&&cmd==='foldCancel'){p.fold=null;return}
  if(p&&cmd==='focus'&&!arg){p.focused=false;return}
  if(p&&cmd==='use'&&!arg){release(p);return}
- if(!p||p.out||s.pause)return
+ if(!p||p.out||s.pause||p.townAction)return
  if(s.phase==='选角'&&cmd==='choose'&&gifts[arg]&&!p.ready){p.g=arg;p.ready=true;return}
  if(!playing(s))return
  if(s.phase==='练习'&&arena(s)){
@@ -339,14 +353,18 @@ export function act(s,p,cmd,arg){
    return
   }
   if(cmd==='free'){p.free=!p.free;practiceCooldowns(p);return}
-  if(cmd==='jump'||cmd==='gatePractice'){
+  if(cmd==='jump'||cmd==='gatePractice'||cmd==='alleyPractice'){
    const gate=cmd==='gatePractice',door=s.doors[0]
-   const a=gate?door&&gatePoint(door,-8,12):Number.isInteger(arg)&&spots[arg]
-   if(!a||p.seal||p.frozen||p.burst||p.pull||p.cast)return
+   const alley=cmd==='alleyPractice'
+   if(p.seal||p.frozen||p.burst||p.pull||p.cast)return
    if(p.body){p.skillHint='请先收回纸替';p.hintTime=2;return}
+   const a=alley?alleySpot(s,p):gate?door&&gatePoint(door,-8,12):Number.isInteger(arg)&&spots[arg]
+   if(!a)return
+   if(!alley)delete p.alley
    interrupt(s,p);resetPracticeExit(p);practiceCooldowns(p)
    warp(p,a.id==='town'?practiceSpot(s.ps.indexOf(p)):a)
-   if(gate){p.dir={x:-door.nx,y:0,z:-door.nz};p.gateView=p.warp}
+   if(alley){p.dir={x:0,y:0,z:p.alley===2?1:-1};p.alleyView=p.warp}
+   else if(gate){p.dir={x:-door.nx,y:0,z:-door.nz};p.gateView=p.warp}
    else delete p.gateView
    return
   }
@@ -382,6 +400,10 @@ export function act(s,p,cmd,arg){
   if(p.body||p.cast||p.burst||p.pull||p.fold)return
   if(p.disguise&&['use','glyph','jump'].includes(cmd))endTalent(s,p)
   if(cmd==='use'&&!p.jump&&interactSkill(s,p))return
+  if(cmd==='use'&&!p.use&&!interactionTarget(s,p)){
+   const option=townOption(s,p)
+   if(option){useTown(s,p,option);return}
+  }
  }
  if(cmd==='track'&&!p.h&&Number.isInteger(arg)&&visibleJobs(s,p).some(j=>j.uid===arg))p.tracked=arg
  if(cmd==='use'&&!p.use){
@@ -516,7 +538,7 @@ function updateLoot(s,dt){
 export const guardsNearestExit=(hunters,runners,hard)=>hunters===1&&(runners===3||runners===1&&hard)
 const localDefence=(s,p)=>p.ai&&guardsNearestExit(s.ps.length-s.n,s.n,s.hard)
 function bot(s,p,dt,guard){
- if(p.burst||p.pull||p.cast||p.disguise)return
+ if(p.townAction||p.burst||p.pull||p.cast||p.disguise)return
  const smart=arena(s)&&p.ai&&p.h&&!s.tutorial&&s.phase!=='练习'
  let aim
  const patrolJobs=s.arena&&p.ai&&p.h&&s.phase==='常规'
@@ -695,7 +717,10 @@ export function tick(s,dt,guard=localDefence){
    if(p[k])p[k]=remaining(p[k],dt)
   }
  }
- if(arena(s))advanceTalents(s,dt)
+ if(arena(s)){
+  advanceTown(s,dt)
+  advanceTalents(s,dt)
+ }
  if(s.phase!=='练习'||arena(s))updateLoot(s,dt)
  for(const m of s.marks)if(m.track&&m.life>3){const t=s.ps.find(q=>q.id===m.track);if(t&&!t.out)Object.assign(m,pos(t))}
  const runners=s.ps.filter(p=>!p.h&&!p.out)
@@ -862,6 +887,7 @@ function finishPractice(s){
   delete p.practiceDone
  }
  for(const k of ['doors','traps','paths','effects','sounds','loot','refills'])s[k]=[]
+ delete s.boards
  s.pulse=s.uid=s.noticeTime=0
  delete s.notice;delete s.practiceHit;delete s.visionMemory
 }

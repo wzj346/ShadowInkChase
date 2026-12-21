@@ -1,6 +1,6 @@
 // Gameplay positions are feet. Both ends of an optical ray are sampled at
 // the same eye height. Camera direction and the spectator camera are irrelevant.
-import {bridges,docks,decks,rooftops,heightAt,obstacles} from './terrain.js'
+import {bridges,docks,decks,rooftops,heightAt,obstacles,gallery} from './terrain.js'
 import {landY,limitX,limitZ,unit} from './frontier.js'
 import {blockedByGate} from './exit-wall.js'
 import {intersectsObstacle} from './collision.js'
@@ -19,7 +19,7 @@ export const observer=p=>!!p&&!p.hidden&&!p.seal&&!p.out&&!p.away
 // A minimap and an ink cloud cast hundreds of short rays from the same eye.
 // Include a half-cell of slack on each axis for observers near an edge.
 const reach=HUNTER_RADAR+12
-const ground={decks,spans:[...bridges,...docks],rooftops,obstacles}
+const ground={decks,spans:[...bridges,...docks,...gallery],rooftops,obstacles}
 const sectors=new Map()
 function nearby(a){
  const x=Math.round(a.x/24),z=Math.round(a.z/24),key=x*1024+z

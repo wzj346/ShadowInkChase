@@ -906,6 +906,7 @@ input[type=range]::-moz-range-thumb{width:15px;height:15px;border-radius:50%;bac
 #bar meter::-webkit-meter-optimum-value{background:#53b5a1}
 #bar meter:first-child::-webkit-meter-optimum-value{background:#c65d46}
 #actionsInk{bottom:18px}
+#actionsInk .alleyHint{font:600 14px/1.6 var(--sans);color:#ffdf8b;letter-spacing:.04em;margin:3px 0}
 #party{left:20px;top:135px;max-height:52vh;overflow:auto}
 #quests{right:20px;top:102px;width:215px;max-height:60vh;overflow:auto}
 #inkGame #quests h3{margin:8px 0;font-size:18px}

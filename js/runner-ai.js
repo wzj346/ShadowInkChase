@@ -1,4 +1,5 @@
 import {charmDetour} from './charms.js'
+import {screens,townOption,useTown} from './town.js'
 // Decisions live outside of players and snapshots. Only the offline hunter
 // mode calls this module. All interactions go through the normal match rules.
 import {moveRunner,routeDistance} from './runner-motion.js'
@@ -12,7 +13,7 @@ import {lotusTarget,validProp,nearbyPath,nearbyTrap} from './talents.js'
 
 const squads=new WeakMap()
 const free=p=>!p.seal&&!p.out&&!p.frozen
-const committed=p=>p.burst||p.cast||p.pull||p.jump||p.cutting
+const committed=p=>p.burst||p.cast||p.pull||p.jump||p.cutting||p.townAction
 const position=p=>({x:p.x,y:p.y,z:p.z})
 const keyDelay=s=>s.hard?.36:.58
 const rescueReach=3.8
@@ -227,6 +228,15 @@ function tactic(s,p,b,dt,jobs,{act,dist,guided}){
   return true
  }
  const gap=b.threat?dist(p,b.threat):Infinity
+ // Drop a screen only after crossing it, with an observed pursuer on
+ // the far side. Keep helping teammates and use only public observations.
+ if(b.inSight&&gap<18&&!p.immune){
+  const option=townOption(s,p)
+  if(option?.kind==='drop'&&!option.wait){
+   const w=screens[option.key]
+   if((p.z-w.z)*(b.threat.z-w.z)<0)useTown(s,p,option)
+  }
+ }
  if(p.disguise){
   if(p.skillTime<5||gap<8)act(s,p,'talent')
   return true
@@ -302,7 +312,10 @@ function drive(s,p,b,dt,rules){
  const near=door?b.gate?.pads?Math.hypot(goal.x-p.x,goal.z-p.z)<PAD_RADIUS-.2&&Math.abs(p.y-goal.y)<.3:
   Math.hypot(goal.x-p.x,goal.z-p.z)<s.radius-.3&&Math.abs(p.y-goal.y)<2:
   dist(p,goal)<(goal.seal?rescueReach:4.7)
- if(!near||p.fly&&Math.abs(p.y-goal.y)>.45){
+ // An ally may be just above our head on the gallery, or across a screen.
+ // Keep routing until the interaction is reachable from this side.
+ if(!near||p.fly&&Math.abs(p.y-goal.y)>.45||!door&&s.arena&&
+    (!rules.clearLine(p,goal)||blockedByGate(s,p,goal))){
   moveRunner(p,b,goal,dt,{hard:s.hard,state:s})
   return
  }

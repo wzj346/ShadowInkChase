@@ -5,10 +5,11 @@ import {canCatch,guided} from './match.js'
 import {arenaVision,skillView,visionPacket} from './vision.js'
 import {PROTOCOL} from './room.js'
 import {validAnswer} from './rescue.js'
+import {screens,windows} from './town.js'
 
 const integer=n=>Number.isSafeInteger(n)&&n>=0
 const bounded=p=>p&&[p.x,p.y,p.z].every(Number.isFinite)&&Math.abs(p.x)<=limitX&&Math.abs(p.z)<=limitZ&&Math.abs(p.y)<=500
-const commands=['ready','switch','free','skill','gatePractice']
+const commands=['ready','switch','free','skill','gatePractice','alleyPractice']
 export function validCommand(cmd,arg){
  if(cmd==='focus')return typeof arg==='boolean'
  if(['dash','foldStart','foldRelease','foldCancel','anchor'].includes(cmd))return arg===undefined
@@ -116,6 +117,10 @@ export function restoreStandby(s,now){
  }
 }
 export function validSnapshot(s){
+ if(s?.boards!==undefined&&(!Array.isArray(s.boards)||s.boards.length>screens.length||
+   !s.boards.every(b=>b&&integer(b.id)&&screens[b.id]&&Number.isFinite(b.left)&&b.left>=0&&
+    Number.isFinite(b.cool)&&b.cool>=b.left)||
+   new Set(s.boards.map(b=>b.id)).size!==s.boards.length))return false
  if(s?.vision){
   const v=s.vision
   if(!arenaVision(s)||typeof v.h!=='boolean'||!Array.isArray(s.ps)||
@@ -128,11 +133,16 @@ export function validSnapshot(s){
  }
  return s&&Array.isArray(s.ps)&&s.ps.length>0&&s.ps.length<=12&&
   ['练习','探索','阵容','倒数','常规','撤离','身份','选角','结算'].includes(s.phase)&&
-  s.ps.every(p=>p&&integer(p.g)&&p.g<=4&&typeof p.id==='string'&&
+  s.ps.every(p=>p&&integer(p.g)&&p.g<=4&&typeof p.id==='string'&&validTownAction(p.townAction)&&
    (s.vision&&p.h!==s.vision.h?p.hidden===true&&p.x===undefined&&p.y===undefined&&p.z===undefined&&p.dir===undefined:
     !p.hidden&&bounded(p)&&bounded(p.dir)))&&
   new Set(s.ps.map(p=>p.id)).size===s.ps.length&&Number.isFinite(s.t)&&Number.isFinite(s.left)&&
   ['marks','jobs','loot','events','doors'].every(k=>Array.isArray(s[k]))
+}
+function validTownAction(a){
+ if(a==null)return true
+ if(!integer(a.key)||!bounded(a.from)||!Number.isFinite(a.duration)||!Number.isFinite(a.left)||a.left<0||a.duration<a.left)return false
+ return a.kind==='vault'?!!windows[a.key]&&bounded(a.to):a.kind==='break'&&!!screens[a.key]
 }
 export function windowStats(){
  const samples=[]

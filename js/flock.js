@@ -821,7 +821,9 @@ export function createFlock(scene,map){
       b.p.x=clamp(b.p.x,-limitX+1.1,limitX-1.1);
       b.p.z=clamp(b.p.z,-limitZ+1.1,limitZ-1.1);
     }
-    b.p.y=clamp(b.p.y,-210,420);sweepMove(prior,b.p,sign);
+    const intendedY=b.p.y=clamp(b.p.y,-210,420);
+    sweepMove(prior,b.p,sign);
+    if(b.vel.y>0&&b.p.y<intendedY)b.vel.y=0;
     // The step limit is for platforms we can pass underneath. The height
     // field is solid even if a jump or a sprint crosses a steep triangle.
     const traveller=sign>0&&(b.mode==='player'||b.mode==='follow');

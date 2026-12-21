@@ -1,4 +1,5 @@
 import {BODY_RADIUS} from './collision.js'
+import {screenMove,screenSight} from './town.js'
 // Inward normal in 1/32 turns. Picked against the fully built islands,
 // checking approach routes and clearance near bridge mouths and portals.
 // Keep the same layout in headless matches where roofs are not registered.
@@ -64,7 +65,7 @@ function firstHit(a,b,walls,pad=0){
  return result
 }
 export function blockedByGate(s,a,b){
- return !!s?.arena&&!!s.doors?.some(d=>nearby(d,a,b)&&firstHit(local(d,a),local(d,b),sight))
+ return !!s?.arena&&(screenSight(s,a,b)||!!s.doors?.some(d=>nearby(d,a,b)&&firstHit(local(d,a),local(d,b),sight)))
 }
 
 // Doors appear and disappear independently of the baked garden. Clip a
@@ -93,7 +94,9 @@ function eject(a){
  return best
 }
 export function resolveGateMove(s,from,to,blink=false){
- if(!s?.arena||!s.doors?.length)return to
+ if(!s?.arena)return to
+ if(s.boards?.length)to=screenMove(s,from,to,blink)
+ if(!s.doors?.length)return to
  for(const d of s.doors){
   if(!nearby(d,from,to))continue
   const start=local(d,from)

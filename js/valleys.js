@@ -2,6 +2,8 @@ import {outer} from './frontier.js';
 import {facade,trunk} from './shadow.js';
 import {v,registerRoof,regions,townRooms,nodes,bridges,docks,obstacle,wall} from './terrain.js';
 import {sceneryPoint} from './scenery.js';
+import {buildGallery} from './town-gallery.js';
+import {buildAlleys} from './town-art.js';
 
 // Keep the main line of travel clear, including approaches to each bridge.
 export function buildValleys(api){
@@ -113,6 +115,8 @@ export function buildValleys(api){
         if(Math.hypot(dx,row)>r-8||!clear(dx,row*side,6))continue;
         house(x+dx,y,z+side*row,2+rand()*.42,townRooms.some(([a,b])=>a===dx&&b===row*side));chunk('水巷民居');
       }
+      buildGallery(api,x,y,z);
+      buildAlleys(api);
       art?.street(x,y,z);
       for(let i=-20;i<=20;i++){
         block(x+i*1.75,y+.04,z,1.67,.08,3.85,0xe0cfac);
