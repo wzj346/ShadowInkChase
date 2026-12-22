@@ -17,10 +17,10 @@ const a=enter('A',true),b=enter('B'),c=enter('C')
 assert.equal(enter('Old',false,21).last.error,mismatch)
 assert(enter('A').last.error)
 assert(enter('__proto__').last.error)
-const start={host:'B',backup:'C',roles:{A:true},ai:0,hard:false}
+const start={host:'B',backup:'C',roles:{A:true},ai:0,hard:false,members:['A','B','C']}
 const epoch=a.last.epoch
 b.send({start,epoch});assert.equal(a.last.live,false)
-a.send({start:{...start,backup:'B'},epoch});assert.equal(a.last.live,false)
+a.send({start:{...start,backup:'B'},epoch});assert(a.last.notice&&!server.live)
 a.send({start,epoch});assert.equal(b.last.live,true)
 assert.equal(c.last.round,1)
 const game=b.last

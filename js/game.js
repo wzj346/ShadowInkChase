@@ -22,6 +22,7 @@ import {motionBudget,projectState,recoveryCopy,restoreStandby,validCommand,valid
 import {performanceSnapshot} from './performance.js'
 import {setInkMotionDisabled} from './ink-gel.js'
 import {connect} from './link.js'
+import {teamError} from './room.js'
 import * as audio from './audio.js'
 import {createRadarZoom} from './radar.js'
 import {paintWorld,mapDots} from './match-view.js'
@@ -100,6 +101,8 @@ export function launch(scene){
  let blinkSerial=0,warp=-1,gift=-1,notice,stamp=0,frame=0,fps=0,low=0,migration=0,viewKey='',held=false
  let authority=null,disconnected=null,standby=0,rejectedMoves=0,hostSteps=0
  let hunting=false,runnerCount=3,huntSeed=0,huntTime=0
+ let hunterMates=0,runnerMates=0,soloOpponents=1,runnerBots=0,lastJoin
+ const localOnly=['127.0.0.1','localhost','[::1]'].includes(location.hostname)
  const lineup=[null,null,null]
  const freshSeed=()=>1+Math.floor(Math.random()*999999)
  const corrections=new Set(),rejectedSeats=new Set(),allowMovement=motionBudget()
@@ -274,56 +277,88 @@ export function launch(scene){
   <div class="inkPairs">${btn('field','实战教学')+btn('drills','天赋训练场')}</div>
   <div class="inkPairs">${btn('settings','游戏设置')+btn('guide','操作指南')}</div>`,'scroll')
  }
+ function offlineRooms(tour=false){
+  const params=new URLSearchParams()
+  if(tour)params.set('explore','1')
+  const room=new URLSearchParams(location.search).get('room')
+  if(/^\d{6}$/.test(room))params.set('room',room)
+  const query=params.size?'?'+params:''
+  show(`<small>联机游玩　/　本地文件</small><h2>先打开同一个大厅</h2>
+   <p>直接打开的游戏文件只能单人游玩。和朋友一起玩，请让所有人打开同一台电脑提供的地址，或使用同一个公网大厅。</p>
+   <p><b>同一局域网</b>　房主双击游戏目录里的「启动局域网.cmd」，把窗口显示的网址发给朋友。所有人从这个网址进入，游戏期间保持窗口开启。</p>
+   <a href="https://huimo-room.huimo-play.workers.dev/${query}" target="_blank" rel="noopener noreferrer">打开公网大厅 ↗</a>
+   <small>公网版可能与本地进度不同，房号不能跨大厅使用。</small>
+   <footer>${(tour?btn('original','单人自由探索'):btn('solo','单人游玩'))+btn('back','返回首页')}</footer>`)
+ }
  function exploreMenu(){
+  if(location.protocol==='file:')return offlineRooms(true)
   const room=new URLSearchParams(location.search).get('room')||''
-  const offline=location.protocol==='file:'
+
   show(`<small>山 海 同 遊　/　1～9 人</small><h2>联机自由探索</h2>
    <p>在枕河镇相会，随时换天赋、传送到朋友身边。没有抓捕和倒计时，途中也能加入。</p>
-   ${offline?`<p>联机需要房间服务。请打开共同的游戏网址，或在游戏版目录运行 <code>npm start</code> 后进入本机大厅。</p><a href="http://127.0.0.1:18475/?explore=1">打开本机探索大厅 ↗</a>`:
-   `<label>昵称 <input id="nick" maxlength="12" value="${esc(localStorage.inkNick||'')}" placeholder="给自己取个名字"></label>
+
+   <label>昵称 <input id="nick" maxlength="12" value="${esc(localStorage.inkNick||'')}" placeholder="给自己取个名字"></label>
    <label>房间号 <input id="roomNumber" maxlength="6" inputmode="numeric" value="${esc(room)}" placeholder="加入时填六位数字"></label>
-   <footer>${btn('tourCreate','创建探索房间',!room)+btn('tourJoin','加入探索房间',!!room)}</footer>`}
+   <footer>${btn('tourCreate','创建探索房间',!room)+btn('tourJoin','加入探索房间',!!room)}</footer>
    <footer>${btn('original','单人自由探索')+btn('back','返回首页')}</footer>`)
  }
  function enter(type){
+  if(location.protocol==='file:')return offlineRooms()
   show(`<small>徽墨计划　/　联机</small><h2>${type==='create'?'创建':'加入'}房间</h2>
   <label>昵称 <input id="nick" maxlength="12" value="${esc(localStorage.inkNick||'')}"></label>
   ${type==='join'?'<label>房间号 <input id="roomNumber" maxlength="6" value="'+esc(new URLSearchParams(location.search).get('room')||'')+'"></label>':''}
   <p>仅与熟人分享 · 同名可恢复离线席位</p>${btn('go'+type,'进入大厅',true)+btn('back','返回')}`)
  }
+ function teamPreview(solo){
+  const hunterHumans=solo?Number(hunting):ids.filter(x=>roles[x]).length
+  const runnerHumans=(solo?1:ids.length)-hunterHumans
+  const h=solo?(hunting?hunterMates:soloOpponents):ai,r=solo?(hunting?runnerCount:runnerMates):runnerBots
+  const showTeam=(label,n,bots)=>`<span><b>${label} ${n+bots}</b>${n?solo?'我':'真人 '+n:''}${n&&bots?' + ':''}${bots?'AI '+bots:n?'':'空缺'}</span>`
+  return showTeam('追捕',hunterHumans,h)+'<strong>对</strong>'+showTeam('逃生',runnerHumans,r)
+ }
  function soloLobby(){
   clearTimeout(notice);$('inkNotice').textContent=''
   if(!huntSeed)huntSeed=freshSeed()
-  const count=hunting?runnerCount:ai
-  const opponent=hunting?'逃生 AI':'墨卫'
+  const count=hunting?runnerCount:soloOpponents
   const seats=lineup.slice(0,runnerCount).map((g,i)=>
    `<label>墨灵${i+1} <select id="runner${i}">${opts(['随机',...gifts],gifts[g]||'随机')}</select></label>`).join('')
   show(`<small>单 人 游 玩　/　本地离线</small><h2>选择你的阵营</h2>
    <div class="soloRoles">${btn('side:run','我来逃跑',!hunting)+btn('side:hunt','我来抓捕',hunting)}</div>
-   <p>${hunting?'沿任务点巡逻。小地图始终标出逃跑者：当前半径内为红点，超出后在边缘用箭头指方向。靠近后自动抓捕。':'先点「练习完毕」选择阵营技能。完成任务后，到灵门正面任一印台撤离。'}</p>
-   <div class="soloRow"><label>${opponent}人数 <select id="bots">${opts([1,2,3],count)}</select></label>
+   <div class="teamPreview" aria-live="polite">${teamPreview(true)}</div>
+   <div class="soloRow"><label>队友 AI <select id="allies">${hunting?opts([0,1,2],hunterMates):opts([0,1,2,3],runnerMates)}</select></label>
+   <label>对手 AI <select id="bots">${opts([1,2,3],count)}</select></label>
    <label>难度 <select id="level">${opts(['正常','困难'],hard?'困难':'正常')}</select></label></div>
-   ${hunting?`<div class="soloRow runnerSeats">${seats}</div>
+   ${hunting?`<p>沿任务点分头巡逻，靠近逃跑者会自动抓捕。下方可选对手天赋。</p>
+   <div class="soloRow runnerSeats">${seats}</div>
    <div class="seedRow"><label>开局种子 <input id="huntSeed" type="number" inputmode="numeric" min="1" max="999999" step="1" value="${huntSeed}"></label>${btn('newSeed','换一组')}</div>
-   <small>相同人数和种子可复现初始任务与出生点。困难模式下，墨灵反应更快，逃生时更倾向分头走。</small>
-   <div class="huntLogs">${btn('huntLogs',logs.enabled?'对局记录 · 开':'对局记录 · 关')}<span>仅保存在本机</span></div>`:''}
+   <small>相同阵容和种子可复现初始任务与出生点。困难模式下，逃生 AI 反应更快。</small>
+   <div class="huntLogs">${btn('huntLogs',logs.enabled?'对局记录 · 开':'对局记录 · 关')}<span>仅保存在本机</span></div>`:
+   '<p>点「练习完毕」后，AI 会加入正式阵容。和队友一起做任务、救人，最后从灵门撤离。</p>'}
    <footer>${btn('start',hunting?'开始抓捕':'进入练习',true)+btn('quit','离开')}</footer>`,'paper soloLobby')
  }
  function lobby(){
   if(s)return
   if(!code&&!link)return soloLobby()
   const manage=id===owner
-  show(`<small>等 待 大 厅　/　${code?'房间 '+code:'本地离线'}</small><h2>山河相会</h2>
+  const issue=teamError(ids.length,ids.filter(x=>roles[x]).length,ai,runnerBots)
+  show(`<small>等 待 大 厅　/　房间 ${code}　·　${localOnly?'仅本机':authority?.lan?'局域网':'联机'}</small><h2>山河相会</h2>
+   ${localOnly?'<p class="roomTip">此链接只在本机有效。和朋友同网游玩，请双击「启动局域网.cmd」并打开显示的局域网地址。</p>':''}
    ${ids.map(x=>`<div class="seat"><b>${esc(x)}</b> ${x===owner?'房主 ':''}${host===x?'主机 ':''}${x===backup?'备用 ':''}${x!==id&&!link?.ready(x)?link?.stage(x):ready[x]?'已准备':'待准备'} <span>${roles[x]?'抓捕':'逃跑'}</span></div>`).join('')}
-   ${manage?`<label>AI 抓捕者 <select id="bots">${opts(code?[0,1,2,3]:[1,2,3],ai)}</select></label><label>难度 <select id="level">${opts(['正常','困难'],hard?'困难':'正常')}</select></label>
-   ${code?'<label>游戏主机 <select id="machine">'+opts(ids,host)+'</select></label><label>备用主机 <select id="spare">'+opts(['无',...ids.filter(x=>x!==host)],backup||'无')+'</select></label><small>仅指定可信同伴担任备用，备用将接收完整对局。</small>':''}`:''}
-   <footer>${code?btn('invite','复制邀请')+btn('role','切换阵营')+btn('prepare',ready[id]?'取消准备':'准备'):''}${manage?btn('start','进入练习',true):''}${btn('quit','离开')}</footer>`)
+   <div class="teamPreview" aria-live="polite">${teamPreview(false)}</div>
+   ${manage?`<div class="soloRow"><label>追捕 AI <select id="bots">${opts([0,1,2,3],ai)}</select></label>
+   <label>逃生 AI <select id="runnerBots">${opts([0,1,2,3],runnerBots)}</select></label>
+   <label>难度 <select id="level">${opts(['正常','困难'],hard?'困难':'正常')}</select></label></div>
+   <div class="soloRow"><label>游戏主机 <select id="machine">${opts(ids,host)}</select></label>
+   <label>备用主机 <select id="spare">${opts(['无',...ids.filter(x=>x!==host)],backup||'无')}</select></label></div>
+   <small>仅指定可信同伴担任备用，备用将接收完整对局。</small>`:'<small>AI 难度 · '+(hard?'困难':'正常')+'　由房主设置阵容</small>'}
+   ${issue?'<p class="teamIssue">'+issue+'</p>':''}
+   <footer>${btn('invite',localOnly?'复制本机链接':'复制邀请')+btn('role','切换阵营')+btn('prepare',ready[id]?'取消准备':'准备')+(manage?btn('start','进入练习',true):'')+btn('quit','离开')}</footer>`,'paper soloLobby roomLobby')
  }
- function sync(){link?.send({lobby:{host,backup,ai,hard,roles,ready}})}
+ function sync(){link?.send({lobby:{host,backup,ai,runnerBots,hard,roles,ready}})}
  function newGame(){
   const hunt=!link&&!code&&hunting
   help=false
-  s=hunt?newHunt(id,runnerCount,hard,huntSeed,lineup):newPractice(ids.map(x=>({name:x,id:x,h:!!roles[x]})),ai,hard)
+  s=hunt?newHunt(id,runnerCount,hard,huntSeed,lineup,hunterMates):newPractice(ids.map(x=>({name:x,id:x,h:!!roles[x]})),link?ai:soloOpponents,hard,link?runnerBots:runnerMates)
   huntTime=0;showAll=false;viewTrack=0
   blinkSerial=0;warp=gift=-1;dialog='';last='';viewKey='';refresh()
  }
@@ -349,14 +384,17 @@ export function launch(scene){
   s=null;ready={};dialog='';last='';warp=gift=-1;viewKey='';b.stop()
   cycle(null);paintWorld(b,null);home();lobby()
  }
- function join(create,tour=false){
-  if(location.protocol==='file:')return tell('联机需启动 npm start 或打开已部署的游戏网址')
-  id=$('nick').value.trim();code=create?String(Math.floor(100000+Math.random()*900000)):$('roomNumber').value.trim()
-  if(id in Object.prototype||!/^[\p{L}\p{N}_-]{1,12}$/u.test(id)||!/^\d{6}$/.test(code))return tell('请填写昵称和六位房间号')
+ function join(create,tour=false,retry=null){
+  if(location.protocol==='file:')return offlineRooms(tour)
+  const nick=retry?.id??$('nick').value.trim(),number=retry?.code??(create?String(Math.floor(100000+Math.random()*900000)):$('roomNumber').value.trim())
+  if(nick in Object.prototype||!/^[\p{L}\p{N}_-]{1,12}$/u.test(nick))return tell('昵称请用 1 到 12 个文字、数字、下划线或短横线')
+  if(!/^\d{6}$/.test(number))return tell('请输入六位房间号')
+  id=nick;code=number;lastJoin={id,code,create,tour}
   localStorage.inkNick=id
   host=owner=id;ids=[id];link?.close();ready={};roles={};backup=''
   show('<h2>正在连接房间服务</h2>'+btn('quit','取消'))
   link=connect(id,code,create,(list,isTour,room)=>{
+   lastJoin.create=false;lastJoin.tour=isTour
    const oldRoom=authority
    authority=room;ids=list;owner=ids[0]
    if(isTour){
@@ -372,7 +410,7 @@ export function launch(scene){
     for(const x of rejectedSeats)if(!ids.includes(x))rejectedSeats.delete(x)
     if(room.start){
      hostSteps=0
-     ai=room.start.ai;hard=room.start.hard;roles=Object.fromEntries(ids.map(x=>[x,room.start.hunters.includes(x)]))
+     ai=room.start.ai;runnerBots=room.start.runnerBots;hard=room.start.hard;roles=Object.fromEntries(ids.map(x=>[x,room.start.hunters.includes(x)]))
      if(id===host)newGame()
     }
     if(room.takeover){
@@ -395,11 +433,16 @@ export function launch(scene){
   },(x,m,seq)=>{
    if(!authority.live){
     if(x===owner&&m.lobby&&ids.includes(m.lobby.host)){
-     ;({host,backup,ai,hard,roles,ready}=m.lobby)
+     const spec=m.lobby
+     if(![spec.ai,spec.runnerBots].every(n=>Number.isInteger(n)&&n>=0&&n<=3)||
+        !spec.roles||!spec.ready||typeof spec.hard!=='boolean'||typeof spec.backup!=='string')return
+     ;({host,backup,ai,runnerBots,hard,roles,ready}=m.lobby)
      lobby()
     }
     if(id===owner&&['role','prepare'].includes(m.action)){
-     if(m.action==='role')roles[x]=!roles[x];else ready[x]=!ready[x]
+     if(typeof m.value!=='boolean')return
+     if(m.action==='role'){roles[x]=m.value;ready[x]=false}
+     else ready[x]=m.value
      sync();lobby()
     }
     return
@@ -429,7 +472,10 @@ export function launch(scene){
  function lost(message){
   disconnected=link?.status();link?.close();link=null;authority=null
   reset();code='';host=owner=id;ids=[id];backup=''
-  show(`<h2>暂时无法联机</h2><p>${esc(message)}</p>${btn('diagnostics','导出诊断')+btn('back','返回首页')}`)
+  show(`<h2>暂时无法联机</h2><p>${esc(message)}</p>
+   <p>房间 ${esc(lastJoin.code)} · ${esc(lastJoin.id)}</p>
+   <small>请确认大家打开的是同一个大厅。重进时使用原昵称，若房间已关闭，请重新建房。</small>
+   <footer>${btn('rejoin',lastJoin.create?'重试建房':'重新加入',true)+btn('editJoin','修改信息')+btn('diagnostics','导出诊断')+btn('back','返回首页')}</footer>`)
  }
  function broadcast(){
   s.epoch=authority.epoch;s.tick=hostSteps
@@ -590,7 +636,7 @@ export function launch(scene){
     screen.dataset.hash=hash
     show(`<small>选择天赋　·　<span id="time"></span></small><h2>${p?.ready?'天赋已选 · 等待队友':s.retry?'天赋冲突 · 请重选':'选择你的天赋'}</h2>
     ${talentCards(!!p?.h,p?.g,conf.bindings)}
-    ${s.practiceSeed?'逃生 AI　'+s.ps.filter(a=>!a.h).map(a=>gifts[a.g]).join('　')+'　·　种子 '+s.practiceSeed:s.ps.filter(a=>a.h===p?.h).map(a=>esc(a.name)+' · '+(a.ready?gifts[a.g]:'待选')).join('　')}`,'paper wideInk')
+    ${s.practiceSeed?'逃生 AI　'+s.ps.filter(a=>!a.h).map(a=>gifts[a.g]).join('　')+'　·　种子 '+s.practiceSeed:s.ps.filter(a=>a.h===p?.h).map(a=>esc(a.name)+' · '+(a.ai?'AI 自动搭配':a.ready?gifts[a.g]:'待选')).join('　')}`,'paper wideInk')
    }
   }else if(playing(s)&&q){
    if(arena(s)&&!s.pause){
@@ -631,8 +677,8 @@ export function launch(scene){
 
    const markup=exploring(s)?tourBoard(q):`<div id="bar" class="hudbox"><meter min="0" max="${s.limit}" value="${s.red}"></meter>　${s.phase}　${clock(s.left)}　<meter min="0" max="${s.target}" value="${s.green}"></meter></div>
     <div id="callout">${effects?effects+'　':''}${esc(pauseHint)}${q.immune?'　保护 '+Math.ceil(q.immune)+'s':''}${q.jump?'　传送 '+Math.ceil(q.jump.time):''}${exitHint?'　'+exitHint:''}</div>
-    <div id="party" class="hudbox">${team(q)} · ${gifts[q.g]}　${btn('guide','?')}${btn('menu','☰')}<br>${s.ps.filter(a=>a.h===q.h).map(a=>esc(a.name)+'　'+(a.out|| (a.seal?'解封 '+sealPercent(a)+'% · 最快 '+Math.ceil(soloTime(s,a)-1e-8)+' 秒':a.away?'离线':gifts[a.g]))).join('<br>')}<br>${btn('map','M 山海图')}${btn('nav','N')}<br><small>${fps} FPS　${migration?'恢复中 '+Math.ceil(Math.max(0,migration-performance.now())/1000)+'s':link?'联机':'本地'}</small></div>
-    <div id="quests" class="hudbox">${prep?q.alley!=null?practiceHelp[q.alley]:q.gateView===q.warp?(q.h?'守住手印 · 屏风挡抓取':'向前走进印台 · 站满 3 秒<br>金光接引后可离开，再等 2 秒'):'赛前练习 · 可换阵营<br>点「练开门」前往双印门<br>按 M 换地点，准备后再选角':run?'已撤离 '+escaped+' / '+s.n+' 人<br>逃跑方需 '+required+' 人撤离获胜<p>'+exitInfo+'</p>':(q.h?'情报':'任务')+'　'+btn('more',showAll?'收起':'列表')+'<br>抓 '+s.red+' / '+s.limit+'　逃 '+s.green+' / '+s.target}
+    <div id="party" class="hudbox">${team(q)} · ${gifts[q.g]}　${btn('guide','?')}${btn('menu','☰')}<br>${s.ps.filter(a=>a.h===q.h).map(a=>esc(a.name)+(a.ai?' · AI':'')+'　'+(a.out|| (a.seal?'解封 '+sealPercent(a)+'% · 最快 '+Math.ceil(soloTime(s,a)-1e-8)+' 秒':a.away?'离线':gifts[a.g]))).join('<br>')}<br>${btn('map','M 山海图')}${btn('nav','N')}<br><small>${fps} FPS　${migration?'恢复中 '+Math.ceil(Math.max(0,migration-performance.now())/1000)+'s':link?'联机':'本地'}</small></div>
+    <div id="quests" class="hudbox">${prep?q.alley!=null?practiceHelp[q.alley]:q.gateView===q.warp?(q.h?'守住手印 · 屏风挡抓取':'向前走进印台 · 站满 3 秒<br>金光接引后可离开，再等 2 秒'):'赛前练习 · 可换阵营<br>点「练开门」前往双印门<br>准备后选角，AI 加入正式阵容':run?'已撤离 '+escaped+' / '+s.n+' 人<br>逃跑方需 '+required+' 人撤离获胜<p>'+exitInfo+'</p>':(q.h?'情报':'任务')+'　'+btn('more',showAll?'收起':'列表')+'<br>抓 '+s.red+' / '+s.limit+'　逃 '+s.green+' / '+s.target}
     ${s.phase==='常规'?'<div class="jobIntel">'+(q.h?'全图任务':'团队共享 · '+JOB_REACH+' 米')+'　'+jobs.length+' 处</div>':''}
     ${target&&!(prep&&q.alley!=null)?`<h3>${d?'撤离 · '+d.name:(j?.slot?'<b class="jobNumber">'+j.slot+'</b> ':'')+esc(target.title||'救援')}</h3>${direction(q,target)}　${esc(target.name||'')}`:''}
     ${search?'<p>向'+compass(search)+'探索，留意小地图金弧</p>':''}
@@ -671,7 +717,7 @@ export function launch(scene){
   if(k==='tourCreate'||k==='tourJoin')join(k==='tourCreate',true)
   if(k==='visit')command('visit',x)
   if(k==='original'){location.hash='original';location.reload()}
-  if(k==='solo'){id=host=owner='旅人';ids=[id];code='';roles={};lobby()}
+  if(k==='solo'){id=host=owner='旅人';ids=[id];code='';roles={};ready={};lobby()}
   if(!s&&!code&&!link){
    if(k==='side'){hunting=x==='hunt';lobby()}
    if(k==='newSeed'){huntSeed=freshSeed();lobby()}
@@ -680,6 +726,11 @@ export function launch(scene){
   if(k==='huntAgain'&&s?.practiceSeed&&s.phase==='结算'&&!link){reset();newGame()}
   if(k==='create'||k==='join')enter(k)
   if(k==='gojoin'||k==='gocreate')join(k==='gocreate')
+  if(k==='rejoin'&&lastJoin&&!link)join(lastJoin.create,lastJoin.tour,lastJoin)
+  if(k==='editJoin'&&lastJoin&&!link){
+   if(lastJoin.tour)exploreMenu();else enter(lastJoin.create?'create':'join')
+   if($('roomNumber'))$('roomNumber').value=lastJoin.code
+  }
   if(k==='guide')guide()
   if(k==='diagnostics')downloadDiagnostics()
   if(k==='settings')settings()
@@ -707,14 +758,16 @@ export function launch(scene){
   if(k==='quit'){logs.finish(null);link?.close();location.replace(location.href.split('?')[0]);location.reload();return}
   if(k==='invite'){
    const url=location.origin+location.pathname+'?room='+code+(exploring(s)?'&explore=1':'')
-   const message=location.hostname==='127.0.0.1'?'已复制本机链接，仅限这台电脑使用':'邀请链接已复制'
-   if(!navigator.clipboard)prompt('邀请链接',url)
-   else navigator.clipboard.writeText(url).then(()=>tell(message)).catch(()=>prompt('邀请链接',url))
+   const message=localOnly?'已复制本机链接，仅限这台电脑使用':authority?.lan?'已复制局域网邀请，请让朋友连接同一网络':'邀请链接已复制'
+   const label=localOnly?'仅本机可用，不可发给其他设备':authority?.lan?'局域网邀请链接，复制后发给同一网络的朋友':'邀请链接'
+   if(!navigator.clipboard)prompt(label,url)
+   else navigator.clipboard.writeText(url).then(()=>tell(message)).catch(()=>prompt(label,url))
   }
   if(k==='role'||k==='prepare'){
    if(!link.ready(owner))return tell('正在连接房主，请稍后准备')
-   if(id!==owner)link.send({action:k},owner)
-   else {if(k==='role')roles[id]=!roles[id];else ready[id]=!ready[id];sync();lobby()}
+   const value=k==='role'?!roles[id]:!ready[id]
+   if(id!==owner)link.send({action:k,value},owner)
+   else {if(k==='role'){roles[id]=value;ready[id]=false}else ready[id]=value;sync();lobby()}
   }
   if(k==='start'){
    if(!link&&!code&&hunting){
@@ -726,9 +779,10 @@ export function launch(scene){
     if(picked.length!==new Set(picked).size)return tell('墨灵天赋不能重复，也可以选择随机')
     admin('start');return
    }
-   if(ids.length>9||!ids.some(a=>!roles[a])||!ai&&!ids.some(a=>roles[a]))return tell('需 1～9 位真人且双方都有人')
+   const issue=teamError(ids.length,ids.filter(x=>roles[x]).length,link?ai:soloOpponents,link?runnerBots:runnerMates)
+   if(issue)return tell(issue)
    if(ids.some(x=>x!==id&&(!link.ready(x)||!ready[x])))return tell('等待队友连接并准备')
-   if(link)link.start({ai,hard,roles,host,backup});else admin('start')
+   if(link)link.start({ai,runnerBots,hard,roles,host,backup});else admin('start')
   }
   if(k==='end'&&confirm('确定提前结束本局？'))admin('end')
   if(k==='again')admin('end')
@@ -779,13 +833,22 @@ export function launch(scene){
   if(a.id==='invertY'||a.id==='reduceMotion'){conf[a.id]=a.checked;setInkMotionDisabled(conf.reduceMotion);save();return}
   if(a.id==='q'){conf.q=['low','low','auto','high'][a.selectedIndex];b.quality(conf.q);audio.configure(conf);save();return}
   if(a.id==='fps'){conf.fps=+x;save();return}
+  if(!code&&!link&&!s&&(a.id==='allies'||a.id==='bots'&&!hunting)){
+   if(a.id==='bots')soloOpponents=+x
+   else if(hunting)hunterMates=+x
+   else runnerMates=+x
+   screen.querySelector('.teamPreview').innerHTML=teamPreview(true)
+   return
+  }
   if(!code&&!link&&!s&&hunting){
    if(a.id==='bots'){runnerCount=+x;soloLobby();return}
    if(/^runner[0-2]$/.test(a.id)){lineup[+a.id.at(-1)]=gifts.includes(x)?gifts.indexOf(x):null;return}
    if(a.id==='huntSeed'){if(a.validity.valid&&Number.isInteger(a.valueAsNumber))huntSeed=a.valueAsNumber;return}
   }
   if(a.id==='bots')ai=+x
+  if(a.id==='runnerBots')runnerBots=+x
   if(a.id==='level')hard=x==='困难'
+  if(code&&id===owner&&['bots','runnerBots'].includes(a.id))lobby()
   if(a.id==='machine'){host=x;if(backup===host)backup='';lobby()}
   if(a.id==='spare')backup=x==='无'?'':x
   save();if(code&&id===owner&&!exploring(s))sync()

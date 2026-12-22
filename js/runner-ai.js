@@ -1,7 +1,7 @@
 import {charmDetour} from './charms.js'
 import {screens,townOption,useTown} from './town.js'
-// Decisions live outside of players and snapshots. Only the offline hunter
-// mode calls this module. All interactions go through the normal match rules.
+// The host rebuilds decisions from the current team after a handover.
+// All interactions go through the same match rules as human inputs.
 import {moveRunner,routeDistance} from './runner-motion.js'
 import {helpSeconds,runeOpen} from './rescue.js'
 import {FAST_SPEED,PURSUIT_RATE} from './speed.js'
@@ -81,14 +81,23 @@ function scout(s,p,b,reserved){
 function planWork(s,team,brains,visible,{dist,interactionTarget}){
  const available=new Set(team.filter(p=>free(p)&&!p.body&&!p.disguise))
  const goals=new Map()
+ // Reserve only work a player is actually doing. Tracking a job or
+ // standing near it is not a commitment to stay for a group channel.
+ const helping=new Map()
+ for(const p of s.ps){
+  if(p.ai||p.h||p.away||!free(p))continue
+  const target=interactionTarget(s,p)
+  if(target&&(p.use||target.code&&target.people?.includes(p.id)))
+   helping.set(target,(helping.get(target)||0)+1)
+ }
  function book(p,g){available.delete(p);goals.set(p,g)}
  for(const p of available){
   const cargo=visible.find(j=>j.owner===p.id)
   if(cargo)book(p,cargo)
  }
  const assists=[]
- for(const q of team){
-  if(q.out||!q.seal)continue
+ for(const q of s.ps){
+  if(q.h||q.out||!q.seal||helping.has(q))continue
   // Infinite arrival keeps the progress already earned, with no further help.
   const alone=Math.min(s.left,helpSeconds(s,q,Infinity))
   for(const p of available){
@@ -121,16 +130,18 @@ function planWork(s,team,brains,visible,{dist,interactionTarget}){
  while(available.size&&jobs.length){
   let choice,crew,best=Infinity
   for(const j of jobs){
-   if(j.need>available.size||!j.need)continue
+   const need=j.need-(helping.get(j)||0)
+   if(need>available.size||!(need>0))continue
    const group=Array.from(available,p=>{
     const b=brains.get(p)
     const risk=b.blocked.get(j.uid)>s.t?3000:0
     const stay=b.goal===j?Math.min(100,36+64*j.progress):0
     return {p,cost:Math.max(0,routeDistance(p,j,b.avoid,s.arena)-stay)+risk}
-   }).sort((a,b)=>a.cost-b.cost).slice(0,j.need)
+   }).sort((a,b)=>a.cost-b.cost).slice(0,need)
    // Budget a 15-second trip for a delivery without peeking at later stages.
    const work=j.seconds+(j.cargo?15:0)
-   const price=(group.at(-1).cost+FAST_SPEED*work)*j.need/j.points
+   // Prioritize a waiting teammate while retaining the guarded-site cost.
+   const price=(group.at(-1).cost+FAST_SPEED*work)*need/j.points*(helping.has(j)?.25:1)
    if(price<best){choice=j;crew=group;best=price}
   }
   if(!choice)break
@@ -155,6 +166,12 @@ function planWork(s,team,brains,visible,{dist,interactionTarget}){
 
 function planExits(s,team,brains,{guided,dist}){
  const taken=new Map()
+ for(const p of s.ps){
+  if(p.ai||p.h||p.out||!p.exitDoor)continue
+  const door=s.doors.find(d=>d.id===p.exitDoor)
+  const pad=door?.pads?.[p.exitPad]||door
+  if(pad)taken.set(pad,(taken.get(pad)||0)+1)
+ }
  for(const p of team){
   if(!free(p)||guided(p)||p.body||p.disguise)continue
   const b=brains.get(p)
@@ -366,7 +383,8 @@ export function stepRunners(s,dt,rules){
   }
  }
  const jobs=team.length?visibleJobs(s,team[0]):[]
- const roster=team.map(p=>free(p)?p.warp:'-').join('/')+'|'+jobs.map(j=>j.uid+'-'+j.id+'-'+j.owner+'-'+j.need).join('/')
+ const players=s.ps.filter(p=>!p.ai&&!p.h).map(p=>free(p)?p.useTarget??'': '-').join('/')
+ const roster=team.map(p=>free(p)?p.warp:'-').join('/')+'|'+players+'|'+jobs.map(j=>j.uid+'-'+j.id+'-'+j.owner+'-'+j.need).join('/')
  if(state.roster!==roster){state.roster=roster;state.plan=state.sense=0}
  if(s.t>=state.sense){
   const hunters=arenaVision(s)?[]:s.ps.filter(p=>p.h&&!p.out)

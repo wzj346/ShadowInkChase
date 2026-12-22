@@ -4,8 +4,9 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node world.test.mjs && node shore.test.mjs && node match.test.mjs && node talents.test.mjs && node charms.test.mjs && node exit-gate.test.mjs && node collision.test.mjs && npm run test:town && node gate-camera.test.mjs && node actor-spacing.test.mjs && node detours.test.mjs && node vision.test.mjs && node hunter-radar.test.mjs && node enemy-map.test.mjs && node map-jobs.test.mjs && node hunter-ai.test.mjs && node runner-discovery.test.mjs && node rescue.test.mjs && node objectives.test.mjs && node runner-motion.test.mjs && node runner-ai.test.mjs && node tutorial.test.mjs && node lesson-run.test.mjs && node lesson-hunt.test.mjs && node drills.test.mjs && npm run test:v22 && npm run test:balance",
+    "test": "node world.test.mjs && node shore.test.mjs && node match.test.mjs && node teammate.test.mjs && node team-room.test.mjs && node talents.test.mjs && node charms.test.mjs && node exit-gate.test.mjs && node collision.test.mjs && npm run test:town && node gate-camera.test.mjs && node actor-spacing.test.mjs && node detours.test.mjs && node vision.test.mjs && node hunter-radar.test.mjs && node enemy-map.test.mjs && node map-jobs.test.mjs && node hunter-ai.test.mjs && node runner-discovery.test.mjs && node rescue.test.mjs && node objectives.test.mjs && node runner-motion.test.mjs && node runner-ai.test.mjs && node tutorial.test.mjs && node lesson-run.test.mjs && node lesson-hunt.test.mjs && node drills.test.mjs && npm run test:v22 && npm run test:balance",
     "check:arena": "node arenacheck.mjs",
+    "check:teams": "node teamcheck.mjs",
     "test:town": "node town.test.mjs && node gallery.test.mjs && node town-ai.test.mjs && node opening.test.mjs",
     "check:town": "node towncheck.mjs",
     "check:field": "node fieldcheck.mjs",
@@ -16,7 +17,8 @@
     "build": "node build.mjs",
     "check": "node filecheck.mjs",
     "start": "node serve.mjs",
-    "test:v22": "node feel.test.mjs && node art.test.mjs && node feedback.test.mjs && node perf.test.mjs && node network.test.mjs && node level.test.mjs",
+    "lan": "node serve.mjs --lan",
+    "test:v22": "node feel.test.mjs && node art.test.mjs && node feedback.test.mjs && node perf.test.mjs && node network.test.mjs && node link.test.mjs && node lan.test.mjs && node level.test.mjs",
     "check:v22": "node settingscheck.mjs && node networkcheck.mjs && node hostcheck.mjs",
     "audit:level": "node tools/level-audit.mjs"
   },

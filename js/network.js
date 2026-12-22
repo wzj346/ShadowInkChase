@@ -107,7 +107,11 @@ export function projectState(s,id){
 // Only the explicitly appointed peer holds this in-memory recovery copy.
 // Away times travel as durations, not a timestamp from another machine.
 export function recoveryCopy(s,now){
- return {...s,ps:s.ps.map(p=>({...p,away:p.away?Math.max(1,now-p.away):0}))}
+ // After practice all bots are already present in ps. Omit the duplicate
+ // roster so a large match has room for the standby's full recovery state.
+ const copy={...s,ps:s.ps.map(p=>({...p,away:p.away?Math.max(1,now-p.away):0}))}
+ if(s.phase!=='练习')delete copy.bots
+ return copy
 }
 export function restoreStandby(s,now){
  for(const p of s.ps){

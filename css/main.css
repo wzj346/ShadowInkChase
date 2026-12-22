@@ -835,6 +835,17 @@ input[type=range]::-moz-range-thumb{width:15px;height:15px;border-radius:50%;bac
 #inkGame .seat,#inkGame label{display:block;padding:8px;border-bottom:1px solid #846d4b44}
 #inkGame .seat span{float:right;color:#99472f}
 #inkGame .soloLobby h2{margin:6px 0 10px}
+#inkGame .teamPreview{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;text-align:center;gap:10px;margin:12px 0 4px;padding:10px 6px;background:#d2c19b30;border-block:1px solid #947e5d4d;font:14px/1.45 var(--sans);font-variant-numeric:tabular-nums}
+#inkGame .teamPreview strong{font:18px var(--brush);color:#715b3c}
+#inkGame .teamPreview b{display:block;color:#15584c;font:600 19px/1.45 var(--serif,serif);letter-spacing:.1em}
+#inkGame .teamPreview span:first-child b{color:#99472f}
+#inkGame .paper.roomLobby{width:min(600px,95vw);padding:20px 28px}
+#inkGame .roomLobby .soloRow label{min-width:126px}
+#inkGame .roomLobby select{max-width:9em}
+#inkGame .roomLobby p.roomTip,#inkGame .roomLobby p.teamIssue{font:14px/1.5 var(--sans);color:#81351c}
+#inkGame .roomLobby footer{display:flex;flex-wrap:wrap;gap:6px}
+#inkGame .roomLobby footer button{margin:0;flex:1 0 auto;padding:8px}
+@media(max-width:460px){#inkGame .paper.roomLobby{padding:14px 16px}#inkGame .roomLobby .soloRow label{flex-basis:100%}}
 #inkGame .soloLobby p{margin:10px 0;font:15px/1.7 var(--sans)}
 #inkGame .soloRoles,#inkGame .soloRow,#inkGame .seedRow,#inkGame .huntLogs{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 #inkGame .soloRoles button{margin:0;flex:1;padding:11px;font-size:18px;letter-spacing:.1em}

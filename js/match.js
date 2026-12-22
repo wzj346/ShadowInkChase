@@ -724,8 +724,10 @@ export function tick(s,dt,guard=localDefence){
  if(s.phase!=='练习'||arena(s))updateLoot(s,dt)
  for(const m of s.marks)if(m.track&&m.life>3){const t=s.ps.find(q=>q.id===m.track);if(t&&!t.out)Object.assign(m,pos(t))}
  const runners=s.ps.filter(p=>!p.h&&!p.out)
- // Local opponents perform legal inputs before use targets are resolved.
- if(s.practiceSeed)stepRunners(s,dt,runnerRules)
+ // Only permanent AI seats join the runner squad. Disconnected players
+ // keep the existing grace period and can reclaim control on reconnect.
+ const squad=(s.practiceSeed||s.arena&&!s.tutorial)&&runners.some(p=>p.ai)
+ if(squad)stepRunners(s,dt,runnerRules)
  // Resolve once before any rescue, pickup or completion can change the list.
  const holding=new Map()
  for(const p of runners)if(p.use){
@@ -776,7 +778,7 @@ export function tick(s,dt,guard=localDefence){
  }
  for(const p of s.ps){
   if(!active(p)||p.frozen)continue
-  const piloted=s.practiceSeed&&p.ai&&!p.h
+  const piloted=squad&&p.ai&&!p.h
   if(!piloted&&(p.ai||p.away&&Date.now()-p.away>5000))bot(s,p,dt,guard)
   if(!p.last||dist(p,p.last)>.25){p.last=pos(p);p.still=0}else p.still+=dt
  }
@@ -827,16 +829,19 @@ export function tick(s,dt,guard=localDefence){
 }
 const runnerRules={act,interactionTarget,clearLine,dist,guided}
 
-// Offline only. A human selects a gift against one to three independent
-// runners. Skip empty free practice and use the normal draft and countdown.
-export function newHunt(id,count,hard,seed,lineup=[]){
+const runnerSeats=count=>Array.from({length:count},(_,i)=>({id:'@run'+i,name:'墨灵'+(i+1),ai:true,h:false}))
+
+// Seeded hunter practice skips free practice and keeps the normal draft.
+export function newHunt(id,count,hard,seed,lineup=[],hunterBots=0){
+ if(!Number.isInteger(hunterBots)||hunterBots<0||hunterBots>2)
+  throw new RangeError('Invalid hunter teammate count')
  if(!Number.isInteger(count)||count<1||count>3||!Number.isInteger(seed)||seed<1||seed>999999)
   throw new RangeError('Invalid hunter practice size or seed')
  const chosen=lineup.slice(0,count).filter(g=>g!=null)
  if(chosen.some(g=>!Number.isInteger(g)||!gifts[g])||new Set(chosen).size!==chosen.length)
   throw new RangeError('Invalid runner lineup')
- const users=[{id,name:id,h:true},...Array.from({length:count},(_,i)=>({id:'@run'+i,name:'墨灵'+(i+1),ai:true,h:false}))]
- const s=create(users,0,hard,seed)
+ const users=[{id,name:id,h:true},...runnerSeats(count)]
+ const s=create(users,hunterBots,hard,seed)
  s.arena=true
  const pool=shuffle(s,[0,1,2,3,4]).filter(g=>!chosen.includes(g))
  for(let i=0;i<count;i++)s.ps[i+1].g=lineup[i]??pool.pop()
@@ -891,8 +896,10 @@ function finishPractice(s){
  s.pulse=s.uid=s.noticeTime=0
  delete s.notice;delete s.practiceHit;delete s.visionMemory
 }
-export function newPractice(users,ai,hard){
- const s=create(users,ai,hard)
+export function newPractice(users,ai,hard,runnerBots=0){
+ if(!Number.isInteger(runnerBots)||runnerBots<0||runnerBots>3)
+  throw new RangeError('Invalid runner teammate count')
+ const s=create([...users,...runnerSeats(runnerBots)],ai,hard)
  s.arena=true
  s.duration=duration(s.ps.length)
  s.bots=s.ps.filter(p=>p.ai);s.ps=s.ps.filter(p=>!p.ai)

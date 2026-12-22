@@ -51,7 +51,7 @@ export function patrol(s,p){
  const dest=p.dest
  const current=points.find(j=>dest&&j.uid===dest.uid&&distance(j,dest)<.25)
  if(current&&distance(p,current)>reach&&s.t<p.until)return
- const others=s.ps.filter(q=>q!==p&&q.h&&q.ai&&q.dest)
+ const others=s.ps.filter(q=>q!==p&&q.h&&!q.away&&!q.out&&(q.ai?q.dest:!q.frozen))
  let best=Infinity,next,length
  const checked={}
  for(const j of jobs)if(dest?.checked?.[j.uid]!=null)checked[j.uid]=dest.checked[j.uid]
@@ -64,7 +64,7 @@ export function patrol(s,p){
   // A recent visit adds up to 40 seconds of declining cost, expressed in
   // route metres. A teammate's current reservation is a soft penalty too.
   const recent=Math.max(0,(checked[j.uid]??-Infinity)+40-s.t)
-  const busy=others.some(q=>distance(q.dest,j)<10)
+  const busy=others.some(q=>distance(q.ai?q.dest:q,j)<10)
   const cost=travel+recent*24+(busy?800:0)
   if(cost<best){best=cost;next=j;length=travel}
  }
@@ -186,12 +186,16 @@ function waterLeg(p,goal){
  }
  return leg
 }
+// A human has no AI waypoint. Count only a nearby active pursuit as
+// coverage, without inferring a destination from private controls.
+const engaged=(p,q)=>p.pursuing&&!p.away&&distance(p,q)<16
 export function huntTarget(s,p,candidates){
  if(!s.hard||candidates.length<2)return candidates[0]
  const score=q=>{
   const gap=distance(p,q)
   if(gap<9)return gap-1000
-  const busy=s.ps.some(m=>m!==p&&m.h&&m.ai&&m.seek&&!m.frozen&&distance(m.seek,q)<8&&distance(m,q)<gap)
+  const busy=s.ps.some(m=>m!==p&&m.h&&!m.frozen&&!m.out&&
+   (m.ai?m.seek&&distance(m.seek,q)<8:engaged(m,q))&&distance(m,q)<gap)
   const match=p.g===2&&submerged(q)||p.g===1&&high(q)
   return gap+(busy?24:0)-(match?16:0)-8*(q.hits||0)
  }
@@ -203,8 +207,9 @@ export function huntPlan(s,p,target,dt){
   b={phase:s.phase,warp:p.warp,next:0}
   navigation.set(p,b)
  }
- const mates=s.ps.filter(q=>q!==p&&q.ai&&q.h&&!q.out&&!q.frozen)
+ const mates=s.ps.filter(q=>q!==p&&q.h&&!q.out&&!q.frozen)
  const covered=point=>mates.some(q=>{
+  if(!q.ai)return engaged(q,point)&&distance(q,point)<distance(p,point)
   const goal=q.seek||q.dest
   const gap=distance(q,point)-distance(p,point)
   return goal&&horizontal(goal,point)<35&&(gap<0||gap===0&&q.id<p.id)
