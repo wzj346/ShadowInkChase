@@ -16,11 +16,12 @@ import * as T from 'three'
 import {NORMAL_SPEED,PURSUIT_RATE,PURSUIT_RANGE,pursuitRate,isNight} from './speed.js'
 import {guided,OPEN_SECONDS,EXIT_SECONDS,gifts,colors,spots,gates,openGate,active,playing,newPractice,exploring,exploreRoom,instantTravel,markLabels,interactionTarget,act,tick,dist,radius,canCatch,GROUND_RADIUS,AIR_RADIUS,verdict} from './match.js'
 import {limitX,limitZ} from './frontier.js'
-import {giftGuide} from './flock.js'
+import {giftGuide,skinOptions} from './flock.js'
 import {createKeyEdges} from './feel.js'
 import {motionBudget,projectState,recoveryCopy,restoreStandby,validCommand,validSnapshot} from './network.js'
 import {performanceSnapshot} from './performance.js'
-import {setInkMotionDisabled} from './ink-gel.js'
+import {legacyArt,setInkMotionDisabled} from './ink-gel.js'
+import {state as profile,commit} from './store.js'
 import {connect} from './link.js'
 import {teamError} from './room.js'
 import * as audio from './audio.js'
@@ -505,10 +506,15 @@ export function launch(scene){
   const sliders=group=>Object.entries(group).map(([id,label])=>
    `<label class="inkLevel">${label}<input id="${id}" type="range" ${group===looks?'min=".25" max="3" step=".05"':'min="0" max="1" step=".01"'} value="${conf[id]}"><output for="${id}">${levelText(id,conf[id])}</output></label>`).join('')
   const keyLabel=k=>k===' '?'空格':esc(String(k).toUpperCase())
+  const currentSkin=skinOptions.find(s=>s.id===profile.settings.skin)||skinOptions[0]
+  const skinControl=legacyArt?'':`<p><b>化身皮肤</b>　仅本地化身生效</p>
+   <div class="skin-list">${skinOptions.map(s=>`<button data-do="skin:${s.id}" class="skin-choice${s.id===currentSkin.id?' on':''}" aria-pressed="${s.id===currentSkin.id}" style="--skin-a:${s.color};--skin-b:${s.accent}"><i aria-hidden="true"></i><span>${s.name}</span></button>`).join('')}</div>
+   <p class="skin-note">${currentSkin.note}</p>`
   show(`<header><h2>游戏设置</h2>
    <label>画质 <select id="q">${opts(['极简','流畅','均衡','精美'],conf.q==='low'?'流畅':conf.q==='high'?'精美':'均衡')}</select></label>
    <label>帧率 <select id="fps">${opts([30,45,60,90,120,240],conf.fps)}</select></label>
    ${btn('safe',conf.safe?'性能保护 · 开':'性能保护 · 关')}</header>
+   ${skinControl}
    <div class="inkAdjust">
     <fieldset><legend>镜头</legend>${sliders(looks)}
      <label><input id="invertY" type="checkbox" ${conf.invertY?'checked':''}>反转鼠标纵向</label>
@@ -734,6 +740,10 @@ export function launch(scene){
   if(k==='guide')guide()
   if(k==='diagnostics')downloadDiagnostics()
   if(k==='settings')settings()
+  if(k==='skin'&&!legacyArt&&skinOptions.some(s=>s.id===x)){
+   commit(s=>{s.settings.skin=x},{silent:true})
+   settings()
+  }
   if(k==='balance'&&!s)records()
   if(k==='balanceToggle'&&!s){logs.toggle();records()}
   if(k==='balanceSave')logs.download()

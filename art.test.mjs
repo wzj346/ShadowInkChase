@@ -24,6 +24,11 @@ function draw(kit,b,dt=1/60,low=false){
  assert.ok(y>=.899999&&y<=1.100001)
  assert.ok(b.body.matrix.elements.every(Number.isFinite))
  assert.equal(b.eyes.length,2)
+ assert.equal(b.ears.length,2)
+ assert.equal(b.bodyParts.length,3)
+ assert.ok(b.eyes.every(eye=>eye.children.length===2))
+ assert.ok(b.bodyParts.every(part=>part.material===b.ball.material))
+ near(b.root.scale.y,.95)
  return y
 }
 
@@ -94,21 +99,23 @@ for(const rate of [30,60,120]){
 {
  const kit=inkKit('sample'),a=actor(),b=actor()
  b.mode='idle'
- const original=b.ball.material
+ const original=b.ball.material,earGeometry=a.ears.map(ear=>ear.geometry)
  kit.paint(b,1,.1,false,false)
- assert.equal(b.ball.material,original)
+ assert.ok(b.bodyParts.every(part=>part.material===original))
  draw(kit,a)
- const full=a.ball.material
+ const full=a.ball.material,shared=a.inkPose.original
  assert.equal(full.transparent,false);assert.equal(full.depthWrite,true)
  draw(kit,a,.01,true)
  assert.notEqual(full,a.ball.material)
+ assert.deepEqual(a.ears.map(ear=>ear.geometry),earGeometry)
  draw(kit,a,.01)
  assert.equal(full,a.ball.material)
  b.mode='player';draw(kit,b)
  assert.equal(b.ball.material,full)
- let calls=0
+ let calls=0,sharedCalls=0
  full.addEventListener('dispose',()=>calls++)
- kit.dispose();kit.dispose();assert.equal(calls,1)
+ shared.addEventListener('dispose',()=>sharedCalls++)
+ kit.dispose();kit.dispose();assert.equal(calls,1);assert.equal(sharedCalls,0)
 }
 {
  const kit=inkKit(),b=actor('御水')
@@ -148,6 +155,10 @@ for(const rate of [30,60,120]){
  b.vel.x=10
  draw(kit,b);assert.notEqual(b.body.rotation.x,0)
  setInkMotionDisabled(true)
+ body.userData.baseY=.95
+ animateTraveller(body,q,1/60)
+ near(body.scale.y,.95)
+ delete body.userData.baseY
  animateTraveller(body,q,1/60)
  near(body.scale.y,1)
  near(draw(kit,b),1);near(b.body.rotation.x,0)

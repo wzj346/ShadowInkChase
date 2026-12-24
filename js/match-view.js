@@ -154,7 +154,7 @@ export function paintWorld(b,s,p,radar,dt,tracked,range){
   if(q.jump&&q.jump.time>0)label(q.jump.to,'传送将至','#ffe290')
   if(!limited&&q.aim&&q.h!==p.h)label(q.aim,'瞬移落点','#ffc98f')
   const color=colors[q.g]
-  const a=b.flock.blobs.find(a=>a.d.gift===gifts[q.g]&&!a.pet)
+  const a=b.flock.blobs.find(a=>a.d.gift===gifts[q.g]&&!a.pet&&a.mode!=='player'&&!(a.d.gift==='遁影'&&a.cast>0))
   if(a&&p!==q){
    const o=item('p'+q.id+'-'+q.g,()=>travellerModel(a),b)
    const serial=[q.warp,q.blinkSerial,!!q.seal,!!q.frozen,s.epoch].join('/')
@@ -459,9 +459,10 @@ export function mapDots(c,s,p,mini,tracked,range=NORMAL){
 }
 function travellerModel(actor){
  // Remote players are outside the local flock's instanced eye renderer.
- const body=copyModel(actor.body)
+ const body=copyModel(actor.body),baseY=actor.root.scale.y
  body.userData.clone=true
- body.rotation.set(0,0,0);body.scale.setScalar(1)
+ body.userData.baseY=baseY
+ body.rotation.set(0,0,0);body.scale.set(1,baseY,1)
  for(const source of actor.eyes){
   const eye=body.children[actor.body.children.indexOf(source)]
   eye.scale.y=1

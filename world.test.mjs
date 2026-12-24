@@ -31,11 +31,28 @@ globalThis.localStorage={getItem:()=>JSON.stringify({
   settings:{},tasks:[],blobs:[{id:'existing',name:'饭团',accessory:'竹叶',friendId:'x'}]
 }),setItem:()=>writes++};
 const {createFlock,travelSpeed}=await import('./js/flock.js');
+const {state,commit}=await import('./js/store.js');
 const scene=new Scene();
 const flock=createFlock(scene,null),b=flock.blobs[0];
 assert.equal(flock.family,24);
 assert.equal(b.d.name,'饭团');
 assert.equal(b.d.accessory,'竹叶');
+const savedSeed=seed,skinScene=new Scene(),skinFlock=createFlock(skinScene,null);
+const skinHero=skinFlock.blobs[2],skinNpc=skinFlock.blobs[3],skinNames={plain:'原生哑光',pine:'松烟',jade:'墨玉'};
+skinHero.mode='player';
+const skinWrites=writes;
+commit(s=>s.settings.skin='pine',{silent:true});
+assert.equal(writes,skinWrites+1);
+for(const [i,id] of ['plain','pine','jade','invalid'].entries()){
+  state.settings.skin=id;
+  skinFlock.update(.025,(i+1)*.025,skinHero,1,skinHero.p);
+  const name=skinNames[id]||skinNames.plain;
+  assert.ok(skinHero.ball.material.name.startsWith(name),id+' should use the selected skin');
+  assert.ok(skinHero.bodyParts.every(part=>part.material===skinHero.ball.material));
+  assert.ok(skinNpc.bodyParts.every(part=>part.material===skinNpc.ball.material));
+  assert.ok(!skinNpc.ball.material.name.startsWith(name),'NPC must not inherit the player skin');
+}
+skinFlock.dispose();delete state.settings.skin;seed=savedSeed;
 assert.equal(ground(v(0,1,0)).y,0);
 assert.equal(ground(v(0,-4,0)).y,-5.8);
 assert.equal(ground(nodes.under.p,-1).y,2.1);
@@ -482,6 +499,9 @@ const flyer=company.blobs.find(b=>b.d.gift==='御风'&&!b.local),shadowGuide=com
 const peach=createCompanion(scene,null);
 peach.bind(company);
 assert.equal(company.family,24);assert.equal(peach.pet.mode,'follow');
+assert.equal(peach.pet.bodyParts.length,3);
+assert.ok(Math.abs(peach.root.scale.y-.95*.94)<1e-8);
+assert.ok(peach.pet.bodyParts.every(part=>part.material===peach.pet.ball.material));
 peach.follow(null);peach.update(clock);assert.ok(peach.pet.distant);
 function leadStep(leader,n){
   peach.follow(leader);
@@ -508,9 +528,9 @@ assert.ok(peach.pet.fly&&peach.pet.p.y>1,'she flies beside a flying leader');
 flyer.fly=false;flyer.vel.set(0,0,0);flyer.p.set(0,0,4);flyer.floor=true;
 startLeader(shadowGuide);
 company.cast(shadowGuide,null,true);leadStep(shadowGuide,10);
-assert.ok(shadowGuide.shading&&peach.pet.shading&&peach.pet.ball.material===blush,'she becomes a pink shadow');
+assert.ok(shadowGuide.shading&&peach.pet.shading&&peach.pet.bodyParts.every(part=>part.material===blush),'she becomes a pink shadow');
 endShadow(shadowGuide);leadStep(shadowGuide,2);
-assert.ok(!peach.pet.shading&&peach.pet.ball.material!==blush,'she returns to ink with her leader');
+assert.ok(!peach.pet.shading&&peach.pet.bodyParts.every(part=>part.material===peach.pet.ball.material&&part.material!==blush),'she returns to ink with her leader');
 leadStep(shadowGuide,40);
 assert.ok(company.call(shadowGuide.p,shadowGuide,'围圈蹦')>=1&&peach.pet.circle,'she joins the circle dance');
 let leaps=0,wasDown=peach.pet.floor;

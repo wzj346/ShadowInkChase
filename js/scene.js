@@ -18,7 +18,8 @@ import {state,commit,spendDust,todayISO} from './store.js';
 import {nodes,springs,ground,v,clamp,waterfall} from './terrain.js';
 import {buildGarden} from './garden.js';
 import {explorationProps} from './talent-art.js';
-import {createFlock,powerKeys,giftGuide,travelSpeed,dress} from './flock.js';
+import {createFlock,powerKeys,giftGuide,travelSpeed,dress,skinOptions} from './flock.js';
+import {legacyArt} from './ink-gel.js';
 import {cacheScenery,createMonitor} from './performance.js';
 
 const $=s=>document.querySelector(s),space=$('#space'),canvas=$('#scene-canvas');
@@ -730,7 +731,12 @@ function panel(type){
     return;
   }
   const slider=(id,label,min,max,step,val)=>'<div class="ctl"><label for="'+id+'" class="ctl-label">'+label+'<output>'+val+'</output></label><input id="'+id+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+val+'"></div>';
+  const currentSkin=skinOptions.find(s=>s.id===state.settings.skin)||skinOptions[0];
+  const skinControl=legacyArt?'':'<div class="ctl"><div class="ctl-label">化身皮肤<span>仅化身生效</span></div><div class="skin-list">'+
+    skinOptions.map(s=>'<button class="skin-choice'+(s.id===currentSkin.id?' on':'')+'" data-skin="'+s.id+'" aria-pressed="'+String(s.id===currentSkin.id)+'" style="--skin-a:'+s.color+';--skin-b:'+s.accent+'"><i aria-hidden="true"></i><span>'+s.name+'</span></button>').join('')+
+    '</div><p class="skin-note" id="skin-note">'+currentSkin.note+'</p></div>';
   body.innerHTML='<div class="ctl">画境<select id="ctl-universe"><option value="mist">青绿山水</option><option value="line">墨韵</option><option value="rain">烟雨江南</option><option value="night">月下丹青</option></select></div>'+
+    skinControl+
     '<div class="panel-btns"><button id="paint" class="btn cinnabar">'+(retain?'收笔':'留墨作画')+'</button><button class="btn" id="erase">清墨</button></div><p>按 P 留墨或收笔，O 导出。墨迹留在本次游览里，导出可保存画作。</p>'+
     controls.map(([id,label,min,max,step,def])=>slider(id,label,min,max,step,state.settings[id]??def)).join('')+
     '<label class="ctl-label">其他团子的墨迹<input id="others" type="checkbox" '+(state.settings.others===false?'':'checked')+'></label>'+
@@ -744,6 +750,15 @@ function panel(type){
     }
   };
   for(const [key] of controls)$('#'+key).onchange=e=>save(key,+e.target.value);
+  for(const btn of body.querySelectorAll('[data-skin]'))btn.onclick=()=>{
+    save('skin',btn.dataset.skin);
+    for(const choice of body.querySelectorAll('[data-skin]')){
+      const on=choice===btn;choice.classList.toggle('on',on);choice.setAttribute('aria-pressed',String(on));
+    }
+    const skin=skinOptions.find(s=>s.id===btn.dataset.skin);
+    $('#skin-note').textContent=skin.note;
+    if(player)hint('化身皮肤 · '+skin.name,1600);
+  };
   $('#others').onchange=e=>save('others',e.target.checked);
   $('#paint').onclick=togglePaint;
   $('#erase').onclick=()=>{ink.clear();hint('已清墨')};

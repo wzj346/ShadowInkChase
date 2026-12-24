@@ -241,7 +241,7 @@ for(const key of ['away','seal','out']){
  ctx.canvas=canvas
  globalThis.document={createElement:()=>canvas,getElementById:()=>null}
  const b={scene:new T.Scene(),camera:new T.PerspectiveCamera(),
-  flock:{blobs:[{d:{gift:gifts[q.g]},body:new T.Group(),eyes:[]}]}}
+  flock:{blobs:[{d:{gift:gifts[q.g]},body:new T.Group(),root:new T.Group(),eyes:[]}]}}
  function draw(state,mini,range=90){
   painted.length=0
   const viewer=state.ps[0]

@@ -424,6 +424,13 @@ input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.18)}
 input[type=range]::-moz-range-track{height:4px;border-radius:4px;background:var(--ink-5)}
 input[type=range]::-moz-range-thumb{width:15px;height:15px;border-radius:50%;background:var(--ink);border:2px solid var(--surface)}
 .ctl select{width:100%;padding:7px 9px;border:1px solid var(--ink-5);border-radius:8px;background:var(--paper);font-size:12.5px;outline:none;cursor:pointer}
+.skin-list{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.skin-choice{display:flex;align-items:center;gap:6px;min-width:0;padding:6px;border:1px solid rgba(201,194,174,.65);border-radius:8px;background:rgba(255,252,244,.5);color:var(--ink-3);font-size:11px;text-align:left;transition:border-color .2s,background .2s}
+.skin-choice i{flex:none;width:19px;height:19px;border-radius:50%;background:radial-gradient(circle at 32% 27%,var(--skin-b),var(--skin-a) 68%);box-shadow:inset 0 0 0 1px #ffffff45,0 1px 3px #26334735}
+.skin-choice span{white-space:nowrap}
+.skin-choice:hover{border-color:var(--ink-3);background:var(--paper)}
+.skin-choice.on{border-color:var(--cinnabar);background:var(--cinnabar-wash);color:var(--cinnabar-deep)}
+.skin-note{min-height:2.8em;margin:8px 2px 0;color:var(--ink-3);font-size:11px;line-height:1.5;letter-spacing:.5px}
 .ctl-toggle{display:flex;align-items:center;justify-content:space-between;padding:7px 0;font-size:12.5px;letter-spacing:1px;color:var(--ink-2)}
 .switch{width:40px;height:22px;border-radius:99px;background:var(--ink-5);position:relative;transition:background .25s;flex:none}
 .switch::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:var(--surface);transition:transform .25s var(--ease-pop);box-shadow:0 1px 3px rgba(38,35,30,.3)}
@@ -885,6 +892,7 @@ input[type=range]::-moz-range-thumb{width:15px;height:15px;border-radius:50%;bac
 #inkGame .inkAdjust input[type=checkbox]{accent-color:#22534b;width:16px;height:16px;margin:0 4px 0 0}
 #inkGame .inkSettings p{margin:6px 0;color:#615642;font-size:13px}
 #inkGame .inkSettings .keyGrid{gap:6px}
+#inkGame .inkSettings .skin-list{grid-template-columns:repeat(3,minmax(0,1fr));max-width:480px}
 #inkGame .inkSettings .keyGrid button{display:flex;justify-content:space-between;align-items:center;gap:3px;min-width:0}
 #inkGame .inkSettings kbd{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 12px/1.5 var(--sans);color:inherit}
 #inkGame .inkSettings footer{margin-top:16px}

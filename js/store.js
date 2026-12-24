@@ -91,7 +91,7 @@ function seed() {
     blobs,
     projects: ['日常', '工作', '学习', '创作'],
     savedViews: [{ id: uid(), name: '本周要事', filter: { status: 'open', priority: 'high', due: 'week' } }],
-    settings: { sound: true, quality: 'auto', universe: 'mist', population: 24 },
+    settings: { sound: true, quality: 'auto', universe: 'mist', population: 24, skin: 'plain' },
   };
 }
 

@@ -7,19 +7,21 @@ import {v} from './terrain.js';
 export function createCompanion(scene,map){
   const shade=new T.MeshBasicMaterial({color:0x231b24,map,transparent:true,opacity:.65,depthWrite:false});
   const pet=model(scene,shade,{gift:'普通'},0);
-  const {root,body,ball,eyes,shadow}=pet;
+  const {root,body,ball,eyes,shadow,bodyParts}=pet;
   root.name='桃花伴侣';root.visible=shadow.visible=false;
-  root.scale.setScalar(.94);
+  root.scale.multiplyScalar(.94);
   // Keep the original ink material. Tint only the grazing highlights.
-  ball.material=ball.material.clone();
-  ball.material.onBeforeCompile=shader=>{
+  const ink=ball.material.clone(),baseCompile=ball.material.onBeforeCompile,baseKey=ball.material.customProgramCacheKey();
+  ink.onBeforeCompile=shader=>{
+    baseCompile.call(ink,shader);
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
       float edge = pow(1.0-clamp(dot(normal,normalize(vViewPosition)),0.0,1.0),2.1);
       float key = smoothstep(-.65,.85,dot(normal,normalize(vec3(-.6,.85,.2))));
       outgoingLight += vec3(.62,.21,.27)*edge*(.16+.84*key);
       #include <opaque_fragment>`);
   };
-  const ink=ball.material;
+  ink.customProgramCacheKey=()=>baseKey+'|peach';
+  for(const part of bodyParts)part.material=ink;
   const flower=new T.Group();
   flower.position.set(.227,.746,.034);
   flower.rotation.set(.32,0,-.54);
@@ -51,7 +53,7 @@ export function createCompanion(scene,map){
   function update(t,reduced=false){
     if(pet.distant)return;
     blush.uniforms.time.value=t;
-    ball.material=pet.shading?blush:ink;
+    for(const part of bodyParts)part.material=pet.shading?blush:ink;
     if(pet.wall)root.quaternion.setFromUnitVectors(up,pet.wall);
     if(pet.shading){
       body.scale.set(1.05,1.06+.045*Math.sin(t*5+pet.phase),1.05);

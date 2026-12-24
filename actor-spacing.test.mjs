@@ -4,7 +4,7 @@ import {spaceActors} from './js/actor-spacing.js'
 import {BODY_RADIUS} from './js/collision.js'
 import {buildGarden} from './js/garden.js'
 import {gatePoint,resolveGateMove} from './js/exit-wall.js'
-import {newPractice} from './js/match.js'
+import {newPractice,gifts} from './js/match.js'
 import {paintWorld} from './js/match-view.js'
 import {ground,nodes,obstacles,pushOut,v} from './js/terrain.js'
 import {seeded} from './tools/level-world.mjs'
@@ -70,7 +70,7 @@ const {createFlock}=await import('./js/flock.js')
 // would draw their body in the middle of the wall, even on subsequent frames.
 {
  const b={scene:new Scene(),camera:new PerspectiveCamera(),
-  flock:{blobs:[{d:{gift:'御风'},body:new Group(),eyes:[]}]}}
+  flock:{blobs:[{d:{gift:'御风'},body:new Group(),root:new Group(),eyes:[]}]}}
  const state=newPractice([{id:'one'},{id:'two'}],0,false)
  state.loot=[]
  const [p,q]=state.ps
@@ -91,6 +91,26 @@ const {createFlock}=await import('./js/flock.js')
 }
 seeded(37471,()=>buildGarden(new Scene()))
 const f=createFlock(new Scene(),null),actor=f.blobs[0]
+{
+ const b={scene:new Scene(),camera:new PerspectiveCamera(),flock:f}
+ const state=newPractice([{id:'one'},{id:'two'}],0,false),[p,q]=state.ps
+ state.loot=[]
+ try{
+  paintWorld(b,state,p,null,step)
+  const model=b.scene.children.find(o=>o.userData.clone)
+  const template=f.blobs.find(a=>a.d.gift===gifts[q.g]&&!a.pet&&a.mode!=='player')
+  assert.ok(model&&template)
+  assert.equal(model.userData.baseY,template.root.scale.y)
+  assert.ok(Math.abs(model.scale.y-template.root.scale.y)<.01)
+  const ears=template.ears.map(source=>model.children[template.body.children.indexOf(source)])
+  assert.equal(ears.length,2)
+  assert.ok(ears.every(ear=>ear?.isMesh))
+  for(const source of template.eyes){
+   const eye=model.children[template.body.children.indexOf(source)]
+   assert.ok(eye.children.every(piece=>piece.visible))
+  }
+ }finally{paintWorld(b,null)}
+}
 const residents=f.towns.find(t=>t.group.id==='town').members
 const bridge={actor,flock:f}
 f.stop(actor)

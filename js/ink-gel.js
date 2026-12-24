@@ -3,7 +3,8 @@ import * as T from 'three'
 // The original model, its anchors, and all game state belong to flock.
 // ?art=legacy rolls back scenery and actors. ?ink=sample affects the player only.
 const params=new URLSearchParams(globalThis.location?.search||'')
-export const inkStyle=params.get('art')==='legacy'?'legacy':params.get('ink')||'inkGel'
+export const legacyArt=params.get('art')==='legacy'
+export const inkStyle=legacyArt?'legacy':params.get('ink')||'inkGel'
 const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
 let minimalMotion=false
 export function setInkMotionDisabled(value){minimalMotion=!!value}
@@ -14,12 +15,15 @@ const clamp=T.MathUtils.clamp
 // Optical thickness is approximated by the chord through a unit sphere.
 // The surface remains depth-writing and opaque: no sorting or scene refraction,
 // even with a bubble, the instanced eyes, and a crowd in the same pixel.
-function pigment(gift,low,clock){
+function pigment(gift,low,clock,base){
  const tint={value:new T.Color(tones[gift]||tones['普通'])}
- const mat=new T.MeshStandardMaterial({color:0x18212a,roughness:.41,metalness:0})
- mat.name='凝墨 · '+gift+(low?' · 简':'')
- mat.customProgramCacheKey=()=>low?'inkGel:flat':'inkGel:wash'
+ const baseCompile=base?.onBeforeCompile,baseKey=base?.customProgramCacheKey()||''
+ const mat=base?base.clone():new T.MeshStandardMaterial({color:0x18212a,roughness:.41,metalness:0})
+ mat.name=(base?.name?base.name+' · ':'')+'凝墨 · '+gift+(low?' · 简':'')
+ mat.userData.inkGel=true
+ mat.customProgramCacheKey=()=>baseKey+'|'+(low?'inkGel:flat':'inkGel:wash')
  mat.onBeforeCompile=shader=>{
+  baseCompile?.call(mat,shader)
   shader.uniforms.inkTime=clock;shader.uniforms.inkHue=tint
   shader.vertexShader='varying vec3 inkPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',
    '#include <begin_vertex>\ninkPoint = normalize(position);')
@@ -181,32 +185,31 @@ export function inkKit(mode=inkStyle){
  const clock={value:0},cache=new Map()
  function paint(b,t,dt,low,shade){
   if(b.pet)return
-  const hero=b.mode==='player'
+  const hero=b.mode==='player',parts=b.bodyParts||[b.ball]
   if(!hero&&b.inkPose){
    b.inkPose.started=false
    b.ball.geometry=b.inkPose.shell
   }
-  if(mode==='sample'&&!hero){
-   if(b.inkPose&&!shade)b.ball.material=b.inkPose.original
-   return
-  }
+  if(mode==='sample'&&!hero)return
+  let base=b.ball.material
+  if(base.userData.inkGel)base=b.inkPose?.original||base
   const motion=motionAllowed()
   const gift=b.d.gift,cheap=low||!hero
-  const key=gift+(cheap?'/simple':'/full')
-  if(!cache.has(key))cache.set(key,pigment(gift,cheap,clock))
-  if(!hero){
-   if(!shade)b.ball.material=cache.get(key)
-   return
-  }
+  const key=gift+(cheap?'/simple':'/full')+(hero?'/'+(base.name||base.uuid):'')
+  if(!shade){
+   if(!cache.has(key))cache.set(key,pigment(gift,cheap,clock,hero?base:null))
+   for(const part of parts)part.material=cache.get(key)
+  }else for(const part of parts)part.material=base
+  if(!hero)return
   if(!b.inkPose){
    proxy??=new T.Mesh(b.ball.geometry,b.ball.material)
    const p=b.inkPose=fresh(proxy)
-   p.original=b.ball.material;p.shell=b.ball.geometry
+   p.original=base;p.shell=b.ball.geometry
    b.ball.raycast=pickInk
    b.ball.updateMatrix()
   }
   const p=b.inkPose
-  if(!shade)b.ball.material=cache.get(key)
+  if(!shade)p.original=base
   if(!low&&!shade)smooth??=new T.SphereGeometry(1,40,28)
   b.ball.geometry=low||shade?p.shell:smooth
   if(!b.paused)clock.value=motion?clock.value+dt:0
@@ -244,8 +247,8 @@ export function animateTraveller(body,q,dt){
   1+.013*Math.sin(1.965*p.t)+amount*.034*Math.sin(13.75*p.t)
  p.sy+=((motion?sy:1)-p.sy)*settle
  p.lean+=((motion?.115*amount:0)-p.lean)*settle
- const span=1/Math.sqrt(p.sy)
- body.scale.set(span,p.sy,span)
+ const span=1/Math.sqrt(p.sy),baseY=body.userData.baseY??1
+ body.scale.set(span,p.sy*baseY,span)
  body.rotation.order='YXZ'
  body.rotation.x=p.lean
  body.rotation.z=0

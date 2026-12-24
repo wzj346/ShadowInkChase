@@ -6,7 +6,7 @@ import {createInkSeal} from './sight.js';
 import {createWind} from './wind.js';
 import {createMetal} from './metal.js';
 import {speedFor} from './speed.js';
-import {inkKit,beginInkPose,clearInkPose} from './ink-gel.js';
+import {inkKit,beginInkPose,clearInkPose,legacyArt} from './ink-gel.js';
 import * as T from 'three';
 import {nodes,decks,regions,spring,springs,crossings,route,nearest,ground,pushOut,sweepMove,clamp,v} from './terrain.js';
 import {state,commit,uid} from './store.js';
@@ -29,9 +29,113 @@ export function travelSpeed(b,fast){
   return speedFor(b,fast,sea);
 }
 const sphere=new T.SphereGeometry(1,20,14),eyeGeo=new T.SphereGeometry(1,10,8);
+const bodyGeo=new T.SphereGeometry(1,24,18),earGeo=new T.SphereGeometry(1,16,12);
+for(let i=0;i<earGeo.attributes.position.count;i++){
+  const p=earGeo.attributes.position,y=p.getY(i),width=.82-y*.42;
+  p.setX(i,p.getX(i)*width);p.setZ(i,p.getZ(i)*width);
+}
+earGeo.computeVertexNormals();
 const plate=new T.BoxGeometry(1,1,1),ring=new T.TorusGeometry(1,.027,6,36);
-const ink=new T.MeshStandardMaterial({color:0x171d24,roughness:.48,metalness:.12});
-const white=new T.MeshBasicMaterial({color:0xfffbea}),pupil=new T.MeshBasicMaterial({color:0x18171c});
+const bodyRadius=.43,bodyHeight=.408,bodyY=.39,eyeX=.172,eyeY=.444,bodySquash=.95;
+function eyeSurface(width,height,y,lift){
+  const positions=[],indices=[],segments=48,rings=6;
+  for(let ring=0;ring<=rings;ring++){
+    for(let j=0;j<segments;j++){
+      const a=j/segments*pi*2,r=ring/rings,x=width*r*Math.cos(a),dy=y+height*r*Math.sin(a);
+      const surface=bodyRadius*Math.sqrt(Math.max(0,1-((eyeX+x)/bodyRadius)**2-((eyeY+dy-bodyY)/bodyHeight)**2));
+      positions.push(x,dy,surface+lift);
+    }
+  }
+  for(let j=0;j<segments;j++)indices.push(j,segments+j,segments+(j+1)%segments);
+  for(let ring=1;ring<rings;ring++)for(let j=0;j<segments;j++){
+    const a=ring*segments+j,b=ring*segments+(j+1)%segments,c=(ring+1)*segments+j,d=(ring+1)*segments+(j+1)%segments;
+    indices.push(a,c,b,b,c,d);
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setIndex(indices);return geo;
+}
+const legacyInk=new T.MeshStandardMaterial({color:0x171d24,roughness:.48,metalness:.12});
+const ink=new T.MeshStandardMaterial({color:0x263347,roughness:1,metalness:0});
+ink.name='原生哑光';
+ink.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+    float facingEye=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+    float rim=smoothstep(.48,.96,1.-facingEye);
+    float sky=smoothstep(-.6,.87,inverseTransformDirection(normal,viewMatrix).y);
+    outgoingLight=diffuseColor.rgb*(.22+sky*.17)+reflectedLight.directDiffuse*.68+
+      reflectedLight.indirectDiffuse*.56+vec3(.056,.095,.121)*rim*(.19+.81*sky);
+    #include <opaque_fragment>
+  `);
+};
+const skinDefinitions=[
+  {id:'plain',name:'原生哑光',note:'原生墨蓝 · 柔和天光',color:0x263347,accent:0x60778a},
+  {id:'pine',name:'松烟',note:'松烟灰墨 · 全无反射 · 桃花柔光',color:0x303b3a,accent:0xe2a0a6,rim:0xe2a0a6,roughness:1,metalness:0,matte:true,tone:.04,grain:.012,roughVariation:.025,glow:.36},
+  {id:'jade',name:'墨玉',note:'深墨玉色 · 玉瓷微光 · 桃花柔光',color:0x314b40,accent:0xe2a0a6,rim:0xe2a0a6,roughness:.32,metalness:0,clearcoat:.38,clearcoatRoughness:.34,tone:.035,roughVariation:.018,glow:.24}
+];
+const cssColor=n=>'#'+n.toString(16).padStart(6,'0');
+export const skinOptions=skinDefinitions.map(({id,name,note,color,accent})=>({id,name,note,color:cssColor(color),accent:cssColor(accent)}));
+const heroMaterials={plain:ink};
+for(const def of skinDefinitions.slice(1)){
+  const material=def.matte?new T.MeshStandardMaterial({color:def.color,roughness:1,metalness:0}):new T.MeshPhysicalMaterial({
+    color:def.color,roughness:def.roughness,metalness:0,
+    clearcoat:def.clearcoat,clearcoatRoughness:def.clearcoatRoughness
+  });
+  material.name=def.name;
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.heroRim={value:new T.Color(def.rim)};
+    shader.uniforms.heroTone={value:def.tone};
+    shader.uniforms.heroGrain={value:def.grain||0};
+    shader.uniforms.heroRough={value:def.roughVariation};
+    shader.uniforms.heroMatte={value:def.matte?1:0};
+    shader.uniforms.heroGlow={value:def.glow};
+    shader.vertexShader=shader.vertexShader.replace('#include <common>',`
+      #include <common>
+      varying vec3 vHeroPos;
+    `).replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      vHeroPos=position;
+    `);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`
+      #include <common>
+      varying vec3 vHeroPos;
+      uniform vec3 heroRim;
+      uniform float heroTone;
+      uniform float heroGrain;
+      uniform float heroRough;
+      uniform float heroMatte;
+      uniform float heroGlow;
+      float heroHash(float n){return fract(sin(n)*43758.5453123);}
+      float heroNoise(vec3 x){
+        vec3 p=floor(x),f=fract(x);f=f*f*(3.-2.*f);
+        float n=p.x+p.y*57.+p.z*113.;
+        return mix(mix(mix(heroHash(n),heroHash(n+1.),f.x),mix(heroHash(n+57.),heroHash(n+58.),f.x),f.y),
+          mix(mix(heroHash(n+113.),heroHash(n+114.),f.x),mix(heroHash(n+170.),heroHash(n+171.),f.x),f.y),f.z);
+      }
+    `).replace('#include <color_fragment>',`
+      #include <color_fragment>
+      float tone=heroNoise(vHeroPos*4.2)*.65+heroNoise(vHeroPos*9.1)*.35;
+      float grain=heroNoise(vHeroPos*72.);
+      diffuseColor.rgb*=1.+(tone-.5)*heroTone+(grain-.5)*heroGrain;
+    `).replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      roughnessFactor=clamp(roughnessFactor+(heroNoise(vHeroPos*18.)-.5)*heroRough,.08,1.);
+    `).replace('#include <opaque_fragment>',`
+      float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+      float edge=pow(1.-facing,2.1);
+      float key=smoothstep(-.65,.85,dot(normal,normalize(vec3(-.6,.85,.2))));
+      float sky=smoothstep(-.6,.87,inverseTransformDirection(normal,viewMatrix).y);
+      if(heroMatte>.5)outgoingLight=diffuseColor.rgb*(.28+sky*.12)+
+        reflectedLight.directDiffuse*.7+reflectedLight.indirectDiffuse*.58;
+      outgoingLight+=heroRim*edge*(.16+.84*key)*heroGlow;
+      #include <opaque_fragment>
+    `);
+  };
+  material.customProgramCacheKey=()=> 'huimo-hero-skins-v3';
+  heroMaterials[def.id]=material;
+}
+const side=legacyArt?T.FrontSide:T.DoubleSide;
+const white=new T.MeshBasicMaterial({color:0xfffbea,side}),pupil=new T.MeshBasicMaterial({color:0x18171c,side});
+const whiteGeo=legacyArt?eyeGeo:eyeSurface(.116,.15,0,.0025),pupilGeo=legacyArt?eyeGeo:eyeSurface(.076,.114,.003,.005);
 const metal=new T.MeshStandardMaterial({color:0x526472,metalness:.32,roughness:.25});
 const mats={};
 function plain(c){return mats[c]??=new T.MeshBasicMaterial({color:c})}
@@ -71,16 +175,29 @@ function look(b,dir){
 }
 export function model(scene,shadowMat,d,i){
   const root=new T.Group(),body=new T.Group(),magic=new T.Group();
+  if(!legacyArt)root.scale.y=bodySquash;
   root.add(body,magic);scene.add(root);
-  const ball=mesh(body,sphere,ink,0,.39,0,.43,.408,.43);
+  const base=legacyArt?legacyInk:ink;
+  const ball=mesh(body,legacyArt?sphere:bodyGeo,base,0,bodyY,0,bodyRadius,bodyHeight,bodyRadius),ears=[];
+  if(!legacyArt)for(const side of [-1,1]){
+    const ear=mesh(body,earGeo,base,side*.225,.724,.005,.14,.15,.085);
+    ear.rotation.z=-side*.24;ears.push(ear);
+  }
   const eyes=[];
   for(const side of [-1,1]){
     const eye=new T.Group();
-    eye.position.set(side*.163,.462,.387);eye.rotation.y=side*.32;
-    body.add(eye);
-    mesh(eye,eyeGeo,white,0,0,0,.095,.111,.046);
-    mesh(eye,eyeGeo,pupil,0,-.001,.033,.046,.068,.024);
-    mesh(eye,eyeGeo,white,-.018,.028,.055,.014);
+    if(legacyArt){
+      eye.position.set(side*.163,.462,.387);eye.rotation.y=side*.32;
+      body.add(eye);
+      mesh(eye,eyeGeo,white,0,0,0,.095,.111,.046);
+      mesh(eye,eyeGeo,pupil,0,-.001,.033,.046,.068,.024);
+      mesh(eye,eyeGeo,white,-.018,.028,.055,.014);
+    }else{
+      eye.position.set(side*eyeX,eyeY,0);eye.scale.x=side;
+      body.add(eye);
+      mesh(eye,whiteGeo,white,0,0,0);
+      mesh(eye,pupilGeo,pupil,0,0,0);
+    }
     eyes.push(eye);
   }
   const color=colors[d.gift];
@@ -101,7 +218,7 @@ export function model(scene,shadowMat,d,i){
   magic.visible=false;
   const shadow=mesh(scene,new T.PlaneGeometry(1.75,1.75),shadowMat,0,0,0);
   const home=nodes[start[i%start.length]];
-  const b={root,body,magic,ball,eyes,shadow,d,i,p:root.position,sign:home===nodes.under?-1:1,
+  const b={root,body,magic,ball,ears,eyes,shadow,bodyParts:[ball,...ears],d,i,p:root.position,sign:home===nodes.under?-1:1,
     vel:v(),facing:rand()*2-1,phase:rand()*6,blink:rand()*4,squish:0,task:'闲逛',delay:rand()*2,
     path:[],cast:0,cool:0,waterJumps:0,chainWater:false,trail:0,mode:'idle',floor:true,springTime:0,home,from:null,hop:null};
   b.p.copy(home.p).add(v((rand()-.5)*1.84,0,(rand()-.5)*1.68));
@@ -168,8 +285,11 @@ function animate(b,t,dt,selected,kit,low){
     b.body.position.y=b.floor?-.03:.09;
   }
   b.eyes.forEach(e=>e.scale.y=sleep||b.blink<0?.09:1);
+  if(!b.pet){
+    const material=shade?phantom:legacyArt?legacyInk:b.mode==='player'?(heroMaterials[state.settings.skin]||ink):ink;
+    for(const part of b.bodyParts)part.material=material;
+  }
   if(b.d.gift==='遁影'){
-    b.ball.material=shade?phantom:ink;
     if(shade){
       b.body.scale.set(1.05,1.06+.045*Math.sin(t*5+b.phase),1.05);
       b.body.position.y=.07+.028*Math.sin(t*6+b.phase);
@@ -228,9 +348,9 @@ export function createFlock(scene,map){
   const wind=createWind(scene,blobs,items,release);
   const metal=createMetal(scene,blobs,items,stop,release,burst);
   let family=0;
-  // The six eye pieces per blob share two draw calls, even at 60 occupants.
-  const eyeBatches=[white,pupil].map(mat=>{
-    const batch=new T.InstancedMesh(eyeGeo,mat,(60+colonies.reduce((a,g)=>a+g.count,0))*4);batch.frustumCulled=false;
+  // Eye pieces share two draw calls, even at 60 occupants.
+  const eyeBatches=[{mat:white,geo:whiteGeo},{mat:pupil,geo:pupilGeo}].map(({mat,geo})=>{
+    const batch=new T.InstancedMesh(geo,mat,(60+colonies.reduce((a,g)=>a+g.count,0))*4);batch.frustumCulled=false;
     batch.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(batch);return batch;
   });
   function syncEyes(){
@@ -250,7 +370,8 @@ export function createFlock(scene,map){
   const tau=pi*2;
   // One instanced flock for distant islands. Full actors only exist in nearby
   // neighbourhoods. Individual names and accessories stay with the address.
-  const silhouettes=new T.InstancedMesh(new T.IcosahedronGeometry(.416,0),ink,regions.length*60);
+  const silhouetteGeo=legacyArt?new T.IcosahedronGeometry(.416,0):bodyGeo.clone().scale(.416,.408*bodySquash,.416);
+  const silhouettes=new T.InstancedMesh(silhouetteGeo,legacyArt?legacyInk:ink,regions.length*60);
   silhouettes.frustumCulled=false;silhouettes.instanceMatrix.setUsage(T.DynamicDrawUsage);
   silhouettes.count=0;scene.add(silhouettes);
   const stamp=new T.Matrix4();
